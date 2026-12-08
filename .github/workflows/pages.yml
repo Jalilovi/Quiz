@@ -6,11 +6,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      configure_pages:
-        description: Switch the existing Pages site to GitHub Actions
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -42,7 +37,6 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     permissions:
-      contents: read
       pages: write
       id-token: write
     concurrency:
@@ -52,13 +46,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Configure the existing Pages site
-        if: github.event_name == 'workflow_dispatch' && inputs.configure_pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" != workflow ]]; then
-            gh api --method PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
-          fi
       - id: deployment
         uses: actions/deploy-pages@v4

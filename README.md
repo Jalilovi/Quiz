@@ -38,7 +38,7 @@ Admin panelini yeniden yükleyin. Yeni öğretmen başvuruları bu panelden elle
 
 1. GitHub → Settings → Pages → Build and deployment altında **GitHub Actions** seçin.
 2. `Jalilovi/Quiz` iş akışı Quiz projesinin herkese açık URL’sini ve publishable anahtarını varsayılan olarak kullanır. Başka bir repo veya Supabase projesi için Settings → Secrets and variables → Actions → **Variables** bölümüne `VITE_SUPABASE_URL` ve `VITE_SUPABASE_PUBLISHABLE_KEY` ekleyin. Google istemci sırrını ve Supabase service-role anahtarını yalnızca bunları gerektiren yetkili panellerde tutun.
-3. **Quiz checks and Pages** iş akışını `main` dalında çalıştırın. Pages mevcut bir dal üzerinden yayınlanıyorsa iş akışını elle çalıştırırken **Switch the existing Pages site to GitHub Actions** seçeneğiyle kaynağı değiştirebilirsiniz. İş akışının Pages ayarlarını değiştirme yetkisi yoksa ilk adımdaki ayarı GitHub panelinden yapın.
+3. **Quiz checks and Pages** iş akışını `main` dalında çalıştırın. Her başarılı `main` dağıtımı derlenmiş uygulamayı yayınlar.
 4. Uygulama adresi `https://jalilovi.github.io/Quiz/`. Uygulama içi bir doğrudan bağlantı `https://jalilovi.github.io/Quiz/#/login` biçimindedir. Hash rotaları ve göreli derleme dosyaları Pages repo alt yolunda yenileme ve doğrudan erişim sağlar.
 
 ### Google OAuth dönüş adresleri
