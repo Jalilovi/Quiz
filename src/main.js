@@ -1,0 +1,455 @@
+import { callbackUrl, client, restoreAuth, roomFeed, rpc, unwrap } from './api.js';
+import { productName } from './config.js';
+import { languages } from './i18n.js';
+import { applyPreferences, btn, card, empty, escape, link, option, preferences, t, theme, title } from './ui.js';
+import { catalogState, filterCatalog, loadCatalog, renderCatalog } from './library.js';
+import * as views from './views.js';
+import '@fontsource-variable/noto-sans';
+import '@fontsource-variable/noto-sans-georgian';
+import './style.css';
+
+const root = document.querySelector('#app');
+root.innerHTML = '<header></header><main id="main"><div id="notice" role="status" aria-live="polite"></div><div id="view"></div></main><footer></footer>';
+const header = root.querySelector('header');
+const footer = root.querySelector('footer');
+const view = root.querySelector('#view');
+const notice = root.querySelector('#notice');
+document.title = productName;
+
+let session;
+let me = {};
+let route = '';
+let id = '';
+let routeToken = 0;
+let message = '';
+let busy = false;
+let signup = false;
+let panel = null;
+let draft = null;
+let preview = false;
+let catalog = null;
+let practice = null;
+let room = null;
+let roomOffset = 0;
+let roomKey = '';
+let reading = false;
+let lastRead = 0;
+let unsubscribe = () => {};
+let polling;
+let pendingPin = sessionStorage.getItem('quiz-pending-pin');
+const account = () => session?.user && !session.user.is_anonymous;
+const go = path => { location.hash = '#/' + path; };
+const errorLabels = {
+  forbidden: 'forbidden', invalid_quiz: 'invalidQuiz', invalid_email: 'invalidEmail', invalid_choice: 'invalidChoice',
+  answer_closed: 'expired', room_changed: 'roomChanged', profile_required: 'profile', question_missing: 'empty',
+};
+const show = key => {
+  message = key;
+  notice.textContent = key ? t(key) : '';
+};
+const errorKey = (error, fallback = 'network') => errorLabels[error.message] ??
+  (error.message === 'missingConfig' ? 'missingConfig' : fallback);
+
+function renderFrame() {
+  const activeTheme = theme();
+  header.innerHTML = `<nav aria-label="${t('home')}"><a class="brand" href="#/"><span aria-hidden="true" class="brand-icon"></span>${escape(productName)}</a>
+    <div class="nav-actions"><label class="language"><span class="sr-only">${t('language')}</span>
+    <select name="language">${Object.entries(languages).map(([code,label]) => option(code,label,preferences.language)).join('')}</select></label>
+    <button type="button" data-action="theme" class="theme-button" title="${t(activeTheme === 'dark' ? 'light' : 'dark')}"
+      aria-label="${t(activeTheme === 'dark' ? 'light' : 'dark')}">${activeTheme === 'dark' ? '☼' : '☾'}</button></div>
+  </nav>`;
+  footer.textContent = t('developer') + ' · Sehladar Celilov';
+}
+
+function render() {
+  let content;
+  switch (route) {
+    case 'login': content = views.login(signup); break;
+    case 'profile': content = account() ? views.profile(me.profile ?? {}) : views.login(false); break;
+    case 'join': content = views.profile({}, true); break;
+    case 'panel':
+      content = !account() ? views.login(false)
+        : !me.profile ? views.profile()
+        : me.role === 'teacher' && panel ? views.teacherPanel(panel)
+        : me.role === 'admin' && panel ? views.adminPanel(panel)
+        : !me.role ? views.learnerPanel(me) : empty('loading');
+      break;
+    case 'editor': content = draft ? views.editor(draft, preview) : link('panel','panel','button'); break;
+    case 'library':
+    case 'practice': content = route === 'practice' && practice ? views.practiceView(practice)
+      : catalog ? renderCatalog(catalog) : empty('loading');
+      if (route === 'library') content += link('edit','editor','button');
+      break;
+    case 'room':
+    case 'host': {
+      const disclosures = [...view.querySelectorAll('details[open][data-report]')].map(node => node.dataset.report);
+      const clock = room?.phase === 'question' ? views.roomClock(room, roomOffset) : null;
+      roomKey = clock ? [clock.countdown, clock.expired].join(':') : '';
+      content = room ? (route === 'host' ? views.hostRoom : views.studentRoom)(room, clock)
+        : card(empty(message ? 'retry' : 'loading') + btn('retry','retry'));
+      view.innerHTML = content;
+      view.querySelectorAll('details[data-report]').forEach(details => { details.open = disclosures.includes(details.dataset.report); });
+      return;
+    }
+    default: content = views.home(account());
+  }
+  view.innerHTML = content;
+}
+
+async function getMe() {
+  me = account() ? await rpc('me') : {};
+}
+
+async function refreshPanel(token) {
+  const data = me.role === 'teacher' ? await rpc('teacher') : me.role === 'admin' ? await rpc('admin') : null;
+  if (token !== routeToken) return;
+  if (JSON.stringify(data) !== JSON.stringify(panel)) {
+    panel = data;
+    render();
+  }
+}
+
+async function refreshRoom(token = routeToken) {
+  if (reading || !['room','host'].includes(route)) return;
+  reading = true;
+  lastRead = Date.now();
+  const began = lastRead;
+  try {
+    const fetched = await rpc(route === 'room' ? 'student_room' : 'host_room', { room: id });
+    if (token !== routeToken) return;
+    roomOffset = Date.parse(fetched.serverTime) - (began + Date.now()) / 2;
+    const { serverTime, ...state } = fetched;
+    const changed = JSON.stringify(state) !== JSON.stringify(room);
+    room = state;
+    if (message === 'network') show('');
+    if (changed) render();
+  } catch (error) {
+    if (token === routeToken) show(errorKey(error));
+  } finally {
+    if (token === routeToken) reading = false;
+  }
+}
+
+async function navigate() {
+  const token = ++routeToken;
+  unsubscribe();
+  unsubscribe = () => {};
+  clearInterval(polling);
+  [route, id] = (location.hash.startsWith('#/') ? location.hash.slice(2) : '').split('/');
+  room = panel = null;
+  reading = false;
+  lastRead = 0;
+  show('');
+  if (route === 'login' && account()) { go('panel'); return; }
+  if (route === 'join' && (!/^\d{6}$/.test(id ?? '') || !session?.user?.is_anonymous)) { go(''); return; }
+  if (['editor', 'library'].includes(route) && me.role !== 'teacher') { go('panel'); return; }
+  if (route === 'library' && !draft) { go('panel'); return; }
+  if (['practice','library'].includes(route)) catalog = catalogState(route === 'library');
+  if (route !== 'practice') practice = null;
+  render();
+  try {
+    if (route === 'panel' && account()) {
+      await refreshPanel(token);
+      if (me.role === 'admin' && token === routeToken) {
+        polling = setInterval(() => { if (!busy) refreshPanel(token).catch(error => show(errorKey(error))); }, 4000);
+      }
+    }
+    if (['practice','library'].includes(route)) {
+      const state = catalog;
+      try {
+        await loadCatalog(state);
+      } catch (error) {
+        state.failed = true;
+        throw error;
+      } finally {
+        if (token === routeToken) render();
+      }
+    }
+    if (['room','host'].includes(route)) {
+      if (!session || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? '')) {
+        show('forbidden');
+        return;
+      }
+      unsubscribe = roomFeed(id, () => { if (token === routeToken) void refreshRoom(token); });
+      await refreshRoom(token);
+      if (token === routeToken) polling = setInterval(() => {
+        if (busy || ['finished','closed'].includes(room?.phase)) return;
+        const interval = route === 'host' ? 1200 : room?.phase === 'question' && !room.question ? 500 : 4500;
+        if (Date.now() - lastRead >= interval) void refreshRoom(token);
+      }, 250);
+    }
+  } catch (error) {
+    if (token === routeToken) show(errorKey(error));
+  }
+}
+
+function clearPendingPin() {
+  pendingPin = null;
+  sessionStorage.removeItem('quiz-pending-pin');
+}
+
+async function join(pin, name = null, avatar = null) {
+  const roomId = await rpc('join', { room_pin: pin, display_name: name, icon: avatar });
+  if (!roomId) { show('pinError'); return; }
+  clearPendingPin();
+  go('room/' + roomId);
+}
+
+async function openPin(pin) {
+  if (!session) ({ session } = await unwrap(client?.auth.signInAnonymously()));
+  if (!await rpc('pin', { room_pin: pin })) { show('pinError'); return; }
+  if (account()) {
+    if (me.profile) await join(pin);
+    else {
+      pendingPin = pin;
+      sessionStorage.setItem('quiz-pending-pin', pin);
+      go('profile');
+    }
+  } else go('join/' + pin);
+}
+
+async function acceptAccount(next) {
+  session = next;
+  await getMe();
+  go(me.profile ? 'panel' : 'profile');
+}
+
+const forms = {
+  pin: async values => openPin(values.pin),
+  guest: async values => join(id, values.name, values.avatar),
+  profile: async values => {
+    await rpc('save_profile', { display_name: values.name, icon: values.avatar });
+    await getMe();
+    if (pendingPin) await join(pendingPin); else go('panel');
+  },
+  login: async values => {
+    const result = await unwrap(client?.auth.signInWithPassword(values));
+    await acceptAccount(result.session);
+  },
+  signup: async values => {
+    const result = await unwrap(client?.auth.signUp({ ...values, options: { emailRedirectTo: callbackUrl } }));
+    if (result.session) await acceptAccount(result.session); else show('emailSent');
+  },
+  apply: async values => {
+    await rpc('apply', { full_name: values.name, school_name: values.school, school_email: values.email });
+    await getMe();
+    render();
+    show('saved');
+  },
+  editor: async () => {
+    const saved = await rpc('save', { quiz_id: draft.id ?? null, quiz_title: draft.title, items: draft.questions });
+    const data = await rpc('teacher');
+    draft = data.quizzes.find(q => q.id === saved);
+    render();
+    show('saved');
+  },
+};
+
+const emptyQuestion = () => ({ text:'', options:['','','',''], correct:0, seconds:20, image:'', explanation:'' });
+const editorChanges = {
+  'editor-add': () => { if (draft.questions.length < 100) draft.questions.push(emptyQuestion()); else show('invalidQuiz'); },
+  'editor-preview': () => { preview = !preview; },
+  'editor-remove': index => { draft.questions.splice(index,1); },
+  'editor-up': index => swap(index,index-1),
+  'editor-down': index => swap(index,index+1),
+};
+function swap(a, b) {
+  [draft.questions[a], draft.questions[b]] = [draft.questions[b], draft.questions[a]];
+}
+
+const actions = {
+  retry: () => navigate(),
+  'toggle-signup': () => { signup = !signup; render(); },
+  google: async () => {
+    if (session?.user?.is_anonymous) await unwrap(client.auth.signOut({ scope: 'local' }));
+    const { url } = await unwrap(client?.auth.signInWithOAuth({
+      provider: 'google', options: { redirectTo: callbackUrl, skipBrowserRedirect: true },
+    }));
+    sessionStorage.setItem('quiz-google-pending', '1');
+    location.assign(url);
+  },
+  logout: async () => {
+    await unwrap(client?.auth.signOut({ scope: 'local' }));
+    session = null;
+    me = {};
+    draft = null;
+    clearPendingPin();
+    go('');
+  },
+  'new-quiz': () => { draft = { title:'', questions:[emptyQuestion()] }; preview = false; go('editor'); },
+  'edit-quiz': node => { draft = structuredClone(panel.quizzes.find(q => q.id === node.dataset.id)); preview = false; go('editor'); },
+  'open-room': async node => go('host/' + await rpc('open', { quiz_id: node.dataset.id })),
+  'editor-library': () => go('library'),
+  'catalog-level': () => changeFilter('path','level'),
+  'catalog-years': () => changeFilter('path','years'),
+  'catalog-prev': () => changeFilter('page',catalog.page - 1),
+  'catalog-next': () => changeFilter('page',catalog.page + 1),
+  'catalog-continue': () => {
+    const chosen = catalog.items.filter(q => catalog.chosen.has(q.source.id));
+    if (catalog.teacher) {
+      if (draft.questions.length === 1 && !draft.questions[0].text && !draft.questions[0].options.some(Boolean)) draft.questions = [];
+      if (draft.questions.length + chosen.length > 100) { show('invalidQuiz'); return; }
+      draft.questions.push(...chosen);
+      preview = false;
+      go('editor');
+    } else {
+      practice = { position:0, items:chosen, review:[], language:catalog.contentLanguage };
+      render();
+    }
+  },
+  'practice-answer': async node => {
+    const run = practice;
+    const question = run.items[run.position];
+    const choice = Number(node.dataset.id);
+    const result = await rpc('practice_answer', { item_id:question.source.id, lang:run.language, choice });
+    run.review[run.position] = { question, choice, ...result };
+    if (practice === run) render();
+  },
+  'practice-next': () => { practice.position++; render(); },
+  'practice-reset': () => { practice = null; render(); },
+  advance: async () => {
+    await rpc('advance', { room:id, expected:room.position });
+    await refreshRoom();
+  },
+  'close-room': async () => {
+    if (!confirm(t('confirmClose'))) return;
+    await rpc('close', { room:id });
+    await refreshRoom();
+  },
+  answer: async node => {
+    const position = room.position;
+    const choice = await rpc('answer', { room:id, question_position:position, selected:Number(node.dataset.id) });
+    if (route === 'room' && room?.position === position && room.phase === 'question') {
+      room.choice = choice;
+      render();
+    }
+    await refreshRoom();
+  },
+  moderate: async node => {
+    await rpc('review', { applicant:node.dataset.id, decision:node.dataset.status });
+    await refreshPanel(routeToken);
+  },
+};
+
+async function run(operation, fallback) {
+  if (busy) return;
+  busy = true;
+  const token = routeToken;
+  view.setAttribute('aria-busy', 'true');
+  show('');
+  try { await operation(); }
+  catch (error) { if (token === routeToken) show(errorKey(error, fallback)); }
+  finally { busy = false; view.removeAttribute('aria-busy'); }
+}
+async function changeFilter(name, value) {
+  const state = catalog;
+  const token = routeToken;
+  const updated = { ...state };
+  const controls = [...view.querySelectorAll('select, button, input')].filter(control => !control.disabled);
+  controls.forEach(control => { control.disabled = true; });
+  try {
+    await filterCatalog(updated, name, value);
+    if (catalog === state && token === routeToken) {
+      catalog = updated;
+      render();
+    }
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
+  }
+}
+
+root.addEventListener('submit', event => {
+  event.preventDefault();
+  const { form } = event.target.dataset;
+  if (!forms[form]) return;
+  const values = Object.fromEntries(new FormData(event.target));
+  void run(() => forms[form](values), ['login','signup'].includes(form) ? 'authError' : 'network');
+});
+root.addEventListener('click', event => {
+  const node = event.target.closest('button[data-action]');
+  if (!node) return;
+  const { action } = node.dataset;
+  if (action === 'theme') {
+    preferences.theme = theme() === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('quiz-theme', preferences.theme);
+    applyPreferences();
+    renderFrame();
+    header.querySelector('.theme-button').focus();
+  } else if (Object.hasOwn(editorChanges, action)) {
+    editorChanges[action](Number(node.dataset.id));
+    render();
+  } else if (Object.hasOwn(actions, action)) void run(() => actions[action](node), action === 'google' ? 'oauthError' : 'network');
+});
+root.addEventListener('change', event => {
+  const control = event.target;
+  if (control.name === 'language') {
+    const inputs = [...view.querySelectorAll('input, textarea, select')].map(el => [el.value, el.checked]);
+    preferences.language = control.value;
+    localStorage.setItem('quiz-language', control.value);
+    applyPreferences();
+    renderFrame();
+    render();
+    show(message);
+    [...view.querySelectorAll('input, textarea, select')].forEach((el,index) => {
+      if (!inputs[index]) return;
+      [el.value, el.checked] = inputs[index];
+    });
+    header.querySelector('select').focus();
+  } else if (control.hasAttribute('data-filter')) {
+    void run(() => changeFilter(control.name, control.value));
+  } else if (control.dataset.pick) {
+    if (control.checked) catalog.chosen.add(control.dataset.pick); else catalog.chosen.delete(control.dataset.pick);
+    view.querySelector('[data-action="catalog-continue"]').disabled = !catalog.chosen.size;
+  }
+});
+root.addEventListener('input', event => {
+  const control = event.target;
+  if (route !== 'editor' || !draft) return;
+  if (control.name === 'title') { draft.title = control.value; return; }
+  const row = control.closest('[data-question]');
+  if (!row) return;
+  const question = draft.questions[Number(row.dataset.question)];
+  if (control.name.startsWith('option-')) question.options[Number(control.name.at(-1))] = control.value;
+  else question[control.name] = ['correct','seconds'].includes(control.name) ? Number(control.value) : control.value;
+});
+
+setInterval(() => {
+  if (room?.phase !== 'question') return;
+  const clock = views.roomClock(room, roomOffset);
+  if (roomKey !== [clock.countdown, clock.expired].join(':')) {
+    if (route === 'room' && !clock.countdown && !room.question && !busy) void refreshRoom();
+    render();
+  }
+  const timer = view.querySelector('.timer,.countdown');
+  if (timer) timer.textContent = clock.count || (room.question ? '0' : '…');
+}, 150);
+addEventListener('pageshow', event => {
+  if (event.persisted && sessionStorage.getItem('quiz-google-pending')) {
+    sessionStorage.removeItem('quiz-google-pending');
+    show('oauthError');
+  }
+});
+addEventListener('online', () => { if (['host','room'].includes(route)) void refreshRoom(); });
+addEventListener('visibilitychange', () => {
+  if (!document.hidden && ['host','room'].includes(route)) void refreshRoom();
+});
+
+applyPreferences();
+renderFrame();
+try {
+  const result = await restoreAuth();
+  session = result.session;
+  await getMe();
+  client?.auth.onAuthStateChange((event, next) => {
+    if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_OUT') session = next;
+  });
+  addEventListener('hashchange', navigate);
+  if (result.callback) history.replaceState(null, '', result.error ? '#/login' : me.profile ? '#/panel' : '#/profile');
+  await navigate();
+  if (result.error) show(result.error);
+  else if (!client) show('missingConfig');
+} catch (error) {
+  addEventListener('hashchange', navigate);
+  await navigate();
+  show(errorKey(error));
+}
