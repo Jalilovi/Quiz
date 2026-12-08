@@ -94,6 +94,9 @@ test('teacher, account student, guest and 30 near-simultaneous submissions', asy
     await guest.getByRole('button', { name:'C 56' }).click();
     await expect(guest.getByText('Cevabın alındı')).toBeVisible();
     await expect(guest.getByText('Doğru cevap')).toHaveCount(0);
+    await contexts[2].setOffline(true);
+    await expect(guest.getByText('Cevabın alındı')).toBeVisible();
+    await contexts[2].setOffline(false);
     await guest.reload();
     await expect(guest.getByRole('button', { name:'C 56' })).toHaveAttribute('aria-pressed','true');
     await guest.locator('.theme-button').click();
@@ -121,7 +124,7 @@ test('practice from a translated demo and OAuth cancellation on the Pages path',
   await page.locator('[name=subject]').selectOption('math');
   await page.locator('[name=grade]').selectOption('6');
   await page.locator('[name=contentLanguage]').selectOption('tr');
-  await page.getByText('84’ün dörtte biri kaçtır?', { exact:true }).click();
+  await page.getByRole('checkbox', { name:/84’ün dörtte biri kaçtır\?/ }).uncheck();
   await page.getByRole('button', {name:'Devam et', exact:true}).click();
   await page.getByRole('button', {name:'A 48', exact:true}).click();
   await expect(page.getByText('Yanlış · 56')).toBeVisible();
