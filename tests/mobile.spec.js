@@ -25,3 +25,19 @@ for (const [language, join, login, password] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   });
 }
+
+test('room entry is visible and login offers confirmation and password recovery', async ({ page }) => {
+  await page.goto('/Quiz/');
+  await page.locator('header select').selectOption('tr');
+  await expect(page.getByRole('heading', { name:'Canlı Quiz', exact:true })).toBeVisible();
+  await page.getByRole('link', { name:'Oda aç', exact:true }).click();
+  await expect(page.getByText('Oda açmak için hesabına giriş yap.')).toBeVisible();
+  await page.getByRole('button', { name:'Giriş yap', exact:true }).click();
+  await page.getByLabel('E-posta', { exact:true }).fill('student@example.com');
+  await page.getByRole('button', { name:'Doğrulama e-postasını yeniden gönder', exact:true }).click();
+  await expect(page.getByLabel('E-posta', { exact:true })).toHaveValue('student@example.com');
+  await expect(page.getByRole('button', { name:'E-posta gönder', exact:true })).toBeVisible();
+  await page.getByRole('button', { name:'Giriş yap', exact:true }).click();
+  await page.getByRole('button', { name:'Şifreni mi unuttun?', exact:true }).click();
+  await expect(page.getByRole('heading', { name:'Şifreni mi unuttun?', exact:true })).toBeVisible();
+});

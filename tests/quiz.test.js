@@ -40,6 +40,7 @@ test('database roles, immutable quiz, guest isolation, timing, score and report'
     await assert.rejects(call('admin'), /permission denied/);
     await as(2);
     await assert.rejects(call('teacher'), /forbidden/);
+    await assert.rejects(call('open_demo','Demo','az'), /forbidden/);
     await call('apply','Example Teacher','Example School','school@example.org');
     await assert.rejects(call('review',uid(2),'approved'), /forbidden/);
     await as(1);
@@ -134,6 +135,16 @@ test('database roles, immutable quiz, guest isolation, timing, score and report'
     await call('review',uid(2),'revoked');
     await as(2);
     await assert.rejects(call('open',quiz), /forbidden/);
+    await as(1);
+    const demoRoom = await call('open_demo','Admin Demo','tr');
+    const demo = await call('host_room',demoRoom);
+    assert.match(demo.pin, /^\d{6}$/);
+    assert.equal(demo.total, 5);
+    assert.equal(demo.title, 'Admin Demo');
+    assert.equal((await call('teacher')).quizzes.length, 1);
+    await assert.rejects(call('host_room',room), /forbidden/);
+    await as(4,true);
+    await assert.rejects(call('open_demo','Guest Demo','az'), /forbidden/);
   } finally {
     await db.close();
   }

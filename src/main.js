@@ -1,4 +1,4 @@
-import { callbackUrl, client, restoreAuth, roomFeed, rpc, unwrap } from './api.js';
+import { callbackUrl, client, requireGoogleProvider, restoreAuth, roomFeed, rpc, unwrap } from './api.js';
 import { productName } from './config.js';
 import { languages } from './i18n.js';
 import { applyPreferences, btn, card, empty, escape, link, option, preferences, t, theme, title } from './ui.js';
@@ -23,7 +23,8 @@ let id = '';
 let routeToken = 0;
 let message = '';
 let busy = false;
-let signup = false;
+let loginMode = 'login';
+let loginEmail = '';
 let panel = null;
 let draft = null;
 let preview = false;
@@ -38,16 +39,20 @@ let unsubscribe = () => {};
 let polling;
 let pendingPin = sessionStorage.getItem('quiz-pending-pin');
 const account = () => session?.user && !session.user.is_anonymous;
+const canHost = () => ['admin','teacher'].includes(me.role);
 const go = path => { location.hash = '#/' + path; };
 const errorLabels = {
   forbidden: 'forbidden', invalid_quiz: 'invalidQuiz', invalid_email: 'invalidEmail', invalid_choice: 'invalidChoice',
   answer_closed: 'expired', room_changed: 'roomChanged', profile_required: 'profile', question_missing: 'empty',
+  email_not_confirmed: 'emailUnconfirmed', over_email_send_rate_limit: 'emailRateLimit',
+  over_request_rate_limit: 'emailRateLimit', email_address_not_authorized: 'emailDeliveryError',
+  email_address_invalid: 'emailDeliveryError', googleUnavailable: 'googleUnavailable',
 };
 const show = key => {
   message = key;
   notice.textContent = key ? t(key) : '';
 };
-const errorKey = (error, fallback = 'network') => errorLabels[error.message] ??
+const errorKey = (error, fallback = 'network') => errorLabels[error.code] ?? errorLabels[error.message] ??
   (error.message === 'missingConfig' ? 'missingConfig' : fallback);
 
 function renderFrame() {
@@ -61,18 +66,42 @@ function renderFrame() {
   footer.textContent = t('developer') + ' · Sehladar Celilov';
 }
 
+let motionKey;
+let entrance;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function paint(content, detail = '') {
+  view.innerHTML = content;
+  const key = [route, id, detail].join(':');
+  if (key !== motionKey) {
+    motionKey = key;
+    entrance?.cancel();
+    if (!reducedMotion.matches) entrance = view.animate([
+      { opacity: .3, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' },
+    ], { duration: 320, easing: 'cubic-bezier(.2,.75,.25,1)' });
+  }
+}
+
 function render() {
   let content;
   switch (route) {
-    case 'login': content = views.login(signup); break;
-    case 'profile': content = account() ? views.profile(me.profile ?? {}) : views.login(false); break;
+    case 'login': content = views.login(loginMode, loginEmail); break;
+    case 'reset-password': content = account() ? views.resetPassword() : views.login('recovery', loginEmail); break;
+    case 'profile': content = account() ? views.profile(me.profile ?? {}) : views.login(loginMode, loginEmail); break;
     case 'join': content = views.profile({}, true); break;
     case 'panel':
-      content = !account() ? views.login(false)
+      content = !account() ? views.login(loginMode, loginEmail)
         : !me.profile ? views.profile()
         : me.role === 'teacher' && panel ? views.teacherPanel(panel)
         : me.role === 'admin' && panel ? views.adminPanel(panel)
         : !me.role ? views.learnerPanel(me) : empty('loading');
+      break;
+    case 'create-room':
+    case 'host-tools':
+      content = !account() ? card(title('openRoom') + empty('hostLogin') + btn('login','host-login','primary'), 'narrow')
+        : !me.profile ? views.profile()
+        : !canHost() ? card(title('openRoom') + empty('hostPermission') + link('teacherApply','panel','button primary'), 'narrow')
+        : !panel ? card(empty(message ? 'retry' : 'loading') + (message ? btn('retry','retry') : ''))
+        : route === 'create-room' ? views.createRoom(panel) : views.teacherPanel(panel);
       break;
     case 'editor': content = draft ? views.editor(draft, preview) : link('panel','panel','button'); break;
     case 'library':
@@ -87,13 +116,13 @@ function render() {
       roomKey = clock ? [clock.countdown, clock.expired].join(':') : '';
       content = room ? (route === 'host' ? views.hostRoom : views.studentRoom)(room, clock)
         : card(empty(message ? 'retry' : 'loading') + btn('retry','retry'));
-      view.innerHTML = content;
+      paint(content, room ? [room.phase, room.position, clock?.countdown].join(':') : 'loading');
       view.querySelectorAll('details[data-report]').forEach(details => { details.open = disclosures.includes(details.dataset.report); });
       return;
     }
-    default: content = views.home(account());
+    default: content = views.home(account(), productName);
   }
-  view.innerHTML = content;
+  paint(content, route === 'practice' ? practice?.position ?? '' : route === 'login' ? loginMode : '');
 }
 
 async function getMe() {
@@ -101,7 +130,8 @@ async function getMe() {
 }
 
 async function refreshPanel(token) {
-  const data = me.role === 'teacher' ? await rpc('teacher') : me.role === 'admin' ? await rpc('admin') : null;
+  if (!canHost()) return;
+  const data = route === 'panel' && me.role === 'admin' ? await rpc('admin') : await rpc('teacher');
   if (token !== routeToken) return;
   if (JSON.stringify(data) !== JSON.stringify(panel)) {
     panel = data;
@@ -142,7 +172,7 @@ async function navigate() {
   show('');
   if (route === 'login' && account()) { go('panel'); return; }
   if (route === 'join' && (!/^\d{6}$/.test(id ?? '') || !session?.user?.is_anonymous)) { go(''); return; }
-  if (['editor', 'library'].includes(route) && me.role !== 'teacher') { go('panel'); return; }
+  if (['editor', 'library'].includes(route) && !canHost()) { go('panel'); return; }
   if (route === 'library' && !draft) { go('panel'); return; }
   if (['practice','library'].includes(route)) catalog = catalogState(route === 'library');
   if (route !== 'practice') practice = null;
@@ -154,6 +184,7 @@ async function navigate() {
         polling = setInterval(() => { if (!busy) refreshPanel(token).catch(error => show(errorKey(error))); }, 4000);
       }
     }
+    if (['create-room','host-tools'].includes(route) && account() && canHost()) await refreshPanel(token);
     if (['practice','library'].includes(route)) {
       const state = catalog;
       try {
@@ -179,7 +210,10 @@ async function navigate() {
       }, 250);
     }
   } catch (error) {
-    if (token === routeToken) show(errorKey(error));
+    if (token === routeToken) {
+      show(errorKey(error));
+      if (['create-room','host-tools'].includes(route)) render();
+    }
   }
 }
 
@@ -211,7 +245,14 @@ async function openPin(pin) {
 async function acceptAccount(next) {
   session = next;
   await getMe();
-  go(me.profile ? 'panel' : 'profile');
+  go(accountDestination());
+}
+
+function accountDestination() {
+  if (!me.profile) return 'profile';
+  if (!sessionStorage.getItem('quiz-create-after-login')) return 'panel';
+  sessionStorage.removeItem('quiz-create-after-login');
+  return 'create-room';
 }
 
 const forms = {
@@ -220,7 +261,7 @@ const forms = {
   profile: async values => {
     await rpc('save_profile', { display_name: values.name, icon: values.avatar });
     await getMe();
-    if (pendingPin) await join(pendingPin); else go('panel');
+    if (pendingPin) await join(pendingPin); else go(accountDestination());
   },
   login: async values => {
     const result = await unwrap(client?.auth.signInWithPassword(values));
@@ -230,6 +271,20 @@ const forms = {
     const result = await unwrap(client?.auth.signUp({ ...values, options: { emailRedirectTo: callbackUrl } }));
     if (result.session) await acceptAccount(result.session); else show('emailSent');
   },
+  resend: async ({ email }) => {
+    await unwrap(client?.auth.resend({ type:'signup', email, options:{ emailRedirectTo:callbackUrl } }));
+    show('emailSent');
+  },
+  recovery: async ({ email }) => {
+    await unwrap(client?.auth.resetPasswordForEmail(email, { redirectTo:callbackUrl }));
+    show('recoverySent');
+  },
+  'new-password': async ({ password }) => {
+    await unwrap(client?.auth.updateUser({ password }));
+    await acceptAccount(session);
+  },
+  'room-saved': async ({ quiz }) => go('host/' + await rpc('open', { quiz_id:quiz })),
+  'room-demo': async ({ title }) => go('host/' + await rpc('open_demo', { room_title:title, lang:preferences.language })),
   apply: async values => {
     await rpc('apply', { full_name: values.name, school_name: values.school, school_email: values.email });
     await getMe();
@@ -259,8 +314,13 @@ function swap(a, b) {
 
 const actions = {
   retry: () => navigate(),
-  'toggle-signup': () => { signup = !signup; render(); },
+  'host-login': () => { sessionStorage.setItem('quiz-create-after-login','1'); loginMode = 'login'; go('login'); },
+  'show-login': () => changeLoginMode('login'),
+  'show-signup': () => changeLoginMode('signup'),
+  'show-recovery': () => changeLoginMode('recovery'),
+  'show-resend': () => changeLoginMode('resend'),
   google: async () => {
+    await requireGoogleProvider();
     if (session?.user?.is_anonymous) await unwrap(client.auth.signOut({ scope: 'local' }));
     const { url } = await unwrap(client?.auth.signInWithOAuth({
       provider: 'google', options: { redirectTo: callbackUrl, skipBrowserRedirect: true },
@@ -273,6 +333,9 @@ const actions = {
     session = null;
     me = {};
     draft = null;
+    loginEmail = '';
+    loginMode = 'login';
+    sessionStorage.removeItem('quiz-create-after-login');
     clearPendingPin();
     go('');
   },
@@ -331,6 +394,13 @@ const actions = {
   },
 };
 
+function changeLoginMode(mode) {
+  loginEmail = view.querySelector('input[name="email"]')?.value ?? loginEmail;
+  loginMode = mode;
+  render();
+  view.querySelector('input[name="email"]')?.focus();
+}
+
 async function run(operation, fallback) {
   if (busy) return;
   busy = true;
@@ -363,7 +433,11 @@ root.addEventListener('submit', event => {
   const { form } = event.target.dataset;
   if (!forms[form]) return;
   const values = Object.fromEntries(new FormData(event.target));
-  void run(() => forms[form](values), ['login','signup'].includes(form) ? 'authError' : 'network');
+  if (values.email && ['login','signup','resend','recovery'].includes(form)) {
+    values.email = loginEmail = values.email.trim().toLowerCase();
+  }
+  const fallback = form === 'login' ? 'authError' : ['signup','resend','recovery'].includes(form) ? 'emailDeliveryError' : 'network';
+  void run(() => forms[form](values), fallback);
 });
 root.addEventListener('click', event => {
   const node = event.target.closest('button[data-action]');
@@ -444,7 +518,7 @@ try {
     if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_OUT') session = next;
   });
   addEventListener('hashchange', navigate);
-  if (result.callback) history.replaceState(null, '', result.error ? '#/login' : me.profile ? '#/panel' : '#/profile');
+  if (result.callback) history.replaceState(null, '', '#/' + (result.error ? 'login' : result.recovery ? 'reset-password' : accountDestination()));
   await navigate();
   if (result.error) show(result.error);
   else if (!client) show('missingConfig');

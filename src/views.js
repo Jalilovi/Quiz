@@ -8,25 +8,56 @@ const googleIcon = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden=
   <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.92 2.3-8.18 2.3-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
 </svg>`;
 
-export function home(profile) {
-  return `<div class="home-grid">
-    ${card(`<div class="illustration door" aria-hidden="true"></div><h1>${t('join')}</h1>
+export function home(account, productName) {
+  return `<section class="home-hero">
+    <div class="hero-orbit" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="hero-content"><h1>${escape(productName)}</h1><p>${t('heroHint')}</p>
+      ${link(account ? 'panel' : 'login', account ? 'panel' : 'login', 'button hero-account')}</div>
+  </section>
+  <div class="home-grid">
+    ${card(`<div class="action-icon"><div class="illustration door" aria-hidden="true"></div></div><h2>${t('join')}</h2>
       <form data-form="pin">${field('enterPin', 'pin', '', 'inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000" class="pin-input"')}
-      ${submit('continue')}</form>`, 'join-card')}
-    ${card(`<div class="illustration pencil" aria-hidden="true"></div><h2>${t('practice')}</h2><p>${t('practiceHint')}</p>
-      ${link('practice','practice','button secondary')}`, 'practice-card')}
-  </div>${link(profile ? 'panel' : 'login', profile ? 'panel' : 'login', 'button account-link')}`;
+      ${submit('continue')}</form>`, 'home-card join-card')}
+    ${card(`<div class="action-icon"><div class="illustration host-icon" aria-hidden="true"></div></div><h2>${t('openRoom')}</h2>
+      <p>${t('hostHint')}</p>${link('openRoom','create-room','button secondary')}`, 'home-card')}
+    ${card(`<div class="action-icon"><div class="illustration pencil" aria-hidden="true"></div></div><h2>${t('practice')}</h2>
+      <p>${t('practiceHint')}</p>${link('practice','practice','button secondary')}`, 'home-card')}
+  </div>`;
 }
 
-export function login(signup) {
-  return card(title(signup ? 'signup' : 'login') + `
-    <button type="button" class="google-button" data-action="google">${googleIcon}${t('google')}</button>
-    <form data-form="${signup ? 'signup' : 'login'}">
-      ${field('email','email','','type="email" required autocomplete="email"')}
-      ${field('password','password','',signup ? 'type="password" minlength="8" required autocomplete="new-password" placeholder="' + t('signupHint') + '"' : 'type="password" required autocomplete="current-password"')}
-      ${submit(signup ? 'signup' : 'login')}
-    </form>${btn(signup ? 'login' : 'signup','toggle-signup','text-button')}
-  `, 'narrow');
+export function login(mode, email = '') {
+  const signup = mode === 'signup';
+  const signIn = mode === 'login';
+  const heading = { login: 'login', signup: 'signup', recovery: 'forgotPassword', resend: 'resendEmail' }[mode];
+  return card(title(heading) + `
+    ${signIn || signup ? `<button type="button" class="google-button" data-action="google">${googleIcon}${t('google')}</button>` : ''}
+    <form data-form="${mode}">
+      ${field('email','email',email,'type="email" required autocomplete="email"')}
+      ${signIn || signup ? field('password','password','',signup ? 'type="password" minlength="8" required autocomplete="new-password" placeholder="' + t('signupHint') + '"' : 'type="password" required autocomplete="current-password"') : ''}
+      ${submit(signIn || signup ? heading : 'sendEmail')}
+    </form><div class="auth-actions">
+      ${signIn ? btn('signup','show-signup','text-button') + btn('forgotPassword','show-recovery','text-button') + btn('resendEmail','show-resend','text-button')
+        : btn('login','show-login','text-button')}
+    </div>`, 'narrow auth-card');
+}
+
+export function resetPassword() {
+  return card(title('newPassword') + `<form data-form="new-password">
+    ${field('newPassword','password','','type="password" minlength="8" required autocomplete="new-password"')}
+    ${submit('save')}
+  </form>`, 'narrow auth-card');
+}
+
+export function createRoom(data) {
+  const saved = data.quizzes.length ? `<form data-form="room-saved">
+    ${select('chooseQuiz','quiz',data.quizzes.map(q=>option(q.id,q.title)))}
+    ${submit('openRoom')}
+  </form>` : empty('noQuizzes');
+  return title('openRoom') + `<div class="host-grid">
+    ${card(`<h2>${t('quizzes')}</h2>${saved}${btn('newQuiz','new-quiz','secondary')}`, 'menu-card')}
+    ${card(`<h2>${t('demoRoom')}</h2><p>${t('demoRoomHint')}</p>
+      <form data-form="room-demo">${field('title','title',t('demoRoom'),'maxlength="100" required')}${submit('openDemo')}</form>`)}
+  </div>`;
 }
 
 export function profile(info = {}, isGuest = false) {
@@ -47,7 +78,7 @@ export function learnerPanel(me) {
 }
 
 export function teacherPanel(data) {
-  return title('quizzes') + card(`${btn('newQuiz','new-quiz','primary')}
+  return title('quizzes') + card(`<div class="actions">${btn('newQuiz','new-quiz','primary')}${link('openRoom','create-room','button secondary')}</div>
     ${data.quizzes.length ? `<ul class="entries">${data.quizzes.map(q => `<li><strong>${escape(q.title)}</strong>
       <div class="actions">${btn('edit','edit-quiz','',`data-id="${q.id}"`)}
       ${btn('openRoom','open-room','secondary',`data-id="${q.id}"`)}</div></li>`).join('')}</ul>` : empty()}`) +
@@ -58,9 +89,9 @@ export function teacherPanel(data) {
 }
 
 export function adminPanel(data) {
-  return `<div class="stats">${card(`<strong>${data.rooms}</strong><span>${t('activeRooms')}</span>`)}
+  return title('adminPanel') + `<div class="actions panel-actions">${link('openRoom','create-room','button primary')}${link('quizzes','host-tools','button secondary')}</div><div class="stats">${card(`<strong>${data.rooms}</strong><span>${t('activeRooms')}</span>`)}
     ${card(`<strong>${data.online}</strong><span>${t('online')}</span>`)}</div>` +
-    title('applications') + card(data.applications.length ? `<ul class="entries">${data.applications.map(a => `
+    `<h2>${t('applications')}</h2>` + card(data.applications.length ? `<ul class="entries">${data.applications.map(a => `
       <li><div><strong>${escape(a.name)}</strong><div>${escape(a.school)}</div>
       ${a.email ? `<small>${escape(a.email)}</small>` : ''}<p class="pill">${t(a.status)}</p></div>
       <div class="actions">${a.status === 'pending' ? [
