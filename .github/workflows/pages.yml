@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      configure_pages:
+        description: Switch the existing Pages site to GitHub Actions
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,18 +30,19 @@ jobs:
       - run: npm run test:browser
       - run: npm run build
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || (github.repository == 'Jalilovi/Quiz' && 'https://eagpicxvkedplvypkpli.supabase.co') || '' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || (github.repository == 'Jalilovi/Quiz' && 'sb_publishable_gRdiG30oWlkrP53_LmT8iw_MpY07Hu6') || '' }}
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main' && vars.VITE_SUPABASE_URL != '' && vars.VITE_SUPABASE_PUBLISHABLE_KEY != ''
+        if: github.ref == 'refs/heads/main' && (github.repository == 'Jalilovi/Quiz' || (vars.VITE_SUPABASE_URL != '' && vars.VITE_SUPABASE_PUBLISHABLE_KEY != ''))
         with:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/main' && vars.VITE_SUPABASE_URL != '' && vars.VITE_SUPABASE_PUBLISHABLE_KEY != ''
+    if: github.ref == 'refs/heads/main' && (github.repository == 'Jalilovi/Quiz' || (vars.VITE_SUPABASE_URL != '' && vars.VITE_SUPABASE_PUBLISHABLE_KEY != ''))
     needs: check
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     concurrency:
@@ -46,5 +52,13 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Configure the existing Pages site
+        if: github.event_name == 'workflow_dispatch' && inputs.configure_pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" != workflow ]]; then
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow
+          fi
       - id: deployment
         uses: actions/deploy-pages@v4
