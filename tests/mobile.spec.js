@@ -41,3 +41,43 @@ test('room entry is visible and login offers confirmation and password recovery'
   await page.getByRole('button', { name:'Şifreni mi unuttun?', exact:true }).click();
   await expect(page.getByRole('heading', { name:'Şifreni mi unuttun?', exact:true })).toBeVisible();
 });
+
+test('email code can be resent, rejected and verified on the site', async ({ page }) => {
+  const url = process.env.VITE_SUPABASE_URL;
+  test.skip(!url || !process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_ENABLE_EMAIL_OTP !== 'true',
+    'Requires an OTP-enabled browser-test build.');
+  let sends = 0;
+  await page.route(url + '/auth/v1/otp**', async route => {
+    expect(route.request().postDataJSON().email).toBe('student@example.com');
+    sends++;
+    await route.fulfill({ json:{} });
+  });
+  await page.route(url + '/auth/v1/verify', async route => {
+    const { email, type, token } = route.request().postDataJSON();
+    expect({ email,type }).toEqual({ email:'student@example.com',type:'email' });
+    if (token !== '012345') {
+      await route.fulfill({ status:403, json:{ code:'otp_expired',message:'Token expired' } });
+      return;
+    }
+    await route.fulfill({ json:{
+      access_token:'test-access-token', refresh_token:'test-refresh-token', expires_in:3600,
+      token_type:'bearer', user:{ id:'00000000-0000-4000-8000-000000000001', email, is_anonymous:false },
+    } });
+  });
+  await page.route(url + '/rest/v1/rpc/quiz_me', route => route.fulfill({ json:{ profile:null } }));
+  await page.goto('/Quiz/#/login');
+  await page.locator('header select').selectOption('tr');
+  await page.getByRole('button', { name:'E-posta koduyla giriş yap' }).click();
+  await page.getByLabel('E-posta', { exact:true }).fill('student@example.com');
+  await page.getByRole('button', { name:'Kod gönder', exact:true }).click();
+  await expect(page.getByText('student@example.com', { exact:true })).toBeVisible();
+  await page.getByLabel('6 haneli kod').fill('019999');
+  await page.getByRole('button', { name:'Kodu doğrula' }).click();
+  await expect(page.getByText(/Kod hatalı veya süresi dolmuş/)).toBeVisible();
+  await page.getByRole('button', { name:'Yeni kod gönder' }).click();
+  await expect(page.getByText(/E-postadaki 6 haneli kodu/)).toBeVisible();
+  expect(sends).toBe(2);
+  await page.getByLabel('6 haneli kod').fill('012345');
+  await page.getByRole('button', { name:'Kodu doğrula' }).click();
+  await expect(page.getByRole('heading', { name:'Profil',exact:true })).toBeVisible();
+});

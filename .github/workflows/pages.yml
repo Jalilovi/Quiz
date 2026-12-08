@@ -27,6 +27,7 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || (github.repository == 'Jalilovi/Quiz' && 'https://eagpicxvkedplvypkpli.supabase.co') || '' }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || (github.repository == 'Jalilovi/Quiz' && 'sb_publishable_gRdiG30oWlkrP53_LmT8iw_MpY07Hu6') || '' }}
+          VITE_ENABLE_EMAIL_OTP: ${{ vars.VITE_ENABLE_EMAIL_OTP }}
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && (github.repository == 'Jalilovi/Quiz' || (vars.VITE_SUPABASE_URL != '' && vars.VITE_SUPABASE_PUBLISHABLE_KEY != ''))
         with:

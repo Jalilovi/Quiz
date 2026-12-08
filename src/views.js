@@ -1,5 +1,6 @@
 import { area, btn, card, choices, empty, escape, field, icon, letters, link, option, prompt, provenance,
   review, rich, select, submit, t, title, avatarField } from './ui.js';
+import { emailOtpEnabled } from './config.js';
 
 const googleIcon = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.2 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
@@ -26,15 +27,21 @@ export function home(account, productName) {
 }
 
 export function login(mode, email = '') {
+  if (mode === 'otp-verify') return card(title('verifyCode') + `<p>${t('codeEmailHint')} <strong>${escape(email)}</strong></p>
+    <form data-form="otp-verify">
+      ${field('emailCode','code','','inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required')}
+      ${submit('verifyCode')}
+    </form><div class="auth-actions">${btn('resendCode','resend-code','text-button')}${btn('changeEmail','show-otp','text-button')}</div>`, 'narrow auth-card');
   const signup = mode === 'signup';
   const signIn = mode === 'login';
-  const heading = { login: 'login', signup: 'signup', recovery: 'forgotPassword', resend: 'resendEmail' }[mode];
+  const heading = { login: 'login', signup: 'signup', recovery: 'forgotPassword', resend: 'resendEmail', 'otp-send':'codeLogin' }[mode];
   return card(title(heading) + `
     ${signIn || signup ? `<button type="button" class="google-button" data-action="google">${googleIcon}${t('google')}</button>` : ''}
+    ${emailOtpEnabled && (signIn || signup) ? `<div class="auth-actions code-entry">${btn('codeLogin','show-otp','secondary')}</div>` : ''}
     <form data-form="${mode}">
       ${field('email','email',email,'type="email" required autocomplete="email"')}
       ${signIn || signup ? field('password','password','',signup ? 'type="password" minlength="8" required autocomplete="new-password" placeholder="' + t('signupHint') + '"' : 'type="password" required autocomplete="current-password"') : ''}
-      ${submit(signIn || signup ? heading : 'sendEmail')}
+      ${submit(signIn || signup ? heading : mode === 'otp-send' ? 'sendCode' : 'sendEmail')}
     </form><div class="auth-actions">
       ${signIn ? btn('signup','show-signup','text-button') + btn('forgotPassword','show-recovery','text-button') + btn('resendEmail','show-resend','text-button')
         : btn('login','show-login','text-button')}

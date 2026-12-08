@@ -190,3 +190,6 @@ summary { cursor: pointer; padding-block: .6rem; font-weight: 700; }
 @media(prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+.code-entry { margin: 0 0 1rem; }
+.code-entry button { width: 100%; }

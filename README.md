@@ -41,6 +41,12 @@ Admin panelini yeniden yükleyin. Yeni öğretmen başvuruları bu panelden elle
 3. **Quiz checks and Pages** iş akışını `main` dalında çalıştırın. Her başarılı `main` dağıtımı derlenmiş uygulamayı yayınlar.
 4. Uygulama adresi `https://jalilovi.github.io/Quiz/`. Uygulama içi bir doğrudan bağlantı `https://jalilovi.github.io/Quiz/#/login` biçimindedir. Hash rotaları ve göreli derleme dosyaları Pages repo alt yolunda yenileme ve doğrudan erişim sağlar.
 
+### E-postayla tek kullanımlık kod
+
+1. Supabase Dashboard → Authentication → Emails → **SMTP Settings** bölümünde bu projeye özel bir SMTP göndericisi yapılandırın.
+2. **Confirm sign up** ve **Magic Link** şablonlarına `{{ .Token }}` ekleyin. İlk kayıt ve mevcut hesapla giriş farklı şablonları kullanabilir. Mevcut parola ve bağlantı akışını desteklemek için `{{ .ConfirmationURL }}` bağlantısını da saklayın. E-posta kodu uzunluğu 6 olmalıdır.
+3. E-postaların kodla teslim edildiğini kontrol ettikten sonra GitHub Actions değişkeni olarak `VITE_ENABLE_EMAIL_OTP=true` ekleyin ve Pages iş akışını yeniden çalıştırın. Yerel derlemede aynı değeri `.env.local` içinde kullanabilirsiniz.
+
 ### Google OAuth dönüş adresleri
 
 | Panel | Ayar | Değer |

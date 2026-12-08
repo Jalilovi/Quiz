@@ -1,5 +1,5 @@
 import { callbackUrl, client, requireGoogleProvider, restoreAuth, roomFeed, rpc, unwrap } from './api.js';
-import { productName } from './config.js';
+import { emailOtpEnabled, productName } from './config.js';
 import { languages } from './i18n.js';
 import { applyPreferences, btn, card, empty, escape, link, option, preferences, t, theme, title } from './ui.js';
 import { catalogState, filterCatalog, loadCatalog, renderCatalog } from './library.js';
@@ -47,6 +47,7 @@ const errorLabels = {
   email_not_confirmed: 'emailUnconfirmed', over_email_send_rate_limit: 'emailRateLimit',
   over_request_rate_limit: 'emailRateLimit', email_address_not_authorized: 'emailDeliveryError',
   email_address_invalid: 'emailDeliveryError', googleUnavailable: 'googleUnavailable',
+  otp_expired: 'invalidEmailCode',
 };
 const show = key => {
   message = key;
@@ -256,6 +257,12 @@ function accountDestination() {
 }
 
 const forms = {
+  'otp-send': async ({ email }) => sendEmailCode(email),
+  'otp-verify': async ({ code }) => {
+    if (!/^[0-9]{6}$/.test(code)) throw new Error('invalidEmailCode');
+    const result = await unwrap(client?.auth.verifyOtp({ email:loginEmail, token:code, type:'email' }));
+    await acceptAccount(result.session);
+  },
   pin: async values => openPin(values.pin),
   guest: async values => join(id, values.name, values.avatar),
   profile: async values => {
@@ -316,6 +323,8 @@ const actions = {
   retry: () => navigate(),
   'host-login': () => { sessionStorage.setItem('quiz-create-after-login','1'); loginMode = 'login'; go('login'); },
   'show-login': () => changeLoginMode('login'),
+  'show-otp': () => { if (emailOtpEnabled) changeLoginMode('otp-send'); },
+  'resend-code': () => sendEmailCode(loginEmail),
   'show-signup': () => changeLoginMode('signup'),
   'show-recovery': () => changeLoginMode('recovery'),
   'show-resend': () => changeLoginMode('resend'),
@@ -394,11 +403,18 @@ const actions = {
   },
 };
 
-function changeLoginMode(mode) {
-  loginEmail = view.querySelector('input[name="email"]')?.value ?? loginEmail;
+function changeLoginMode(mode, email = view.querySelector('input[name="email"]')?.value ?? loginEmail) {
+  loginEmail = email;
   loginMode = mode;
   render();
-  view.querySelector('input[name="email"]')?.focus();
+  view.querySelector('input[name="email"], input[name="code"]')?.focus();
+}
+
+async function sendEmailCode(email) {
+  if (!emailOtpEnabled) throw new Error('forbidden');
+  await unwrap(client?.auth.signInWithOtp({ email, options:{ emailRedirectTo:callbackUrl } }));
+  changeLoginMode('otp-verify', email);
+  show('emailCodeSent');
 }
 
 async function run(operation, fallback) {
@@ -433,10 +449,11 @@ root.addEventListener('submit', event => {
   const { form } = event.target.dataset;
   if (!forms[form]) return;
   const values = Object.fromEntries(new FormData(event.target));
-  if (values.email && ['login','signup','resend','recovery'].includes(form)) {
+  if (values.email && ['login','signup','resend','recovery','otp-send'].includes(form)) {
     values.email = loginEmail = values.email.trim().toLowerCase();
   }
-  const fallback = form === 'login' ? 'authError' : ['signup','resend','recovery'].includes(form) ? 'emailDeliveryError' : 'network';
+  const fallback = form === 'login' ? 'authError' : form === 'otp-verify' ? 'invalidEmailCode'
+    : ['signup','resend','recovery','otp-send'].includes(form) ? 'emailDeliveryError' : 'network';
   void run(() => forms[form](values), fallback);
 });
 root.addEventListener('click', event => {
@@ -452,7 +469,8 @@ root.addEventListener('click', event => {
   } else if (Object.hasOwn(editorChanges, action)) {
     editorChanges[action](Number(node.dataset.id));
     render();
-  } else if (Object.hasOwn(actions, action)) void run(() => actions[action](node), action === 'google' ? 'oauthError' : 'network');
+  } else if (Object.hasOwn(actions, action)) void run(() => actions[action](node),
+    action === 'google' ? 'oauthError' : action === 'resend-code' ? 'emailDeliveryError' : 'network');
 });
 root.addEventListener('change', event => {
   const control = event.target;
