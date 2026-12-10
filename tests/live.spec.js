@@ -44,6 +44,7 @@ test('teacher, account student, guest and 30 near-simultaneous submissions', asy
     await admin.locator('[name=email]').fill(adminEmail);
     await admin.locator('[name=password]').fill(adminPassword);
     await admin.getByRole('button', { name:'Giriş yap', exact:true }).click();
+    await expect(admin.getByRole('listitem').filter({ hasText:'Pilot Teacher ' + tag })).toBeVisible();
     await admin.getByRole('listitem').filter({ hasText:'Pilot Teacher ' + tag }).getByRole('button',{name:'Onayla'}).click();
     await teacher.reload();
     await teacher.getByRole('button', {name:'Yeni quiz'}).click();
@@ -111,7 +112,7 @@ test('teacher, account student, guest and 30 near-simultaneous submissions', asy
     await expect(guest.getByText('Sıra 1')).toHaveCount(0);
     await expect(teacher.getByText('Sıra 1 · Puan 1')).toHaveCount(32);
   } finally {
-    await Promise.all(contexts.map(ctx => ctx.close()));
+    await Promise.allSettled(contexts.map(ctx => ctx.close()));
   }
 });
 

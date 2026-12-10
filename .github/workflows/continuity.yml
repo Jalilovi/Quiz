@@ -52,7 +52,7 @@ jobs:
           JS
           container="$(docker ps --filter 'name=^/supabase_db_' --format '{{.Names}}')"
           test -n "$container"
-          docker exec "$container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "insert into quiz_private.roles (user_id, role) select id, 'admin' from auth.users where email='admin@quiz.example.com';"
+          docker exec "$container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "insert into quiz_private.roles (user_id, role) select id, 'admin' from auth.users where email='admin@quiz.example.com'; insert into quiz_private.profiles (user_id, name, avatar) select id, 'Pilot Admin', 'book' from auth.users where email='admin@quiz.example.com';"
           printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$API_URL" "${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
       - name: Run all browser tests against local services
         run: |

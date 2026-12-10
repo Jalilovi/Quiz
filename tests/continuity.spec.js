@@ -67,7 +67,7 @@ for (const scenario of [
 }
 
 test('correct answers retain the normal result with no lesson suggestion', async ({ page }) => {
-  await finishFractionPractice(page, 2, 'tr');
+  await finishFractionPractice(page, 3, 'tr');
   await expect(page.locator('.score')).toHaveText('1 / 1');
   await expect(page.locator('a[href^="' + lessonBase + '"]')).toHaveCount(0);
   await page.locator('[data-action="practice-reset"]').click();
