@@ -1,0 +1,61 @@
+name: Core v1 integration checks
+on:
+  push:
+    branches: [integration/core-v1-continuity]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_ENABLE_EMAIL_OTP: 'true'
+      QUIZ_E2E_ADMIN_EMAIL: 'admin@quiz.example.com'
+      QUIZ_E2E_ADMIN_PASSWORD: 'Local-CI-Only-492!'
+      SEZAC_PREVIEW_URL: 'http://127.0.0.1:4174/'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Jalilovi/SezAc
+          ref: '11a1c5e06fda05c26bfba40cab75d2da01522e24'
+          path: .qa-sezac
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm test --prefix .qa-sezac
+      - run: cmp src/core/v1/continuity.js .qa-sezac/public/core/v1/continuity.js
+      - run: npx playwright install --with-deps chromium
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '^2'
+      - name: Start isolated Supabase and seed a test administrator
+        run: |
+          supabase start
+          eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|PUBLISHABLE_KEY|ANON_KEY|SECRET_KEY|SERVICE_ROLE_KEY)=')"
+          test "$API_URL" = 'http://127.0.0.1:54321'
+          export LOCAL_API_URL="$API_URL"
+          export LOCAL_ADMIN_KEY="${SECRET_KEY:-$SERVICE_ROLE_KEY}"
+          node --input-type=module <<'JS'
+          import { createClient } from '@supabase/supabase-js'
+          const { LOCAL_API_URL, LOCAL_ADMIN_KEY, QUIZ_E2E_ADMIN_EMAIL, QUIZ_E2E_ADMIN_PASSWORD } = process.env
+          const client = createClient(LOCAL_API_URL, LOCAL_ADMIN_KEY)
+          const { error } = await client.auth.admin.createUser({
+            email: QUIZ_E2E_ADMIN_EMAIL, password: QUIZ_E2E_ADMIN_PASSWORD, email_confirm: true,
+          })
+          if (error) throw error
+          JS
+          container="$(docker ps --filter 'name=^/supabase_db_' --format '{{.Names}}')"
+          test -n "$container"
+          docker exec "$container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "insert into quiz_private.roles (user_id, role) select id, 'admin' from auth.users where email='admin@quiz.example.com';"
+          printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$API_URL" "${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
+      - name: Run all browser tests against local services
+        run: |
+          PORT=4174 node .qa-sezac/server.mjs &
+          curl --retry 10 --retry-connrefused --fail --silent "$SEZAC_PREVIEW_URL" > /dev/null
+          npm run test:browser
