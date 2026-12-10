@@ -1,5 +1,6 @@
+import { quizooTopic, sezAcLessonLink } from './core/v1/continuity.js';
 import { area, btn, card, choices, empty, escape, field, icon, letters, link, option, prompt, provenance,
-  review, rich, select, submit, t, title, avatarField } from './ui.js';
+  preferences, review, rich, select, submit, t, title, avatarField } from './ui.js';
 import { emailOtpEnabled } from './config.js';
 
 const googleIcon = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
@@ -131,8 +132,12 @@ export function editor(quiz, preview) {
 export function practiceView(run) {
   if (run.position >= run.items.length) {
     const score = run.review.filter(row => row.correct === row.choice).length;
+    const missed = run.review.filter(row => row.correct !== row.choice);
+    const topic = missed.map(row => quizooTopic(row.question.source?.id)).find(Boolean);
+    const lesson = sezAcLessonLink(topic, preferences.language);
+    const lessonLink = lesson ? `<a class="button secondary" href="${escape(lesson)}" referrerpolicy="no-referrer">${t('sezAcLesson')}</a>` : '';
     return title('results') + card(`<div class="score">${score} / ${run.items.length}</div>`) +
-      review(run.review.filter(row => row.correct !== row.choice)) + btn('practice','practice-reset','primary');
+      review(missed) + `<div class="actions">${btn('practice','practice-reset','primary')}${lessonLink}</div>`;
   }
   const q = run.items[run.position];
   const answer = run.review[run.position];

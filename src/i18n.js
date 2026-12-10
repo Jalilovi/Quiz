@@ -35,6 +35,7 @@ const dictionary = {
   continue: ['Davam et', 'Devam et', 'გაგრძელება'],
   home: ['Ana səhifə', 'Ana sayfa', 'მთავარი'],
   practice: ['Özünü sına', 'Kendini Dene', 'გამოსცადე თავი'],
+  sezAcLesson: ['SezAc-da dərsə bax', 'SezAc’ta dersi aç', 'გაკვეთილის გახსნა SezAc-ში'],
   practiceHint: ['Öz sürətinlə sualları həll et.', 'Soruları kendi hızında çöz.', 'უპასუხე კითხვებს შენს ტემპში.'],
   login: ['Daxil ol', 'Giriş yap', 'შესვლა'],
   panel: ['Panel', 'Panel', 'მართვის პანელი'],
