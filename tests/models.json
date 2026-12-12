@@ -1,0 +1,86 @@
+{
+  "orion": {
+    "source": "Orion/models/orion.glb",
+    "sha256": "2b025b4eeb0795b67b252d8717d6e8071cea513e8d80ed1d3207e1e7c3d39d34",
+    "clips": [
+      "Idle",
+      "Blink",
+      "Select",
+      "Walk",
+      "Sit",
+      "Stand",
+      "Read",
+      "Victory",
+      "Wave"
+    ]
+  },
+  "kairo": {
+    "source": "Kairo/exports/kairo.glb",
+    "sha256": "f0dc3cb1897864395b1f8d346536164fd672884acc4b105a0dc52ba7b623695a",
+    "clips": [
+      "Idle",
+      "Greet",
+      "Victory",
+      "Hop",
+      "Think",
+      "Present",
+      "Showcase"
+    ]
+  },
+  "lynx": {
+    "source": "Lynx/exports/lynx.glb",
+    "sha256": "7c52ea64c324d7a0d26137559ef94bfbc9bf58d95d7fedd7ade6c0ebbf77b199",
+    "clips": [
+      "Idle",
+      "Wave",
+      "Victory",
+      "Focus",
+      "Bounce",
+      "Walk",
+      "Present",
+      "Select"
+    ]
+  },
+  "raven": {
+    "source": "Raven/exports/raven.glb",
+    "sha256": "e08db93471f1ec0ecb2104d419c6baffd41cc3a8a751ea038f09aaedd3dbaaca",
+    "clips": [
+      "Idle",
+      "Walk",
+      "Serious",
+      "Crossed",
+      "TacticalNod",
+      "Select",
+      "Acknowledge",
+      "Command"
+    ]
+  },
+  "velis": {
+    "source": "Velis-Fix/deliverables/velis-fixed.glb",
+    "sha256": "ae3568ad03c9b8dc83f29d6b7b21e4f0fbccc0ce313f5db21e15b821f1b0d613",
+    "clips": [
+      "Idle",
+      "Walk",
+      "Wave",
+      "Celebrate",
+      "Think",
+      "Sit",
+      "Jump",
+      "Select"
+    ]
+  },
+  "zyne": {
+    "source": "Zyne-Fix/models/zyne-fixed.glb",
+    "sha256": "a0a6db878dce48e94376021775c7e2c594d143fd46ae1574ae8f2108df8d447e",
+    "clips": [
+      "Idle",
+      "Walk",
+      "Wave",
+      "Celebrate",
+      "Think",
+      "Sit",
+      "Jump",
+      "Select"
+    ]
+  }
+}
