@@ -26,7 +26,8 @@ for(const [name, spec] of Object.entries(manifest)) test(name,async()=>{
      scene.updateMatrixWorld(true)
      const b=new Box3().setFromObject(scene,true)
      assert.ok([...b.min,...b.max].every(Number.isFinite))
-     samples.add(JSON.stringify(b))
+     const pose=[];scene.traverse(n=>{if(n.isBone)pose.push(...n.matrixWorld.elements)})
+     assert.ok(pose.length>0 && pose.every(Number.isFinite));samples.add(JSON.stringify(pose))
      if(clip.name==='Idle')idle.union(b)
      if(!['Sit','Stand','Read','Present','Walk'].includes(clip.name))bounds.union(b)
    }
@@ -35,3 +36,4 @@ for(const [name, spec] of Object.entries(manifest)) test(name,async()=>{
  }
  console.log(name,'idle',... [idle.min,idle.max,bounds.min,bounds.max].map(v=>v.toArray().map(x=>+x.toFixed(3))))
 })
+

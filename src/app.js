@@ -1,35 +1,6 @@
 import { c as c3 } from "./supabase-DGlJwokM.js";
 import { k as d3 } from "./math-uLN8M5ZI.js";
-(function () {
-  const E = document.createElement("link").relList;
-  if (E && E.supports && E.supports("modulepreload")) return;
-  for (const n of document.querySelectorAll('link[rel="modulepreload"]')) a(n);
-  new MutationObserver((n) => {
-    for (const o of n)
-      if (o.type === "childList")
-        for (const r of o.addedNodes)
-          r.tagName === "LINK" && r.rel === "modulepreload" && a(r);
-  }).observe(document, { childList: !0, subtree: !0 });
-  function t(n) {
-    const o = {};
-    return (
-      n.integrity && (o.integrity = n.integrity),
-      n.referrerPolicy && (o.referrerPolicy = n.referrerPolicy),
-      n.crossOrigin === "use-credentials"
-        ? (o.credentials = "include")
-        : n.crossOrigin === "anonymous"
-          ? (o.credentials = "omit")
-          : (o.credentials = "same-origin"),
-      o
-    );
-  }
-  function a(n) {
-    if (n.ep) return;
-    n.ep = !0;
-    const o = t(n);
-    fetch(n.href, o);
-  }
-})();
+import {cast, modelFor, artwork, refreshCast, stopCelebration} from './cast.js'
 const j8 = "http://127.0.0.1:54321",
   M8 = "sb_publishable_quizoo_local_preview",
   C = c3(j8, M8, { auth: { flowType: "pkce", detectSessionInUrl: !1 } }),
@@ -140,445 +111,7 @@ function I8(e) {
     t = "./brand/";
   return { quizoo: t + "quizoo-logo" + E, labs: t + "sezar-labs-logo" + E };
 }
-const f3 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 190" aria-hidden="true" focusable="false">
-  <title>Orion</title>
-  <defs>
-    <linearGradient id="__ART__-fur" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#b8a5ee"/>
-      <stop offset="0.50" stop-color="#7960b3"/>
-      <stop offset="1.00" stop-color="#423466"/>
-    </linearGradient>
-    <linearGradient id="__ART__-coat" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#7155a9"/>
-      <stop offset="0.50" stop-color="#42336e"/>
-      <stop offset="1.00" stop-color="#262044"/>
-    </linearGradient>
-    <linearGradient id="__ART__-mask" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#c5b3e8"/>
-      <stop offset="0.50" stop-color="#9781bf"/>
-      <stop offset="1.00" stop-color="#684b96"/>
-    </linearGradient>
-    <linearGradient id="__ART__-book" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#6798d2"/>
-      <stop offset="0.50" stop-color="#345a9b"/>
-      <stop offset="1.00" stop-color="#233e78"/>
-    </linearGradient>
-    <linearGradient id="__ART__-paper" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#f0ebff"/>
-      <stop offset="0.50" stop-color="#b4daf2"/>
-      <stop offset="1.00" stop-color="#80b3df"/>
-    </linearGradient>
-    <linearGradient id="__ART__-lens" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#4a5894"/>
-      <stop offset="1.00" stop-color="#252649"/>
-    </linearGradient>
-    <radialGradient id="__ART__-ground">
-      <stop stop-color="#16102e" stop-opacity=".41"/>
-      <stop offset="1" stop-color="#16102e" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="92" cy="177" rx="72" ry="11" fill="url(#__ART__-ground)"/>
-  <g class="avatar-body">
-    <polygon points="31,164 43,140 68,129 112,129 143,146 151,175 129,181 56,179" fill="url(#__ART__-coat)"/>
-    <polygon points="34,166 49,147 64,145 79,163 70,177 39,176" fill="#665092"/>
-    <polygon points="113,150 132,146 145,161 149,173 128,179" fill="#352452"/>
-    <g class="avatar-head">
-      <path d="M31 49 67 56 85 50 106 54 145 47 134 68 147 91 145 112 130 132 109 143 69 144 47 133 35 115 30 92 43 66Z" fill="url(#__ART__-fur)"/>
-      <polygon points="31,49 57,56 79,71 62,76 43,66" fill="#ad95dc"/>
-      <polygon points="33,51 58,60 63,69 43,62" fill="#594281"/>
-      <polygon points="86,51 104,55 142,49 125,70 104,73" fill="#b2a1e2"/>
-      <polygon points="125,55 141,49 132,65 113,69" fill="#7762b2"/>
-      <polygon points="42,83 66,73 88,84 86,112 71,126 48,120 36,104" fill="url(#__ART__-mask)"/>
-      <polygon points="87,84 111,71 136,78 145,100 138,119 115,129 92,112" fill="url(#__ART__-mask)"/>
-      <polygon points="48,122 75,130 89,119 115,130 132,124 120,137 104,143 70,144" fill="#604786"/>
-      <polygon points="66,120 88,116 110,117 103,136 79,136" fill="#ad97c8"/>
-      <polygon points="84,108 92,101 100,109 95,122 90,125 84,117" fill="#e7ad76"/>
-      <polygon points="88,109 92,104 96,111 91,115" fill="#f2ca99"/>
-      <g>
-        <path d="M48 77 75 78 87 85 87 104 77 114 54 111 43 100 43 85Z M98 85 112 77 135 77 143 85 142 101 132 112 108 114 98 105Z" fill="url(#__ART__-lens)" stroke="#a5a8eb" stroke-width="2.7" stroke-linejoin="round"/>
-        <path d="M87 90q6-4 11 0m-55-3-7 0m107 0 4 0" fill="none" stroke="#d2cafd" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-        <path d="M48 77 75 78 87 85 87 104 77 114 54 111 43 100 43 85Z" fill="none" stroke="#d2cafd" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="M98 85 112 77 135 77 143 85 142 101 132 112 108 114 98 105Z" fill="none" stroke="#d2cafd" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="m50 84 21 1" fill="none" stroke="#d2cafd" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <path d="m112 83h18" fill="none" stroke="#d2cafd" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <g class="avatar-eyes">
-          <path d="m57 93 10 4" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-          <path d="m115 97 10-4" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-        </g>
-      </g>
-    </g>
-    <g class="avatar-accessory">
-      <path d="M49 139 64 132 93 139 101 143 115 131 142 124 145 137 132 165 98 179 56 168Z" fill="url(#__ART__-paper)"/>
-      <polygon points="54,139 68,136 102,148 117,136 146,128 138,164 99,180 54,172" fill="url(#__ART__-book)"/>
-      <polygon points="57,143 69,142 99,151 96,177 55,170" fill="#456ca9"/>
-      <polygon points="102,151 118,140 145,131 137,162 100,177" fill="#385f9b"/>
-      <polygon points="96,145 103,148 99,179 93,177" fill="#638fca"/>
-      <polygon points="38,153 56,151 60,164 57,172 44,168" fill="#7559a0"/>
-      <polygon points="138,145 150,139 154,147 150,158 140,162" fill="#65509a"/>
-      <path d="M57 138q26-2 44 10 15-14 41-20" fill="none" stroke="#ebf1ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-      <path d="m58 145 37 10m12-2 31-14" fill="none" stroke="#7fa9dd" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
-    </g>
-  </g>
-</svg>
-`,
-  g3 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 190" aria-hidden="true" focusable="false">
-  <title>Lynx</title>
-  <defs>
-    <linearGradient id="__ART__-fur" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#c5adf3"/>
-      <stop offset="0.50" stop-color="#8969b7"/>
-      <stop offset="1.00" stop-color="#594675"/>
-    </linearGradient>
-    <linearGradient id="__ART__-coat" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#6c4a99"/>
-      <stop offset="0.50" stop-color="#422a68"/>
-      <stop offset="1.00" stop-color="#241737"/>
-    </linearGradient>
-    <linearGradient id="__ART__-cheek" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#eee0f1"/>
-      <stop offset="0.50" stop-color="#bfa9d9"/>
-      <stop offset="1.00" stop-color="#775b99"/>
-    </linearGradient>
-    <linearGradient id="__ART__-lens" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#543974"/>
-      <stop offset="1.00" stop-color="#302344"/>
-    </linearGradient>
-    <radialGradient id="__ART__-ground">
-      <stop stop-color="#16102e" stop-opacity=".41"/>
-      <stop offset="1" stop-color="#16102e" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="92" cy="177" rx="72" ry="11" fill="url(#__ART__-ground)"/>
-  <g class="avatar-body">
-    <polygon points="23,176 31,152 57,138 113,132 142,151 155,176 131,182 48,181" fill="url(#__ART__-coat)"/>
-    <polygon points="25,175 38,153 54,151 48,179" fill="#513779"/>
-    <polygon points="124,143 144,154 153,176 134,180" fill="#38254c"/>
-    <polygon points="64,145 86,153 92,180 62,180" fill="#2e1d47"/>
-    <polygon points="90,154 112,144 125,181 97,182" fill="#432a63"/>
-    <path d="M49 138 61 125 119 127 136 144 116 156 82 160 60 153Z" fill="url(#__ART__-coat)"/>
-    <polygon points="49,138 67,136 91,145 119,136 136,144 114,151 82,154 60,150" fill="#9066bb"/>
-    <polygon points="60,150 82,154 87,168 77,164" fill="#705095"/>
-    <path d="M84 153 85 169m9-14 3 12" fill="none" stroke="#bea0da" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-    <g class="avatar-head">
-      <path d="M22 104 39 85 43 45 38 26 47 35 47 28 57 42 79 66 101 66 126 43 136 27 134 42 141 35 135 81 152 98 157 113 145 116 148 126 133 124 117 141 78 146 55 133 38 131 42 124 25 120 31 114Z" fill="url(#__ART__-fur)"/>
-      <polygon points="44,46 55,47 74,75 46,87" fill="#a990d0"/>
-      <polygon points="46,48 66,74 47,82 43,62" fill="#5f4384"/>
-      <polygon points="51,52 55,64 46,72" fill="#9473bd"/>
-      <polygon points="125,48 136,42 133,77 119,83 109,75" fill="#b99bdf"/>
-      <polygon points="132,53 129,75 116,77" fill="#573f74"/>
-      <polygon points="43,26 50,37 58,47 49,44" fill="#e9d8f6"/>
-      <polygon points="127,48 136,27 136,38 142,33 135,50" fill="#e4d1f6"/>
-      <polygon points="44,91 75,74 86,88 63,104 26,114" fill="#a28ac8"/>
-      <polygon points="77,67 101,67 119,81 105,92 88,87" fill="#bca2e0"/>
-      <polygon points="62,103 90,100 104,114 92,129 59,127 31,116" fill="url(#__ART__-cheek)"/>
-      <polygon points="103,106 132,94 153,111 138,122 117,134" fill="#b79acb"/>
-      <polygon points="49,125 84,134 110,129 117,140 80,146 58,135" fill="#765b96"/>
-      <polygon points="89,120 108,111 129,119 119,135 89,137 77,129" fill="#e1cee9"/>
-      <polygon points="91,117 106,114 112,120 103,125 94,122" fill="#392847"/>
-      <path d="M102 124q-2 7-10 5m10-5q4 5 10 3" fill="none" stroke="#54375f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-      <path d="m58 121-11-3m16 7-9-1m72-5 10-2" fill="none" stroke="#81618f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
-      <g>
-        <path d="M60 88 86 91 91 96 88 113 81 118 63 114 55 104 54 93Z M106 91 130 87 140 92 139 104 134 112 112 116 107 109 103 96Z" fill="url(#__ART__-lens)" stroke="#ba9af3" stroke-width="2.7" stroke-linejoin="round"/>
-        <path d="M89 98q7-4 15-1m-51-1-12-4" fill="none" stroke="#d8c2fa" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-        <path d="M60 88 86 91 91 96 88 113 81 118 63 114 55 104 54 93Z" fill="none" stroke="#d8c2fa" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="M106 91 130 87 140 92 139 104 134 112 112 116 107 109 103 96Z" fill="none" stroke="#d8c2fa" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="m61 94 18 2" fill="none" stroke="#d8c2fa" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <path d="m113 95 17-3" fill="none" stroke="#d8c2fa" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <g class="avatar-eyes">
-          <path d="m65 101 11 3" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-          <path d="m115 102 11-2" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-        </g>
-      </g>
-    </g>
-  </g>
-</svg>
-`,
-  m3 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 190" aria-hidden="true" focusable="false">
-  <title>Raven</title>
-  <defs>
-    <linearGradient id="__ART__-fur" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#b9c9ed"/>
-      <stop offset="0.50" stop-color="#7485b7"/>
-      <stop offset="1.00" stop-color="#3a496f"/>
-    </linearGradient>
-    <linearGradient id="__ART__-coat" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#536d9e"/>
-      <stop offset="0.50" stop-color="#293a62"/>
-      <stop offset="1.00" stop-color="#17253f"/>
-    </linearGradient>
-    <linearGradient id="__ART__-jaw" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#e3dbed"/>
-      <stop offset="0.50" stop-color="#abb7d9"/>
-      <stop offset="1.00" stop-color="#697da1"/>
-    </linearGradient>
-    <linearGradient id="__ART__-lens" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#375f89"/>
-      <stop offset="1.00" stop-color="#222c50"/>
-    </linearGradient>
-    <radialGradient id="__ART__-ground">
-      <stop stop-color="#16102e" stop-opacity=".41"/>
-      <stop offset="1" stop-color="#16102e" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="92" cy="177" rx="72" ry="11" fill="url(#__ART__-ground)"/>
-  <g class="avatar-body">
-    <polygon points="38,179 45,147 63,130 111,132 139,150 152,176 120,182 59,182" fill="url(#__ART__-coat)"/>
-    <polygon points="43,149 61,131 81,147 62,169 47,176 55,156 31,168" fill="#6d83ac"/>
-    <polygon points="106,144 132,142 145,163 131,178 116,179" fill="#354363"/>
-    <polygon points="83,150 100,146 115,179 76,181" fill="#1c2945"/>
-    <path d="M46 137 69 121 97 129 121 128 138 143 119 160 109 149 83 165 66 149Z" fill="url(#__ART__-coat)"/>
-    <polygon points="46,137 70,125 84,158 54,147 39,153" fill="#8397c3"/>
-    <polygon points="96,131 122,129 137,142 120,153 112,146" fill="#526893"/>
-    <g class="avatar-accessory">
-      <circle cx="82" cy="148" r="13" fill="#243d66" stroke="#88bfd8" stroke-width="2"/>
-      <circle cx="82" cy="148" r="8" fill="#5b94c5"/>
-      <path d="M79 143l7 5-7 5z" fill="#d2edfb"/>
-    </g>
-    <g class="avatar-head">
-      <path d="M22 105 40 87 35 85 48 71 50 54 59 23 67 21 91 42 105 44 120 28 128 31 138 68 152 77 161 82 164 93 156 105 138 112 132 124 111 135 72 134 50 126 33 130 43 119 25 119 32 111Z" fill="url(#__ART__-fur)"/>
-      <polygon points="51,55 64,24 89,51 70,49 57,76" fill="#a9b5e0"/>
-      <polygon points="63,32 79,48 60,66" fill="#3a406d"/>
-      <polygon points="107,46 123,29 130,53 124,65" fill="#8ca1d1"/>
-      <polygon points="123,39 128,55 117,51" fill="#4a5883"/>
-      <polygon points="43,87 70,62 102,60 97,84 65,95 27,105" fill="#8194cc"/>
-      <polygon points="66,62 86,46 107,50 124,62 112,72 95,71" fill="#9eaad2"/>
-      <polygon points="53,111 85,91 110,91 127,79 161,82 158,100 142,112 110,122 69,126 46,118" fill="url(#__ART__-jaw)"/>
-      <polygon points="35,119 60,110 78,120 104,127 87,136 57,130 47,126 33,130" fill="#66749b"/>
-      <polygon points="106,105 145,94 159,94 155,104 135,114 116,116" fill="#d8d8e9"/>
-      <polygon points="151,82 160,83 165,87 160,95 154,92" fill="#1c263f"/>
-      <path d="M155 99q-10 8-27 4" fill="none" stroke="#424967" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-      <path d="m45 89 37-12" fill="none" stroke="#b9cff1" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" opacity="0.84"/>
-      <g>
-        <path d="M79 68 112 66 119 72 119 84 114 90 91 91 80 85 76 74Z M127 65 139 66 145 73 145 79 132 79 127 75Z" fill="url(#__ART__-lens)" stroke="#76a8de" stroke-width="2.7" stroke-linejoin="round"/>
-        <path d="M118 73l9-2m-51 2-23 7" fill="none" stroke="#a7d2ef" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-        <path d="M79 68 112 66 119 72 119 84 114 90 91 91 80 85 76 74Z" fill="none" stroke="#a7d2ef" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="M127 65 139 66 145 73 145 79 132 79 127 75Z" fill="none" stroke="#a7d2ef" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="m84 73 24-2" fill="none" stroke="#a7d2ef" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <path d="m133 69 6 1" fill="none" stroke="#a7d2ef" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <g class="avatar-eyes">
-          <path d="m90 79 13 3" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-          <path d="m131 73 8 1" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-        </g>
-      </g>
-    </g>
-  </g>
-</svg>
-`,
-  h3 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 190" aria-hidden="true" focusable="false">
-  <title>Velis</title>
-  <defs>
-    <linearGradient id="__ART__-fur" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#f5a48a"/>
-      <stop offset="0.50" stop-color="#cc626e"/>
-      <stop offset="1.00" stop-color="#8f354f"/>
-    </linearGradient>
-    <linearGradient id="__ART__-coat" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#68456f"/>
-      <stop offset="0.50" stop-color="#3e284b"/>
-      <stop offset="1.00" stop-color="#271c37"/>
-    </linearGradient>
-    <linearGradient id="__ART__-jaw" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#fff2e4"/>
-      <stop offset="0.50" stop-color="#d2abc9"/>
-      <stop offset="1.00" stop-color="#ab748d"/>
-    </linearGradient>
-    <linearGradient id="__ART__-gold" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#ffe2a0"/>
-      <stop offset="0.50" stop-color="#e2a35a"/>
-      <stop offset="1.00" stop-color="#a97043"/>
-    </linearGradient>
-    <radialGradient id="__ART__-ground">
-      <stop stop-color="#16102e" stop-opacity=".41"/>
-      <stop offset="1" stop-color="#16102e" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="92" cy="177" rx="72" ry="11" fill="url(#__ART__-ground)"/>
-  <g class="avatar-body">
-    <polygon points="25,176 39,151 66,132 111,129 144,147 159,176 124,182 52,181" fill="url(#__ART__-coat)"/>
-    <polygon points="27,175 41,151 61,138 65,146 52,158 45,179" fill="#c27d64"/>
-    <polygon points="116,137 142,145 158,175 141,177 135,160 114,153" fill="#bf7a55"/>
-    <polygon points="49,173 72,159 87,181 59,181" fill="#492e4d"/>
-    <polygon points="96,156 116,153 132,178 99,182" fill="#51314a"/>
-    <path d="M56 133 74 125 92 143 116 124 137 142 113 155 108 174 93 177 81 160 65 150Z" fill="url(#__ART__-coat)"/>
-    <polygon points="56,133 73,128 91,143 86,159 68,147 59,148" fill="#886181"/>
-    <polygon points="94,146 114,130 134,140 113,150 108,162 101,157" fill="#6f4a61"/>
-    <g class="avatar-head">
-      <path d="M30 46 64 60 79 66 103 61 128 53 154 42 147 83 138 98 154 115 133 117 121 133 102 142 77 142 56 133 45 120 22 119 37 101 35 77Z" fill="url(#__ART__-fur)"/>
-      <polygon points="31,47 64,61 57,77 43,86" fill="#e4858f"/>
-      <polygon points="37,51 56,63 48,78" fill="#a34768"/>
-      <polygon points="127,57 153,44 145,77 134,86 121,75" fill="#ed9695"/>
-      <polygon points="133,61 148,49 141,74 131,76" fill="#853953"/>
-      <polygon points="59,75 81,64 111,62 129,72 106,85 75,87" fill="#dd786f"/>
-      <polygon points="40,87 69,85 79,104 56,112 37,103" fill="#7e304e"/>
-      <polygon points="102,91 132,78 139,101 124,112 98,109" fill="#78304c"/>
-      <polygon points="37,103 56,111 81,103 91,113 102,105 122,109 139,101 154,115 133,117 121,133 102,142 77,142 55,132 45,120 23,119" fill="url(#__ART__-jaw)"/>
-      <polygon points="50,120 74,128 93,121 113,129 126,123 116,136 101,142 78,141 59,133" fill="#bf98b6"/>
-      <polygon points="80,113 95,109 103,115 96,123 87,121" fill="#3a2a3e"/>
-      <g class="avatar-eyes">
-        <path d="M52 93 71 99 74 104 61 102Z" fill="#fcede1"/>
-        <path d="M103 101 120 92 126 93 116 101Z" fill="#fff2d6"/>
-      </g>
-      <path d="M94 122q5 6 14 2m-14-2q-6 7-14 4" fill="none" stroke="#70465f" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-      <g class="avatar-accessory">
-        <path d="M57 49 59 21 72 32 84 14 95 35 112 24 106 53 79 61Z" fill="url(#__ART__-gold)"/>
-        <polygon points="60,22 73,33 78,51 60,49" fill="#f8c579"/>
-        <polygon points="85,15 95,34 89,49 80,53" fill="#ffe0a2"/>
-        <polygon points="112,24 106,53 81,59 89,49" fill="#ca864b"/>
-        <path d="M60 49 79 54 105 48" fill="none" stroke="#fff2b8" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" opacity="0.84"/>
-        <circle cx="58.8" cy="20" r="2.4" fill="#ffe2a6"/>
-        <circle cx="84" cy="13" r="2.4" fill="#ffebbc"/>
-        <circle cx="113" cy="23" r="2.4" fill="#ffe6aa"/>
-      </g>
-    </g>
-  </g>
-</svg>
-`,
-  y3 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 190" aria-hidden="true" focusable="false">
-  <title>Kairo</title>
-  <defs>
-    <linearGradient id="__ART__-fur" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#f6f1ff"/>
-      <stop offset="0.50" stop-color="#d6d3ee"/>
-      <stop offset="1.00" stop-color="#9e9cc8"/>
-    </linearGradient>
-    <linearGradient id="__ART__-coat" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#585c90"/>
-      <stop offset="0.50" stop-color="#3c3a65"/>
-      <stop offset="1.00" stop-color="#22213d"/>
-    </linearGradient>
-    <linearGradient id="__ART__-dark" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#61628e"/>
-      <stop offset="0.50" stop-color="#303355"/>
-      <stop offset="1.00" stop-color="#202438"/>
-    </linearGradient>
-    <linearGradient id="__ART__-lens" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#4f81a8"/>
-      <stop offset="1.00" stop-color="#27375f"/>
-    </linearGradient>
-    <radialGradient id="__ART__-ground">
-      <stop stop-color="#16102e" stop-opacity=".41"/>
-      <stop offset="1" stop-color="#16102e" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="92" cy="177" rx="72" ry="11" fill="url(#__ART__-ground)"/>
-  <g class="avatar-body">
-    <polygon points="27,177 38,149 68,131 113,134 141,147 154,178 121,182 50,182" fill="url(#__ART__-coat)"/>
-    <polygon points="35,175 54,149 65,145 63,180" fill="#3f406a"/>
-    <polygon points="67,147 92,161 110,146 116,181 67,182" fill="#2b294e"/>
-    <polygon points="123,146 142,153 152,176 130,181" fill="#4e5182"/>
-    <path d="M48 141 61 130 111 131 137 144 111 153 87 162 62 155Z" fill="url(#__ART__-coat)"/>
-    <g class="avatar-head">
-      <polygon points="36,72 32,51 41,35 53,31 72,38 74,55 55,75" fill="url(#__ART__-dark)"/>
-      <polygon points="117,38 133,30 147,34 154,48 152,64 134,77 115,61" fill="url(#__ART__-dark)"/>
-      <path d="M38 61 64 42 96 37 121 43 146 59 159 84 157 110 142 130 118 144 80 146 52 137 35 118 27 94Z" fill="url(#__ART__-fur)"/>
-      <polygon points="38,61 63,43 89,41 79,58 52,66 37,84" fill="#ece7fc"/>
-      <polygon points="101,39 123,45 145,59 145,75 127,70" fill="#b7b2dc"/>
-      <polygon points="45,78 61,66 77,68 93,83 89,107 76,119 55,114 42,101" fill="url(#__ART__-dark)"/>
-      <polygon points="111,80 126,67 143,67 153,79 154,101 141,111 118,103" fill="url(#__ART__-dark)"/>
-      <polygon points="35,112 52,126 81,135 100,130 118,144 80,146 52,137 39,124" fill="#9d99c0"/>
-      <polygon points="101,112 123,113 139,104 150,116 135,129 113,135 94,132 89,122" fill="#ece2ef"/>
-      <polygon points="106,115 117,110 125,116 118,123 112,121" fill="#30314c"/>
-      <path d="M118 122q1 6 9 5m-9-5q-5 6-10 4" fill="none" stroke="#5b5372" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-      <g>
-        <path d="M61 75 95 75 103 82 101 104 95 111 69 110 60 101 57 84Z M119 73 144 73 151 79 149 101 142 107 121 105 114 96 113 81Z" fill="url(#__ART__-lens)" stroke="#81b4e4" stroke-width="2.7" stroke-linejoin="round"/>
-        <path d="M103 85q6-6 11-3m-57 3-18 2" fill="none" stroke="#bdd9f5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-        <path d="M61 75 95 75 103 82 101 104 95 111 69 110 60 101 57 84Z" fill="none" stroke="#bdd9f5" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="M119 73 144 73 151 79 149 101 142 107 121 105 114 96 113 81Z" fill="none" stroke="#bdd9f5" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="m64 81h26" fill="none" stroke="#bdd9f5" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <path d="m122 79h18" fill="none" stroke="#bdd9f5" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <g class="avatar-eyes">
-          <path d="m72 91 12 3" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-          <path d="m123 89 11 2" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-        </g>
-      </g>
-      <g class="avatar-accessory">
-        <path d="M25 92Q19 47 54 37 67 31 82 31l-1 6Q43 44 33 72l-1 21Z" fill="url(#__ART__-dark)"/>
-        <path d="M26 80 39 76 50 85 54 106 46 122 30 127 17 120 12 106 14 91Z" fill="url(#__ART__-coat)"/>
-        <ellipse cx="30" cy="102" rx="15" ry="21" fill="#334b77" stroke="#88b8ee" stroke-width="2"/>
-        <path d="M27 93l10 8-9 8z" fill="#d5e5fb"/>
-        <path d="M18 97q2-9 10-12" fill="none" stroke="#d7d9f8" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.72"/>
-      </g>
-    </g>
-  </g>
-</svg>
-`,
-  v3 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 190" aria-hidden="true" focusable="false">
-  <title>Zyne</title>
-  <defs>
-    <linearGradient id="__ART__-fur" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#cbb6ed"/>
-      <stop offset="0.50" stop-color="#8b75b4"/>
-      <stop offset="1.00" stop-color="#594774"/>
-    </linearGradient>
-    <linearGradient id="__ART__-coat" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#6e5696"/>
-      <stop offset="0.50" stop-color="#4b3b76"/>
-      <stop offset="1.00" stop-color="#33264d"/>
-    </linearGradient>
-    <linearGradient id="__ART__-scarf" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#b4d2f3"/>
-      <stop offset="0.50" stop-color="#7c9ed8"/>
-      <stop offset="1.00" stop-color="#4b619e"/>
-    </linearGradient>
-    <linearGradient id="__ART__-antler" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#fff1df"/>
-      <stop offset="0.50" stop-color="#dcb6ce"/>
-      <stop offset="1.00" stop-color="#a78db9"/>
-    </linearGradient>
-    <linearGradient id="__ART__-lens" x1=".15" y1="0" x2=".82" y2="1">
-      <stop offset="0.00" stop-color="#47658f"/>
-      <stop offset="1.00" stop-color="#2b315a"/>
-    </linearGradient>
-    <radialGradient id="__ART__-ground">
-      <stop stop-color="#16102e" stop-opacity=".41"/>
-      <stop offset="1" stop-color="#16102e" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="92" cy="177" rx="72" ry="11" fill="url(#__ART__-ground)"/>
-  <g class="avatar-body">
-    <polygon points="35,176 47,151 70,131 113,132 140,153 152,176 122,182 52,181" fill="url(#__ART__-coat)"/>
-    <polygon points="43,174 57,150 77,148 81,181 54,180" fill="#624d87"/>
-    <polygon points="89,148 108,144 122,180 90,182" fill="#3e2e60"/>
-    <g class="avatar-head">
-      <g class="avatar-accessory">
-        <path d="M73 80Q74 58 61 48 54 41 45 29M60 46Q39 47 28 36q-6-5-7-12m36 17q-7-17-1-27m-13 22q-9-4-10-13m30 30q-5-15 2-21" fill="none" stroke="url(#__ART__-antler)" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-        <path d="M109 81q0-22 13-34 9-9 14-24m-13 24q21-2 30-13 4-5 4-11m-21 17q9-12 5-25m-11 17q-1-8 3-15m-18 39q6-10 3-21" fill="none" stroke="url(#__ART__-antler)" stroke-width="5.3" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-        <path d="M60 47Q38 45 28 35m96 12q18-1 28-13" fill="none" stroke="#fae6e5" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
-      </g>
-      <path d="M41 69 59 75 74 67 102 65 123 71 145 66 157 70 150 86 139 95 144 106 139 121 121 136 102 144 75 144 57 133 50 118 46 94 34 85 26 72Z" fill="url(#__ART__-fur)"/>
-      <polygon points="27,72 54,78 60,89 52,95 36,86" fill="#9c86c2"/>
-      <polygon points="31,75 53,84 51,90 40,85" fill="#4e3b71"/>
-      <polygon points="125,75 148,68 156,71 146,83 132,91" fill="#a98ccc"/>
-      <polygon points="138,78 152,72 144,85 133,88" fill="#644f82"/>
-      <polygon points="60,82 74,69 99,67 125,73 115,85 84,89" fill="#b29ad4"/>
-      <polygon points="60,110 79,106 95,112 121,102 141,107 139,121 123,135 96,141 76,135 63,127" fill="#b8a0cf"/>
-      <polygon points="98,117 115,108 133,113 139,120 123,133 104,134 90,127" fill="#e5d3e6"/>
-      <polygon points="108,114 122,109 130,113 124,121 117,122" fill="#3d2c4d"/>
-      <path d="M123 120q2 6 9 4m-9-4q-5 5-12 5" fill="none" stroke="#735977" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-      <g>
-        <path d="M50 86 76 84 86 91 85 104 77 111 58 108 51 102 47 92Z M101 90 124 83 135 86 136 100 130 108 109 111 102 105 98 96Z" fill="url(#__ART__-lens)" stroke="#84b0e5" stroke-width="2.7" stroke-linejoin="round"/>
-        <path d="M86 96q6-6 13-2m-50 1-10-6" fill="none" stroke="#c1dcf5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="1"/>
-        <path d="M50 86 76 84 86 91 85 104 77 111 58 108 51 102 47 92Z" fill="none" stroke="#c1dcf5" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="M101 90 124 83 135 86 136 100 130 108 109 111 102 105 98 96Z" fill="none" stroke="#c1dcf5" stroke-width="0.66" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"/>
-        <path d="m55 91 19-1" fill="none" stroke="#c1dcf5" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <path d="m106 93 17-4" fill="none" stroke="#c1dcf5" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.48"/>
-        <g class="avatar-eyes">
-          <path d="m59 98 10 2" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-          <path d="m111 100 10-2" fill="none" stroke="#f1f3ff" stroke-width="2.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
-        </g>
-      </g>
-    </g>
-    <g class="avatar-scarf">
-      <path d="M48 132 62 125 82 136 108 136 133 126 140 137 127 149 108 155 87 156 66 150 54 158 40 173 17 175 22 167 41 154 48 146Z" fill="url(#__ART__-scarf)"/>
-      <polygon points="49,133 61,128 82,137 110,139 135,130 139,136 114,147 87,148 62,144" fill="#9bb9e7"/>
-      <polygon points="64,149 54,158 40,172 20,174 41,164 49,149" fill="#7f9dd5"/>
-      <path d="M52 138q29 17 81-1m-87 21-16 12" fill="none" stroke="#bfd8f1" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.73"/>
-    </g>
-  </g>
-</svg>
-`,
-  R8 = { book: f3, pen: g3, eraser: m3, lamp: h3, calculator: y3, globe: v3 },
-  H1 = Object.keys(R8),
+const H1 = Object.keys(cast),
   o1 = (e) =>
     `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">${e}</svg>`,
   u8 = (
@@ -600,7 +133,6 @@ const f3 = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 190" aria-h
     <path d="M27 8c8 2 11 11 9 24h-5c2-11-1-17-6-19Z" fill="#4c9da8"/>
     <path d="M20 10l4 2-5 2" stroke="#fff3fa" stroke-width="2" fill="none" stroke-linecap="round"/>
     <circle cx="23" cy="16" r="1.5" fill="#35254a"/><rect x="10" y="31" width="29" height="8" rx="4" fill="#6d68bd"/>`),
-    ...R8,
   },
   S1 = {
     join: o1(`<rect x="8" y="10" width="29" height="29" rx="8" fill="#9774df"/><rect x="12" y="14" width="21" height="21" rx="6" fill="#e3caff"/>
@@ -1138,9 +670,11 @@ const P = (e, E, t = "") => `<a class="${t}" href="#/${E}">${u(i(e))}</a>`,
       ? `<p class="muted loading-state" role="status">${i(e)}</p><div class="loading-placeholder" aria-hidden="true"></div>`
       : `<p class="muted">${i(e)}</p>`,
   j = (e) => `<h1>${i(e)}</h1>`;
-let $3 = 0;
-const Y = (e, E = "plain") =>
-  `<span class="avatar" data-frame="${u(E)}" data-character="${u(e)}" role="img" aria-label="${u(i(e))}">${T8[e]?.replaceAll("__ART__", "quizoo-avatar-" + ++$3) ?? ""}</span>`;
+function Y(key, frame='plain', cue=''){
+ const active = modelFor(key)
+ const legacy=Object.hasOwn(T8,key)?T8[key]:''
+ return `<span class="avatar" data-frame="${u(frame)}" data-character="${u(key)}" role="img" aria-label="${u(i(key))}" ${active && cue?'data-cue="'+cue+'"':''}>${artwork(key)||legacy}</span>`
+}
 function T(e, E, t = "", a = "") {
   return `<label>${i(e)}<input name="${E}" value="${u(t)}" ${a}></label>`;
 }
@@ -1179,7 +713,7 @@ function C3(e = "plain") {
       .join("")}</div></fieldset>`;
 }
 function _3(e = "book", E = "plain") {
-  const t = Object.hasOwn(T8, e) && !H1.includes(e) ? [...H1, e] : H1,
+  const t = Object.hasOwn(T8, e) ? [...H1, e] : H1,
     a = Math.max(0, t.indexOf(e));
   return `<fieldset class="avatar-picker" data-avatar-picker data-frame="${u(E)}">
     <legend class="sr-only">${i("avatar")}</legend>
@@ -1499,35 +1033,43 @@ const L3 = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
   <path fill="#FBBC05" d="M10.53 28.59A14.41 14.41 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.87 23.87 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78z"/>
   <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.92 2.3-8.18 2.3-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
 </svg>`;
-function G3(e, E) {
-  return `<section class="home-hero">
-    <div class="hero-content"><p class="wordmark">${u(E)}</p><h1>${i("heroTitle")}</h1><p>${i("heroHint")}</p>
-      ${P(e ? "panel" : "login", e ? "panel" : "login", "button hero-account")}</div>
-    <div class="hero-scene" aria-hidden="true">
-      <div class="hero-beam"></div><div class="hero-deck"></div>
-      <span class="hero-sticker hero-star">✦</span><span class="hero-sticker hero-sum">+</span><span class="hero-sticker hero-check">✓</span>
-      <div class="hero-cast hero-world">${Y("calculator")}</div><div class="hero-cast hero-pencil">${Y("lamp")}</div>
-      <div class="hero-cast hero-book">${Y("book")}</div>
-    </div>
+let feature = null
+function lineup(){
+ const center=feature || (modelFor(z.profile?.avatar)?z.profile.avatar:"book")
+ const index=H1.indexOf(center)
+ const side = step=>{
+   const key=H1[(index+step+H1.length)%H1.length]
+   return `<button type="button" class="wing" data-side="${step}" aria-label="${i(step===1?'nextAvatar':'previousAvatar')} · ${i(key)}">${Y(key)}</button>`
+ }
+ return `${side(-1)}<button type="button" class="lead-actor" aria-label="${i(center)}">${Y(center,'plain','select')}</button>${side(1)}
+ <div class="cast-control"><button type="button" data-side="-1" aria-label="${i('previousAvatar')}">‹</button><b aria-live="polite">${i(center)}</b><button type="button" data-side="1" aria-label="${i('nextAvatar')}">›</button></div>`
+}
+function G3(e) {
+ const [first,...rest]=i('heroTitle').split(' ')
+ return `<section class="classroom">
+   <div class="intro"><h1>${first}<br><em>${rest.join(' ')}</em></h1><p>${i('heroHint')}</p></div>
+   <div class="theatre">
+     <svg class="sky" viewBox="0 0 480 360" fill="none" aria-hidden="true">
+       <circle cx="239" cy="181" r="150" fill="#dacfff" fill-opacity=".10"/>
+       <circle cx="239" cy="181" r="167" stroke="white" stroke-opacity=".16" stroke-dasharray="4 10"/>
+       <g stroke="#ece3ff" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round">
+         <path stroke-dasharray="4 8" opacity=".65" d="M295 102q52-50 74-34c24 22-29 32-19 5q3-11 41-22"/>
+         <path d="M382 40l65-22-32 52-10-20z" fill="#d8c7ff"/><path d="M404 51l43-33-47 25-18-3" fill="white"/>
+         <path d="M55 99l18-19 26 28-37 7zM32 152l10-4m-9-8 6-3" opacity=".65"/>
+       </g>
+       <path fill="#ffe48a" d="M137 21q3 21 21 24-19 2-21 24-3-21-21-24 18-3 21-24M422 259q2 15 14 16-13 3-14 17-2-14-15-17 13-1 15-16"/>
+       <path stroke="#9aefdb" stroke-width="5" stroke-linecap="round" d="M341 116l14-7m-10-3 6 14M58 272l-13-12m0 12 13-12"/>
+     </svg>
+     <div class="lineup">${lineup()}</div>
+   </div>
+   <form data-form="pin"><label for="room-pin">${i("join")}</label>
+   <div class="pin-box"><input id="room-pin" name="pin" aria-label="${i('enterPin')}" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000">
+   <button type="submit">${i('continue')} <span aria-hidden="true">→</span></button></div></form>
   </section>
-  <div class="home-grid">
-    ${m(
-      `<div class="action-icon">${S1.join}</div><h2>${i("join")}</h2>
-      <form data-form="pin">${T("enterPin", "pin", "", 'inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000" class="pin-input"')}
-      ${W("continue")}</form>`,
-      "home-card join-card",
-    )}
-    ${m(
-      `<div class="action-icon">${S1.host}</div><h2>${i("openRoom")}</h2>
-      <p>${i("hostHint")}</p>${P("openRoom", "create-room", "button secondary")}`,
-      "home-card host-entry",
-    )}
-    ${m(
-      `<div class="action-icon">${S1.practice}</div><h2>${i("practice")}</h2>
-      <p>${i("practiceHint")}</p>${P("practice", "practice", "button secondary")}`,
-      "home-card practice-entry",
-    )}
-  </div>`;
+  <div class="paths">
+  ${[['practice','practice','practice','practiceHint'],['host','create-room','openRoom','hostHint']].map(([icon,url,label,hint])=>
+  `<a class="path" href="#/${url}"><span class="path-icon">${S1[icon]}</span><div><h2>${i(label)}</h2><p>${i(hint)}</p></div><span class="go" aria-hidden="true">↗</span></a>`).join('')}
+  </div>${e?P('panel','panel','button secondary panel-link'):''}`
 }
 function k1(e, E = "") {
   if (e === "otp-verify")
@@ -1550,7 +1092,7 @@ function k1(e, E = "") {
       "otp-send": "codeLogin",
     }[e];
   return m(
-    j(n) +
+    '<div class="auth-companion">'+Y("calculator","plain","hello")+'</div>'+j(n) +
       `
     ${a || t ? `<button type="button" class="google-button" data-action="google">${L3}${i("google")}</button>` : ""}
     
@@ -1627,6 +1169,7 @@ function O8(e) {
 }
 function N3(e) {
   return (
+    `<section class="desk">${Y(e.profile.avatar,e.profile.frame,"hello")}<div><h1>${u(e.profile.name)}</h1><div class="actions">${P("practice","practice","button primary")}${P("profile","profile","button secondary")}</div></div></section>`+
     m(
       j("teacherApply") +
         (e.application ? `<p class="pill">${i(e.application)}</p>` : "") +
@@ -1639,13 +1182,12 @@ function N3(e) {
     </form>`,
       "narrow",
     ) +
-    P("profile", "profile", "button") +
     g("logout", "logout")
   );
 }
 function h8(e) {
   return (
-    j("quizzes") +
+    `<section class="desk">${Y(z.profile.avatar,z.profile.frame,"hello")}<div><h1>${i("quizzes")}</h1><p>${u(z.profile.name)}</p></div></section>` +
     m(`<div class="actions">${g("newQuiz", "new-quiz", "primary")}${P("openRoom", "create-room", "button secondary")}</div>
     ${
       e.quizzes.length
@@ -1796,7 +1338,7 @@ function Z3(e, E, t) {
   return (
     j("practice") +
     m(
-      `${V8(e.position + 1, e.items.length, null, !0)}
+      `${V8(e.position + 1, e.items.length, null, true,t?.avatar??"book",n?n.choice===n.correct?"win":"reflect":E!=null?"sent":"idle")}
     <div class="question-stage">${b1(a)}</div>
     ${o8(a, n?.choice ?? E, "practice-answer", !!n || E != null)}
     ${E != null ? m1("sending") : ""}
@@ -1830,13 +1372,13 @@ function h1(e, E) {
 }
 const N8 = (e) =>
   `<div class="countdown" role="status" aria-label="${i("starting")}"><span>${e}</span></div>`;
-function V8(e, E, t, a = !1) {
+function V8(e, E, t, a = !1, avatar, cue) {
   const n = t
     ? `<div class="timer question-timer" aria-label="${i("time")}" data-urgent="${t.count <= 5}" style="--time-left:${t.fraction}">
     <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="timer-track" cx="24" cy="24" r="20"/>
     <circle class="timer-arc" cx="24" cy="24" r="20" pathLength="1"/></svg><span class="timer-number">${t.count}</span></div>`
     : "";
-  return `<div class="question-head"><div class="question-progress">
+  return `<div class="question-head">${Y(avatar,"plain",cue)}<div class="question-progress">
     <strong ${a ? 'tabindex="-1"' : ""}>${i("question")} ${e} / ${E}</strong>
     <progress ${a ? 'class="sr-only"' : ""} max="${E}" value="${e}" aria-label="${i("question")}"></progress>
     ${
@@ -1863,7 +1405,7 @@ function H8(e, E, t, a, n, o, r, l = !1) {
           <circle class="result-ring-value" cx="60" cy="60" r="53" pathLength="1"/></svg>
         <div class="score" aria-hidden="true"><span data-count-score="${e}">${$}</span> / ${E}</div>
       </div>
-      <div class="result-character">${Y(n, o)} <strong>${r ? u(r) : i(l ? "practiceFinished" : "results")}</strong></div>
+      <div class="result-character">${Y(n, o, d>0?"win":"reflect")} <strong>${r ? u(r) : i(l ? "practiceFinished" : "results")}</strong></div>
     </div>
     <dl class="result-counts">${[
       ["correct", d],
@@ -1880,7 +1422,7 @@ function H8(e, E, t, a, n, o, r, l = !1) {
 function Y3(e, E, t) {
   return e.phase === "lobby"
     ? m(
-        `<div class="identity">${Y(e.avatar, e.frame)}
+        `<div class="identity">${Y(e.avatar, e.frame,"hello")}
     <strong>${u(e.name)}</strong></div><h1>${i("lobby")}</h1>`,
         "lobby waiting-lobby",
       )
@@ -1899,13 +1441,13 @@ function Y3(e, E, t) {
           ) +
           P8(e.review)
         : E.countdown
-          ? m(`<h1>${i("starting")}</h1>${N8(E.count)}`, "lobby countdown-card")
+          ? m(`${Y(e.avatar,e.frame,"idle")}<h1>${i("starting")}</h1>${N8(E.count)}`, "lobby countdown-card")
           : e.question
             ? m(
-                `${V8(e.position, e.total, E)}
+                `${V8(e.position, e.total, E,false,e.avatar,e.choice!=null||t!=null?"sent":"idle")}
     <div class="question-stage">${b1(e.question)}</div>
     ${o8(e.question, e.choice ?? t, "answer", e.choice != null || t != null || E.expired)}
-    ${e.choice != null ? `<div class="answer-receipt">${e.avatar ? Y(e.avatar, e.frame) : ""}${m1("answered")}</div>` : t != null ? m1("sending") : E.expired ? `<p role="status">${i("expired")}</p>` : ""}`,
+    ${e.choice != null ? `<div class="answer-receipt">${m1("answered")}</div>` : t != null ? m1("sending") : E.expired ? `<p role="status">${i("expired")}</p>` : ""}`,
                 "quiz-card question-card",
               )
             : m(
@@ -1922,8 +1464,8 @@ function F3(e, E) {
       .slice(0, 3)
       .map(
         (t) => `<li>
-      <span class="podium-rank">${i("rank")} ${t.rank}</span>
-      ${Y(t.avatar, t.frame)}<strong>${u(t.name)}</strong><span>${i("score")} ${N1(t.score, E)}</span>
+      ${Y(t.avatar,t.frame,"win")}<div class="step"><span class="podium-rank">${i("rank")} ${t.rank}</span>
+      <strong>${u(t.name)}</strong><span>${i("score")} ${N1(t.score, E)}</span></div>
     </li>`,
       )
       .join("")}</ol>
@@ -1981,17 +1523,8 @@ function Q3(e, E, t, a = "") {
         )
       : "",
     l = e.roster.filter((f) => f.connected).length,
-    d = e.roster.filter((f) => f.currentCorrect === !0).length,
-    y = e.roster.filter((f) => f.currentCorrect === !1).length,
-    $ = e.roster.filter((f) => !f.answered).length,
-    b = X.map((f, s) => e.roster.filter((k) => k.currentChoice === s).length),
-    B =
-      e.phase === "question" && !E.countdown && e.scoreVersion === 2
-        ? `<div class="question-stats"><span data-room-metric="correct"><i aria-hidden="true">✓</i> ${i("correct")} <b>${d}</b></span>
-       <span data-room-metric="wrong"><i aria-hidden="true">×</i> ${i("wrong")} <b>${y}</b></span>
-       <span data-room-metric="blank"><i aria-hidden="true">–</i> ${i("blank")} <b>${$}</b></span></div>
-       <div class="distribution">${b.map((f, s) => `<label>${X[s]} · ${f}<meter min="0" max="${Math.max(1, e.roster.length)}" value="${f}"></meter></label>`).join("")}</div>`
-        : "",
+    // A projected teacher screen must not give away the current answer.
+    B = "",
     e1 =
       e.phase === "lobby"
         ? "start"
@@ -2003,7 +1536,7 @@ function Q3(e, E, t, a = "") {
     r +
     `<div class="${n ? "host-room-layout" : ""}">` +
     m(
-      `<h1>${u(e.title)}</h1>
+      `${n && (e.phase==="lobby" || E.countdown)? Y(z.profile?.avatar??"book","plain","idle"):""}<h1>${u(e.title)}</h1>
     ${
       n
         ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div></div>
@@ -2037,8 +1570,8 @@ function Q3(e, E, t, a = "") {
         ${
           e.phase === "lobby"
             ? ""
-            : `<div class="player-status">${i("rank")} ${f.rank} · ${i("score")} ${N1(f.score, e.scoreVersion)}
-          ${!o && f.answered ? `<small>${i(f.currentCorrect ? "correct" : "wrong")}${f.responseMs == null ? "" : " · " + new Intl.NumberFormat(R.language, { maximumFractionDigits: 2 }).format(f.responseMs / 1e3) + " " + i("seconds")}</small>` : ""}
+            : `<div class="player-status">${o?i("rank")+" "+f.rank+" · "+i("score")+" "+N1(f.score,e.scoreVersion):""}
+          ${!o && f.answered ? `<small>${i("answered")}${f.responseMs==null?"":" · "+new Intl.NumberFormat(R.language,{maximumFractionDigits:2}).format(f.responseMs/1e3)+" "+i("seconds")}</small>` : ""}
           ${!o && !f.answered ? `<small>… ${i("waitingAnswer")}</small>` : ""}
           ${f.connected === !1 && !o ? `<small>${i("disconnected")}</small>` : ""}</div>`
         }</li>`,
@@ -2112,57 +1645,6 @@ function d1(e) {
     N && (Y8(E[t % E.length], N.currentTime, 0.55, F.music * 0.019), t++);
   }, 480);
 }
-const F8 = matchMedia("(prefers-reduced-motion: reduce)"),
-  U3 = {
-    book: { peak: "translateY(-5px) scale(1.025)", duration: 460 },
-    pen: { peak: "translate(2px,-8px) rotate(4deg)", duration: 380 },
-    eraser: { peak: "translateX(5px) rotate(-3deg)", duration: 420 },
-    lamp: { peak: "translateY(3px) rotate(3deg)", duration: 470 },
-    calculator: { peak: "scale(1.025,.97) translateY(2px)", duration: 490 },
-    globe: { peak: "translateY(-4px) rotate(-4deg)", duration: 510 },
-  },
-  v8 = new WeakMap();
-function W3(e) {
-  const E = e.closest(".avatar-stage");
-  v8.get(E)?.cancel();
-  const t = U3[e.dataset.avatarChoice],
-    a = e.querySelector(".avatar-body");
-  !t ||
-    !a ||
-    F8.matches ||
-    v8.set(
-      E,
-      a.animate(
-        [
-          { transform: "none" },
-          { transform: t.peak, offset: 0.42 },
-          { transform: "none" },
-        ],
-        { duration: t.duration, easing: "cubic-bezier(.25,.68,.36,1)" },
-      ),
-    );
-}
-function J3(e) {
-  const E = new WeakMap();
-  setInterval(() => {
-    if (document.hidden || F8.matches) return;
-    const t = performance.now();
-    for (const a of e.querySelectorAll(
-      ".hero-cast .avatar-eyes, .waiting-lobby .avatar-eyes, .podium .avatar-eyes",
-    ))
-      (E.has(a) || E.set(a, t + 1e3 + Math.random() * 3700),
-        !(t < E.get(a)) &&
-          (E.set(a, t + 3700 + Math.random() * 5200),
-          a.animate(
-            [
-              { transform: "none" },
-              { transform: "scaleY(.13)", offset: 0.48 },
-              { transform: "none" },
-            ],
-            { duration: 190, easing: "ease-in-out" },
-          )));
-  }, 550);
-}
 const M1 = matchMedia("(prefers-reduced-motion: reduce)"),
   n1 = new WeakMap(),
   Q8 = (e, E) => ((e % E) + E) % E,
@@ -2206,6 +1688,7 @@ function U8(e, E, t) {
         (o.tabIndex = r === a ? 0 : -1),
         e.positions[r].toggleAttribute("data-active", r === a));
     }),
+    queueMicrotask(()=>{if(n.isConnected)refreshCast(c)}),
     t && n.focus({ preventScroll: !0 }),
     n
   );
@@ -2222,7 +1705,6 @@ function C1(e, E, t = !1, a = 0) {
     ((e.position = E), y1(e));
     return;
   }
-  n && W3(o);
   let r = a,
     l = performance.now();
   const d = (y) => {
@@ -2569,7 +2051,16 @@ const J = M.querySelector("header"),
   le = M.querySelector("#notice");
 X3(M);
 re(J, ue);
-J3(c);
+M.addEventListener('click',event=>{
+ const control=event.target.closest('[data-side]')
+ if(!control)return
+ const row=control.closest('.lineup')
+ const current=row.querySelector('.lead-actor .avatar').dataset.character
+ feature=H1[(H1.indexOf(current)+Number(control.dataset.side)+H1.length)%H1.length]
+ row.innerHTML=lineup()
+ row.querySelector('.cast-control [data-side="'+control.dataset.side+'"]').focus({preventScroll:true})
+ refreshCast(c)
+})
 document.title = t8;
 let O,
   z = {},
@@ -2673,6 +2164,7 @@ function _8(e, E = "") {
     : o.setAttribute("aria-current", "page"),
     (c.innerHTML = e),
     c.querySelectorAll("[data-avatar-picker]").forEach(J8));
+  if(!c.querySelector("[data-avatar-picker]"))refreshCast(c)
   const r = [A, D, E].join(":");
   r !== $8
     ? (["room", "host", "practice"].includes(A) || c1("page"),
@@ -3243,10 +2735,12 @@ const D8 = {
       d1(!1));
   },
   "skip-podium": () => {
+    stopCelebration()
     (c.querySelector(".podium-card")?.classList.remove("celebrated"),
       c.querySelector('[data-action="show-rankings"]')?.focus());
   },
   "show-rankings": () => {
+    stopCelebration()
     (c.querySelector(".podium-card")?.classList.remove("celebrated"),
       c.querySelector("[data-rankings]")?.focus());
   },
