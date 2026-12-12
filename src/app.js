@@ -1,6 +1,7 @@
 import { c as c3 } from "./supabase-DGlJwokM.js";
 import { k as d3 } from "./math-uLN8M5ZI.js";
 import {cast, modelFor, artwork, refreshCast, stopCelebration} from './cast.js'
+import {ready,reveal,notice,feedback} from './motion/quizoo.js'
 const j8 = "http://127.0.0.1:54321",
   M8 = "sb_publishable_quizoo_local_preview",
   C = c3(j8, M8, { auth: { flowType: "pkce", detectSessionInUrl: !1 } }),
@@ -667,7 +668,7 @@ function g(e, E, t = "", a = "") {
 const P = (e, E, t = "") => `<a class="${t}" href="#/${E}">${u(i(e))}</a>`,
   L = (e = "noItems") =>
     e === "loading"
-      ? `<p class="muted loading-state" role="status">${i(e)}</p><div class="loading-placeholder" aria-hidden="true"></div>`
+      ? `<p class="muted loading-state" role="status">${i(e)}</p><div class="sm-skeleton skeleton" aria-hidden="true"></div><div class="sm-skeleton skeleton short" aria-hidden="true"></div>`
       : `<p class="muted">${i(e)}</p>`,
   j = (e) => `<h1>${i(e)}</h1>`;
 function Y(key, frame='plain', cue=''){
@@ -2115,6 +2116,7 @@ const G = () => O?.user && !O.user.is_anonymous,
   },
   _ = (e) => {
     ((r1 = e), (le.textContent = e ? i(e) : ""));
+    if(e)notice(le, e==="saved" || e==="emailSent")
   },
   v1 = (e, E = "network") =>
     k8[e.code] ??
@@ -2165,18 +2167,17 @@ function _8(e, E = "") {
     (c.innerHTML = e),
     c.querySelectorAll("[data-avatar-picker]").forEach(J8));
   if(!c.querySelector("[data-avatar-picker]"))refreshCast(c)
+  feedback(c)
   const r = [A, D, E].join(":");
   r !== $8
     ? (["room", "host", "practice"].includes(A) || c1("page"),
       ($8 = r),
       w8?.cancel(),
       H.matches ||
-        ((w8 = c.animate([{ opacity: 0.76 }, { opacity: 1 }], {
-          duration: 190,
-        })),
+        (reveal(c),
         c
           .querySelectorAll(
-            ".home-hero,.home-card,.profile-heading,.character-studio,.auth-card,.quiz-card,.podium-card",
+            ".path,.profile-heading,.character-studio,.auth-card,.quiz-card,.podium-card,.desk",
           )
           .forEach((y, $) =>
             y.animate(
@@ -3172,26 +3173,13 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
 });
 O1();
 V1();
-const U1 = new URL(location.href);
-if (
-  !sessionStorage.getItem("quizoo-started") &&
-  U1.searchParams.get("continuity") !== "1" &&
-  !U1.searchParams.has("code") &&
-  !U1.searchParams.has("token_hash") &&
-  !H.matches
-) {
-  const e = document.createElement("span");
-  ((e.className = "startup-mark"), e.setAttribute("aria-hidden", "true"));
-  const E = I8(P1());
-  ((e.innerHTML = `<img src="${E.quizoo}" alt=""><img src="${E.labs}" alt="">`),
-    J.querySelector("nav").append(e),
-    e.addEventListener("animationend", () => e.remove(), { once: !0 }));
-}
-sessionStorage.setItem("quizoo-started", "1");
+ready(1,i("loading"))
 try {
   const e = await u3();
+  ready(2,i("loading"));
   ((O = e.session),
     await G1(),
+    ready(3,i("loading")),
     C?.auth.onAuthStateChange((E, t) => {
       (E === "TOKEN_REFRESHED" || E === "SIGNED_OUT") && (O = t);
     }),
@@ -3205,5 +3193,7 @@ try {
     await u1(),
     e.error ? _(e.error) : C || _("missingConfig"));
 } catch (e) {
+  ready(3,i("loading"));
   (addEventListener("hashchange", u1), await u1(), _(v1(e)));
 }
+
