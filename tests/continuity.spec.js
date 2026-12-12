@@ -7,7 +7,8 @@ test.skip(!preview, 'Requires an isolated SezAc static preview.');
 
 async function finishFractionPractice(page, answer, language) {
   await page.goto('/Quiz/#/practice');
-  await page.locator('header select').selectOption(language);
+  await page.locator('.language-menu summary').click();
+    await page.locator('[data-language="' + language + '"]').click();
   await page.locator('[name=subject]').selectOption('math');
   await page.locator('[name=grade]').selectOption('6');
   await expect(page.locator('[data-pick="demo-m2"]')).toBeChecked();
@@ -44,7 +45,7 @@ for (const scenario of [
         await route.fulfill({ response });
       });
       await finishFractionPractice(page, 0, scenario.locale);
-      await expect(page.locator('.score')).toHaveText('0 / 1');
+      await expect(page.locator('.score')).toHaveText('0 / 100');
       const link = page.locator('a[href^="' + lessonBase + '"]');
       await expect(link).toHaveCount(1);
       await expect(link).toHaveAttribute('referrerpolicy','no-referrer');
@@ -68,7 +69,7 @@ for (const scenario of [
 
 test('correct answers retain the normal result with no lesson suggestion', async ({ page }) => {
   await finishFractionPractice(page, 3, 'tr');
-  await expect(page.locator('.score')).toHaveText('1 / 1');
+  await expect(page.locator('.score')).toHaveText('100 / 100');
   await expect(page.locator('a[href^="' + lessonBase + '"]')).toHaveCount(0);
   await page.locator('[data-action="practice-reset"]').click();
   await expect(page.locator('[name=subject]')).toBeVisible();

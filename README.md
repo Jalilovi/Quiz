@@ -1,19 +1,14 @@
-# Canlı Quiz
+# Quizoo V2 Polished
 
-Sehladar Celilov’un Azerbaycanca, Türkçe ve Gürcüce canlı quiz ve sınav hazırlığı platformu. Kalıcı ürün adı için [src/config.js](src/config.js) içindeki `productName` değerini değiştirin.
+Uygulama girişi src/index.html ve src/app.js dosyalarıdır. Derleme kökü src, çıktı dizini dist ve Pages yolu /Quiz/ olarak kullanılır. Depo kökündeki eski Canlı Quiz girişini doğrudan sunmayın. Sürüm kapsamı, şema farkları ve test sınırları için [teknik rapora](RAPOR.md) bakın.
 
-## Yerel kurulum
+Node.js 22.12 veya üzeri ile `npm ci`, `npm test`, `npm run build` çalıştırın. `node serve-local.mjs --static` komutu http://127.0.0.1:4190/ adresinde veritabanına bağlanmayan bir önizleme açar. Canlı servisle yerel deneme için çalışan yerel Supabase, doğru şema ve `node serve-local.mjs` gerekir. Üretim veritabanında test çalıştırmayın.
 
-Node.js 22+, npm, Docker ve [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) gerekir.
+GitHub Pages ve mevcut üç migration için derlemeden önce VITE_QUIZ_SCHEMA=v1 ayarlayın. VITE_SUPABASE_URL ve VITE_SUPABASE_PUBLISHABLE_KEY ortam değişkenleri yalnızca projenin HTTPS adresini ve açık istemci anahtarını alır. Servis anahtarı kullanmayın. GitHub Actions ana dalda testlerden sonra dist klasörünü yayınlar. supabase/v2 ayrı ve tam bir arşivdir. Mevcut projeye uygulamayın. Bağımsız bir V2 test şemasında VITE_QUIZ_SCHEMA değişkenini kaldırın.
 
-```sh
-npm ci
-npx supabase start
-cp .env.example .env.local
-npm run dev -- --host 127.0.0.1 --port 3000 --strictPort
-```
+Çevrimdışı V2 tarayıcı regresyonu için varsayılan yerel derlemeyi kullanın. Python, Playwright ve Chrome gereklidir. `python tests/regression.py` istekleri izole eder. Playwright entegrasyon testleri için aşağıdaki izole test ortamı gerekir.
 
-`.env.local` dosyasına CLI’nin **Project URL** ve **Publishable key** değerlerini girin. Eski CLI sürümlerinde yayınlanabilir anahtar yerine **anon** anahtarı gösterilebilir. Yerel e-posta doğrulaması test kolaylığı için kapalıdır. `npx supabase db reset` komutu yerel veritabanını sıfırlayıp migration’ları yeniden uygular. Vite’ı değişkenler değiştiğinde yeniden başlatın.
+## Önceki sunucu kurulum notları
 
 ## Bu uygulamaya özel Supabase projesi
 

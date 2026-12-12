@@ -6,3 +6,7 @@ test-results/
 playwright-report/
 supabase/.temp/
 supabase/.branches/
+dist-e2e/
+.test-output/
+__pycache__/
+*.log

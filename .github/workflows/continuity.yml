@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  VITE_QUIZ_SCHEMA: v1
 jobs:
   verify:
     runs-on: ubuntu-latest

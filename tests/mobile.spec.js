@@ -9,14 +9,15 @@ for (const [language, join, login, password] of [
     await page.setViewportSize({ width: 360, height: 730 });
     await page.emulateMedia({ colorScheme:'dark', reducedMotion:'reduce' });
     await page.goto('/Quiz/');
-    await page.locator('header select').selectOption(language);
-    await expect(page.getByRole('heading', { name:join, exact:true })).toBeVisible();
+    await page.locator('.language-menu summary').click();
+    await page.locator('[data-language="' + language + '"]').click();
+    await expect(page.getByText(join,{exact:true})).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
     await page.locator('[name=pin]').fill('012345');
     await page.locator('.theme-button').click();
     await expect(page.locator('[name=pin]')).toHaveValue('012345');
     await expect(page.locator('html')).toHaveAttribute('data-theme','light');
-    await page.getByRole('link', { name:login, exact:true }).click();
+    await page.locator('.profile-shortcut').click();
     await expect(page.getByLabel(password, { exact:true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading', { name:login, exact:true })).toBeVisible();
@@ -28,9 +29,10 @@ for (const [language, join, login, password] of [
 
 test('room entry is visible and login offers confirmation and password recovery', async ({ page }) => {
   await page.goto('/Quiz/');
-  await page.locator('header select').selectOption('tr');
-  await expect(page.getByRole('heading', { name:'Canlı Quiz', exact:true })).toBeVisible();
-  await page.getByRole('link', { name:'Oda aç', exact:true }).click();
+  await page.locator('.language-menu summary').click();
+    await page.locator('[data-language="' + 'tr' + '"]').click();
+  await expect(page.getByRole('heading', { name:/Öğrenmek/ })).toBeVisible();
+  await page.getByRole('link', { name:/Oda aç/ }).click();
   await expect(page.getByText('Oda açmak için hesabına giriş yap.')).toBeVisible();
   await page.getByRole('button', { name:'Giriş yap', exact:true }).click();
   await page.getByLabel('E-posta', { exact:true }).fill('student@example.com');
@@ -66,7 +68,8 @@ test('email code can be resent, rejected and verified on the site', async ({ pag
   });
   await page.route(url + '/rest/v1/rpc/quiz_me', route => route.fulfill({ json:{ profile:null } }));
   await page.goto('/Quiz/#/login');
-  await page.locator('header select').selectOption('tr');
+  await page.locator('.language-menu summary').click();
+    await page.locator('[data-language="' + 'tr' + '"]').click();
   await page.getByRole('button', { name:'E-posta koduyla giriş yap' }).click();
   await page.getByLabel('E-posta', { exact:true }).fill('student@example.com');
   await page.getByRole('button', { name:'Kod gönder', exact:true }).click();

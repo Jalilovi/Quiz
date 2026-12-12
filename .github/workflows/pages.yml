@@ -10,6 +10,8 @@ on:
 permissions:
   contents: read
 
+env:
+  VITE_QUIZ_SCHEMA: v1
 jobs:
   check:
     runs-on: ubuntu-latest

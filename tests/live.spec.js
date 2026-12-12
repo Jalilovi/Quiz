@@ -17,7 +17,8 @@ test('teacher, account student, guest and 30 near-simultaneous submissions', asy
   const password = 'Quiz-pilot-83924!';
   const register = async (page, address, name) => {
     await page.goto('/Quiz/#/login');
-    await page.locator('header select').selectOption('tr');
+    await page.locator('.language-menu summary').click();
+    await page.locator('[data-language="' + 'tr' + '"]').click();
     await page.getByRole('button', { name:'Kayıt ol', exact:true }).click();
     await page.locator('[name=email]').fill(address);
     await page.locator('[name=password]').fill(password);
@@ -28,7 +29,8 @@ test('teacher, account student, guest and 30 near-simultaneous submissions', asy
   };
   const join = async (page,pin) => {
     await page.goto('/Quiz/');
-    await page.locator('header select').selectOption('tr');
+    await page.locator('.language-menu summary').click();
+    await page.locator('[data-language="' + 'tr' + '"]').click();
     await page.locator('[name=pin]').fill(pin);
     await page.getByRole('button', { name:'Devam et' }).click();
   };
@@ -40,7 +42,8 @@ test('teacher, account student, guest and 30 near-simultaneous submissions', asy
     await expect(teacher.getByText('Beklemede', { exact:true })).toBeVisible();
 
     await admin.goto('/Quiz/#/login');
-    await admin.locator('header select').selectOption('tr');
+    await admin.locator('.language-menu summary').click();
+    await admin.locator('[data-language="' + 'tr' + '"]').click();
     await admin.locator('[name=email]').fill(adminEmail);
     await admin.locator('[name=password]').fill(adminPassword);
     await admin.getByRole('button', { name:'Giriş yap', exact:true }).click();
@@ -106,9 +109,9 @@ test('teacher, account student, guest and 30 near-simultaneous submissions', asy
     expect(duplicate.data).toBe(2);
     await teacher.getByRole('button', {name:'Bitir',exact:true}).click({ timeout: 22000 });
     await expect(teacher.getByRole('heading', {name:'En çok yanlış yapılan 3 soru'})).toBeVisible();
-    await teacher.locator('summary').click();
+    await teacher.locator('[data-report] summary').first().click();
     await expect(teacher.getByText('Boş · 0')).toBeVisible();
-    await expect(guest.getByText('1 / 1')).toBeVisible();
+    await expect(guest.locator('.score').filter({hasText:'1 / 1'})).toBeVisible();
     await expect(guest.getByText('Sıra 1')).toHaveCount(0);
     await expect(teacher.getByText('Sıra 1 · Puan 1')).toHaveCount(32);
   } finally {
@@ -118,7 +121,8 @@ test('teacher, account student, guest and 30 near-simultaneous submissions', asy
 
 test('practice from a translated demo and OAuth cancellation on the Pages path', async ({ page }) => {
   await page.goto('/Quiz/?error=access_denied&error_code=access_denied');
-  await page.locator('header select').selectOption('tr');
+  await page.locator('.language-menu summary').click();
+    await page.locator('[data-language="' + 'tr' + '"]').click();
   await expect(page.getByText('Giriş tamamlanmadı. Tekrar dene.')).toBeVisible();
   await expect(page).toHaveURL(/\/Quiz\/#\/login$/);
   await page.goto('/Quiz/#/practice');
@@ -129,10 +133,10 @@ test('practice from a translated demo and OAuth cancellation on the Pages path',
   await page.getByRole('button', {name:'Devam et', exact:true}).click();
   await page.getByRole('button', {name:'A 48', exact:true}).click();
   await expect(page.getByText('Yanlış · 56')).toBeVisible();
-  await expect(page.locator('details')).not.toHaveAttribute('open');
+  await expect(page.locator('details.explanation')).not.toHaveAttribute('open');
   await page.getByText('Açıklama', { exact:true }).click();
   await expect(page.getByText('7 × 8 = 56.')).toBeVisible();
   await page.getByRole('button', {name:'Bitir', exact:true}).click();
-  await expect(page.getByText('0 / 1')).toBeVisible();
+  await expect(page.locator('.score').filter({hasText:'0 / 100'})).toBeVisible();
   await expect(page.getByText('Doğru cevap · 56')).toBeVisible();
 });
