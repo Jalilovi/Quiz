@@ -1,0 +1,18 @@
+QUIZOO V2 | PRATİK VE ETKİLEŞİM
+===================================
+
+1. Eski Quizoo önizlemesinin komut penceresini Ctrl+C ile kapat. Docker
+   Desktop'ı ve mevcut yerel Supabase'i açık bırak.
+2. Bu ZIP'i ayrı bir klasöre çıkar. Baslat.cmd dosyasını çalıştır.
+3. Quizoo hazır olduğunda http://127.0.0.1:3000/ adresini aç.
+
+Başlatıcı mevcut Node.js 22+, Docker Desktop ve önbellekteki Supabase CLI'ı
+kullanır. Eski paketle aynı quizoo-v2-windows proje kimliği kullanılır.
+Başlatıcı supabase migration up --local komutuyla bekleyen
+migration'ları yerel veritabanına uygular. Hesap, profil, oda ve sonuçlar
+korunur. Bir veri sıfırlama komutu çalıştırılmaz.
+
+CONTENT-AUDIT.md soru sayılarını ve NAEC belge durumunu açıklar.
+İnceleme görselleri Inceleme klasöründedir. Derleme: 88520b0.
+
+Bu sürüm 228 soru kimliğini korur ve üç maddenin metnini düzeltir.
