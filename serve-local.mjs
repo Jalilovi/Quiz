@@ -5,12 +5,15 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('./', import.meta.url));
-const directory = join(root, 'site');
+const directory = join(root, 'dist');
+const offline = process.argv.includes('--static');
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.glb': 'model/gltf-binary',
+  '.webp': 'image/webp',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
@@ -21,7 +24,7 @@ const location = process.env.QUIZOO_LOCAL_API_URL;
 let config;
 
 try {
-  config = location
+  config = offline ? { API_URL:demoUrl, PUBLISHABLE_KEY:demoKey } : location
     ? { API_URL: location, ANON_KEY: process.env.QUIZOO_LOCAL_PUBLISHABLE_KEY }
     : JSON.parse(execSync('npx --offline --yes supabase status -o json', {
         cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
@@ -48,7 +51,7 @@ if (api.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(api.hostnam
   console.error('Bu paket yalnizca yerel Supabase ve yayinlanabilir/anon anahtariyla calisir.');
   process.exit(1);
 }
-await fetch(new URL('/auth/v1/health', api)).then(response => {
+if (!offline) await fetch(new URL('/auth/v1/health', api)).then(response => {
   if (!response.ok) throw new Error('Yerel Supabase Auth servisi hazir degil.');
 });
 
@@ -63,7 +66,7 @@ async function load(folder, prefix = '/') {
     } else if (file.isFile()) {
       const type = extname(file.name);
       let content = await readFile(path);
-      if (type === '.js' && content.includes(demoKey)) {
+      if (!offline && type === '.js' && content.includes(demoKey)) {
         content = Buffer.from(content.toString().replaceAll(demoUrl, api.origin).replaceAll(demoKey, key));
         configured = true;
       }
@@ -72,9 +75,9 @@ async function load(folder, prefix = '/') {
   }
 }
 await load(directory);
-if (!configured) throw new Error('Quizoo derlemesi yerel ayarlari almak icin bulunamadi.');
+if (!offline && !configured) throw new Error('Quizoo derlemesi yerel ayarlari almak icin bulunamadi.');
 
-const port = Number(process.env.QUIZOO_LOCAL_PORT || 3000);
+const port = Number(process.env.QUIZOO_LOCAL_PORT || (offline ? 4190 : 3000));
 const server = createServer((request, response) => {
   if (!['GET', 'HEAD'].includes(request.method)) {
     response.writeHead(405, { Allow: 'GET, HEAD' }).end();
@@ -90,6 +93,8 @@ const server = createServer((request, response) => {
     'Content-Type': file.type,
     'Content-Length': file.content.length,
     'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-cache',
+    ...(offline ? { 'Content-Security-Policy': "connect-src 'self'" } : {}),
   });
   response.end(request.method === 'HEAD' ? undefined : file.content);
 });

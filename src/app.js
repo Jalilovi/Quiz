@@ -1,31 +1,48 @@
-import { c as c3 } from "./supabase-DGlJwokM.js";
-import { k as d3 } from "./math-uLN8M5ZI.js";
-import {cast, modelFor, artwork, refreshCast, stopCelebration} from './cast.js'
-import {ready,reveal,notice,feedback} from './motion/quizoo.js'
-const j8 = "http://127.0.0.1:54321",
-  M8 = "sb_publishable_quizoo_local_preview",
-  C = c3(j8, M8, { auth: { flowType: "pkce", detectSessionInUrl: !1 } }),
-  q1 = new URL("./", location.href).href;
-async function I(e) {
-  if (!C) throw new Error("missingConfig");
+// Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
+import { c as createClient } from "./supabase-DGlJwokM.js";
+import { k as katex } from "./math-uLN8M5ZI.js";
+import {
+  cast,
+  modelFor,
+  artwork,
+  refreshCast,
+  stopCelebration,
+} from "./cast.js";
+import { ready, reveal, notice, feedback } from "./motion/quizoo.js";
+const apiUrl = __QUIZOO_API__,
+  publishableKey = __QUIZOO_PUBLIC_KEY__,
+  supabase = createClient(apiUrl, publishableKey, {
+    auth: {
+      flowType: "pkce",
+      detectSessionInUrl: !1,
+    },
+  }),
+  authRedirect = new URL("./", location.href).href;
+async function unwrap(e) {
+  if (!supabase) throw new Error("missingConfig");
   const { data: E, error: t } = await e;
   if (t) throw t;
   return E;
 }
-function x(e, E) {
-  return I(C?.rpc("quiz_" + e, E));
+function rpc(e, E) {
+  return unwrap(supabase?.rpc("quiz_" + e, E));
 }
-async function A3() {
-  if (!C) throw new Error("missingConfig");
-  const e = await fetch(`${j8}/auth/v1/settings`, {
-    headers: { apikey: M8 },
+async function checkGoogle() {
+  if (!supabase) throw new Error("missingConfig");
+  const e = await fetch(`${apiUrl}/auth/v1/settings`, {
+    headers: {
+      apikey: publishableKey,
+    },
     signal: AbortSignal.timeout(6e3),
   });
   if (!e.ok) throw new Error("oauthError");
   if (!(await e.json()).external?.google) throw new Error("googleUnavailable");
 }
-async function u3() {
-  if (!C) return { session: null };
+async function restoreSession() {
+  if (!supabase)
+    return {
+      session: null,
+    };
   const e = new URL(location.href),
     E = new URLSearchParams(e.hash.slice(1)),
     t = e.searchParams.get("code"),
@@ -46,10 +63,10 @@ async function u3() {
     try {
       if (l) throw new Error("oauthError");
       let d;
-      if (t) d = await I(C.auth.exchangeCodeForSession(t));
+      if (t) d = await unwrap(supabase.auth.exchangeCodeForSession(t));
       else if (o)
-        d = await I(
-          C.auth.setSession({
+        d = await unwrap(
+          supabase.auth.setSession({
             access_token: E.get("access_token"),
             refresh_token: E.get("refresh_token"),
           }),
@@ -57,7 +74,12 @@ async function u3() {
       else {
         if (!["email", "signup", "recovery"].includes(n))
           throw new Error("oauthError");
-        d = await I(C.auth.verifyOtp({ token_hash: a, type: n }));
+        d = await unwrap(
+          supabase.auth.verifyOtp({
+            token_hash: a,
+            type: n,
+          }),
+        );
       }
       return {
         ...d,
@@ -84,11 +106,12 @@ async function u3() {
       ((o || E.has("error")) && (e.hash = ""),
         history.replaceState(null, "", e));
     }
-  return I(C.auth.getSession());
+  return unwrap(supabase.auth.getSession());
 }
-function p3(e, E, t) {
-  if (!C) return () => {};
-  const a = C.channel("room-" + e)
+function subscribeToRoom(e, E, t) {
+  if (!supabase) return () => {};
+  const a = supabase
+    .channel("room-" + e)
     .on(
       "postgres_changes",
       {
@@ -103,16 +126,19 @@ function p3(e, E, t) {
       (t(n === "SUBSCRIBED"), n === "SUBSCRIBED" && E());
     });
   return () => {
-    C.removeChannel(a);
+    supabase.removeChannel(a);
   };
 }
-const t8 = "Quizoo";
-function I8(e) {
+const appName = "Quizoo";
+function brandAssets(e) {
   const E = e === "dark" ? "-dark.svg" : ".svg",
     t = "./brand/";
-  return { quizoo: t + "quizoo-logo" + E, labs: t + "sezar-labs-logo" + E };
+  return {
+    quizoo: t + "quizoo-logo" + E,
+    labs: t + "sezar-labs-logo" + E,
+  };
 }
-const H1 = Object.keys(cast),
+const avatarKeys = Object.keys(cast),
   o1 = (e) =>
     `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">${e}</svg>`,
   u8 = (
@@ -120,7 +146,7 @@ const H1 = Object.keys(cast),
     E,
   ) => `<g fill="#35254a"><circle cx="${e}" cy="${E}" r="1.45"/><circle cx="${e + 8}" cy="${E}" r="1.45"/>
   <path d="M${e + 2} ${E + 4}q2 2 4 0" fill="none" stroke="#35254a" stroke-width="1.25" stroke-linecap="round"/></g>`,
-  T8 = {
+  legacyIcons = {
     compass:
       o1(`<circle cx="24" cy="25" r="17" fill="#7552bb"/><circle cx="24" cy="24" r="13" fill="#d8c0ff"/>
     <path d="m29 15-3 10-8 4 4-9z" fill="#ff876e"/><path d="m26 25-8 4 4-9z" fill="#ffe1a6"/>${u8(20, 32)}`),
@@ -135,7 +161,7 @@ const H1 = Object.keys(cast),
     <path d="M20 10l4 2-5 2" stroke="#fff3fa" stroke-width="2" fill="none" stroke-linecap="round"/>
     <circle cx="23" cy="16" r="1.5" fill="#35254a"/><rect x="10" y="31" width="29" height="8" rx="4" fill="#6d68bd"/>`),
   },
-  S1 = {
+  pathIcons = {
     join: o1(`<rect x="8" y="10" width="29" height="29" rx="8" fill="#9774df"/><rect x="12" y="14" width="21" height="21" rx="6" fill="#e3caff"/>
     <path d="M10 24h17m-6-6 6 6-6 6" fill="none" stroke="#5c388f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="38" cy="11" r="3" fill="#ffc185"/>`),
@@ -148,8 +174,12 @@ const H1 = Object.keys(cast),
     <path d="M28 22h3m-3 9h3M13 15h-3m3 9h-3m3 9h-3" stroke="#af83d8" stroke-width="2" stroke-linecap="round"/>
     <circle cx="37" cy="10" r="4" fill="#ffbb82"/>`),
   },
-  i1 = { az: "Azərbaycanca", tr: "Türkçe", ka: "ქართული" },
-  b3 = {
+  languages = {
+    az: "Azərbaycanca",
+    tr: "Türkçe",
+    ka: "ქართული",
+  },
+  dictionary = {
     questionCount: ["Sual sayı", "Soru sayısı", "კითხვების რაოდენობა"],
     customCount: ["Fərdi seçim", "Özel seçim", "ინდივიდუალური არჩევანი"],
     practiceFinished: [
@@ -608,22 +638,25 @@ const H1 = Object.keys(cast),
     durationHint: ["5–600 saniyə", "5–600 saniye", "5–600 წამი"],
     signupHint: ["Ən az 8 simvol", "En az 8 karakter", "მინიმუმ 8 სიმბოლო"],
   };
-function k3(e, E) {
-  return i1[E] ?? b3[E]?.[Object.keys(i1).indexOf(e)] ?? E;
+function translate(e, E) {
+  return (
+    languages[E] ?? dictionary[E]?.[Object.keys(languages).indexOf(e)] ?? E
+  );
 }
-const R = {
-    language: Object.hasOwn(i1, localStorage.getItem("quiz-language"))
+const preferences = {
+    language: Object.hasOwn(languages, localStorage.getItem("quiz-language"))
       ? localStorage.getItem("quiz-language")
       : "az",
     theme: ["dark", "light"].includes(localStorage.getItem("quiz-theme"))
       ? localStorage.getItem("quiz-theme")
       : null,
   },
-  L8 = matchMedia("(prefers-color-scheme: dark)"),
-  P1 = () => R.theme ?? (L8.matches ? "dark" : "light"),
-  i = (e) => k3(R.language, e),
-  X = ["A", "B", "C", "D"],
-  u = (e) =>
+  darkQuery = matchMedia("(prefers-color-scheme: dark)"),
+  currentTheme = () =>
+    preferences.theme ?? (darkQuery.matches ? "dark" : "light"),
+  label = (e) => translate(preferences.language, e),
+  letters = ["A", "B", "C", "D"],
+  escapeHtml = (e) =>
     String(e ?? "").replace(
       /[&<>"']/g,
       (E) =>
@@ -635,61 +668,62 @@ const R = {
           "'": "&#39;",
         })[E],
     );
-function O1() {
-  ((document.documentElement.dataset.theme = P1()),
-    (document.documentElement.lang = R.language));
+function applyPreferences() {
+  ((document.documentElement.dataset.theme = currentTheme()),
+    (document.documentElement.lang = preferences.language));
 }
-L8.addEventListener("change", O1);
-function V(e) {
+darkQuery.addEventListener("change", applyPreferences);
+function mathText(e) {
   return String(e ?? "")
     .split(/(\$[^$\n]+\$)/g)
     .map((E, t) =>
       t % 2
-        ? d3.renderToString(E.slice(1, -1), {
+        ? katex.renderToString(E.slice(1, -1), {
             throwOnError: !1,
             trust: !1,
             maxExpand: 100,
             maxSize: 10,
           })
-        : u(E),
+        : escapeHtml(E),
     )
     .join("");
 }
-function G8(e) {
+function secureLink(e) {
   try {
-    return new URL(e).protocol === "https:" ? u(e) : "";
+    return new URL(e).protocol === "https:" ? escapeHtml(e) : "";
   } catch {
     return "";
   }
 }
-function g(e, E, t = "", a = "") {
-  return `<button type="button" class="${t}" data-action="${E}" ${a}>${u(i(e))}</button>`;
+function button(e, E, t = "", a = "") {
+  return `<button type="button" class="${t}" data-action="${E}" ${a}>${escapeHtml(label(e))}</button>`;
 }
-const P = (e, E, t = "") => `<a class="${t}" href="#/${E}">${u(i(e))}</a>`,
-  L = (e = "noItems") =>
+const link = (e, E, t = "") =>
+    `<a class="${t}" href="#/${E}">${escapeHtml(label(e))}</a>`,
+  placeholder = (e = "noItems") =>
     e === "loading"
-      ? `<p class="muted loading-state" role="status">${i(e)}</p><div class="sm-skeleton skeleton" aria-hidden="true"></div><div class="sm-skeleton skeleton short" aria-hidden="true"></div>`
-      : `<p class="muted">${i(e)}</p>`,
-  j = (e) => `<h1>${i(e)}</h1>`;
-function Y(key, frame='plain', cue=''){
- const active = modelFor(key)
- const legacy=Object.hasOwn(T8,key)?T8[key]:''
- return `<span class="avatar" data-frame="${u(frame)}" data-character="${u(key)}" role="img" aria-label="${u(i(key))}" ${active && cue?'data-cue="'+cue+'"':''}>${artwork(key)||legacy}</span>`
+      ? `<p class="muted loading-state" role="status">${label(e)}</p><div class="sm-skeleton skeleton" aria-hidden="true"></div><div class="sm-skeleton skeleton short" aria-hidden="true"></div>`
+      : `<p class="muted">${label(e)}</p>`,
+  heading = (e) => `<h1>${label(e)}</h1>`;
+function avatarMarkup(key, frame = "plain", cue = "") {
+  const active = modelFor(key);
+  const legacy = Object.hasOwn(legacyIcons, key) ? legacyIcons[key] : "";
+  return `<span class="avatar" data-frame="${escapeHtml(frame)}" data-character="${escapeHtml(key)}" role="img" aria-label="${escapeHtml(label(key))}" ${active && cue ? 'data-cue="' + cue + '"' : ""}>${artwork(key) || legacy}</span>`;
 }
-function T(e, E, t = "", a = "") {
-  return `<label>${i(e)}<input name="${E}" value="${u(t)}" ${a}></label>`;
+function input(e, E, t = "", a = "") {
+  return `<label>${label(e)}<input name="${E}" value="${escapeHtml(t)}" ${a}></label>`;
 }
-function Z1(e, E, t, a = "") {
-  return `<label>${i(e)}<textarea name="${E}" ${a}>${u(t)}</textarea></label>`;
+function textarea(e, E, t, a = "") {
+  return `<label>${label(e)}<textarea name="${E}" ${a}>${escapeHtml(t)}</textarea></label>`;
 }
-function j1(e, E, t, a = !1) {
-  return `<option value="${u(e)}" ${e === t ? "selected" : ""} ${a ? "disabled" : ""}>${u(E)}</option>`;
+function option(e, E, t, a = !1) {
+  return `<option value="${escapeHtml(e)}" ${e === t ? "selected" : ""} ${a ? "disabled" : ""}>${escapeHtml(E)}</option>`;
 }
-const a8 = (e, E, t, a = "") =>
-    `<label>${i(e)}<select name="${E}" ${a}>${t.join("")}</select></label>`,
-  W = (e) => `<button class="primary" type="submit">${i(e)}</button>`,
-  m = (e, E = "") => `<section class="card ${E}">${e}</section>`;
-function m1(e, E = u(i(e))) {
+const select = (e, E, t, a = "") =>
+    `<label>${label(e)}<select name="${E}" ${a}>${t.join("")}</select></label>`,
+  submit = (e) => `<button class="primary" type="submit">${label(e)}</button>`,
+  card = (e, E = "") => `<section class="card ${E}">${e}</section>`;
+function feedbackMarkup(e, E = escapeHtml(label(e))) {
   const t = {
     correct: "✓",
     wrong: "×",
@@ -699,97 +733,97 @@ function m1(e, E = u(i(e))) {
   }[e];
   return `<p class="feedback" data-feedback="${e}" role="status"><span aria-hidden="true">${t}</span>${E}</p>`;
 }
-const w3 = ["plain", "lavender", "amber", "aurora"];
-function C3(e = "plain") {
-  return `<fieldset class="frame-picker"><legend>${i("avatarFrame")}</legend>
-    <input type="hidden" name="frame" value="${u(e)}">
-    <div class="frame-options">${w3
+const frameKeys = ["plain", "lavender", "amber", "aurora"];
+function framePicker(e = "plain") {
+  return `<fieldset class="frame-picker"><legend>${label("avatarFrame")}</legend>
+    <input type="hidden" name="frame" value="${escapeHtml(e)}">
+    <div class="frame-options">${frameKeys
       .map(
         (
           E,
         ) => `<button type="button" data-frame-choice="${E}" aria-pressed="${E === e}">
-      <span class="frame-sample" data-frame="${E}" aria-hidden="true"></span><span>${i(E)}</span>
+      <span class="frame-sample" data-frame="${E}" aria-hidden="true"></span><span>${label(E)}</span>
     </button>`,
       )
       .join("")}</div></fieldset>`;
 }
-function _3(e = "book", E = "plain") {
-  const t = Object.hasOwn(T8, e) ? [...H1, e] : H1,
+function avatarPicker(e = "book", E = "plain") {
+  const t = Object.hasOwn(legacyIcons, e) ? [...avatarKeys, e] : avatarKeys,
     a = Math.max(0, t.indexOf(e));
-  return `<fieldset class="avatar-picker" data-avatar-picker data-frame="${u(E)}">
-    <legend class="sr-only">${i("avatar")}</legend>
+  return `<fieldset class="avatar-picker" data-avatar-picker data-frame="${escapeHtml(E)}">
+    <legend class="sr-only">${label("avatar")}</legend>
     <input type="hidden" name="avatar" value="${t[a]}">
-    <div class="avatar-stage" role="radiogroup" aria-label="${u(i("avatar"))}"><div class="stage-halo" aria-hidden="true"></div>${t
+    <div class="avatar-stage" role="radiogroup" aria-label="${escapeHtml(label("avatar"))}"><div class="stage-halo" aria-hidden="true"></div>${t
       .map((n, o) => {
         const r =
           ((o - a + t.length + Math.floor(t.length / 2)) % t.length) -
           Math.floor(t.length / 2);
         return `<button class="avatar-card" type="button" role="radio" data-avatar-choice="${n}" data-offset="${r}"
-        aria-label="${u(i(n))}" aria-checked="${o === a}" tabindex="${o === a ? 0 : -1}">${Y(n)}</button>`;
+        aria-label="${escapeHtml(label(n))}" aria-checked="${o === a}" tabindex="${o === a ? 0 : -1}">${avatarMarkup(n)}</button>`;
       })
       .join("")}</div>
     <div class="avatar-controls">
-      <button type="button" data-avatar-step="-1" aria-label="${i("previousAvatar")}">‹</button>
-      <strong class="character-name" aria-live="polite">${i(t[a])}</strong>
-      <button type="button" data-avatar-step="1" aria-label="${i("nextAvatar")}">›</button>
+      <button type="button" data-avatar-step="-1" aria-label="${label("previousAvatar")}">‹</button>
+      <strong class="character-name" aria-live="polite">${label(t[a])}</strong>
+      <button type="button" data-avatar-step="1" aria-label="${label("nextAvatar")}">›</button>
     </div>
     <div class="avatar-positions" aria-hidden="true">${t.map((n, o) => `<i data-avatar-position ${o === a ? "data-active" : ""}></i>`).join("")}</div>
     </fieldset>`;
 }
-function n8(e) {
+function sourceMarkup(e) {
   const E = e?.source;
   if (!E?.kind) return "";
-  const t = G8(E.url),
+  const t = secureLink(E.url),
     a = [E.year, E.variant, E.number ? "#" + E.number : ""]
       .filter(Boolean)
-      .map(u)
+      .map(escapeHtml)
       .join(" · "),
     n =
       E.language && E.language !== E.originalLanguage
-        ? ` · ${i("translation")} (${u(i(E.language))}) · ${i("originalLanguage")}: ${u(i(E.originalLanguage))}`
+        ? ` · ${label("translation")} (${escapeHtml(label(E.language))}) · ${label("originalLanguage")}: ${escapeHtml(label(E.originalLanguage))}`
         : "";
-  return `<div class="source">${i(E.kind)}${a ? " · " + a : ""}${n}
-    ${t ? ` · <a href="${t}" rel="noopener noreferrer" target="_blank">${i("source")}</a>` : ""}</div>`;
+  return `<div class="source">${label(E.kind)}${a ? " · " + a : ""}${n}
+    ${t ? ` · <a href="${t}" rel="noopener noreferrer" target="_blank">${label("source")}</a>` : ""}</div>`;
 }
-function b1(e) {
-  const E = G8(e?.image);
-  return `${e?.bonus ? `<span class="bonus-sticker" aria-label="${i("bonus")}">2×</span>` : ""}${n8(e)}<div class="prompt">${V(e?.text)}</div>
-    ${E ? `<img class="question-image" src="${E}" alt="${i("question")}" referrerpolicy="no-referrer">` : ""}`;
+function promptMarkup(e) {
+  const E = secureLink(e?.image);
+  return `${e?.bonus ? `<span class="bonus-sticker" aria-label="${label("bonus")}">2×</span>` : ""}${sourceMarkup(e)}<div class="prompt">${mathText(e?.text)}</div>
+    ${E ? `<img class="question-image" src="${E}" alt="${label("question")}" referrerpolicy="no-referrer">` : ""}`;
 }
-function o8(e, E, t, a) {
+function choices(e, E, t, a) {
   return `<div class="choices">${e.options
     .map(
       (
         n,
         o,
       ) => `<button type="button" class="choice ${o === E ? "selected" : ""}" aria-pressed="${o === E}"
-      data-action="${t}" data-id="${o}" ${a ? "disabled" : ""}><strong>${X[o]}</strong><span>${V(n)}</span></button>`,
+      data-action="${t}" data-id="${o}" ${a ? "disabled" : ""}><strong>${letters[o]}</strong><span>${mathText(n)}</span></button>`,
     )
     .join("")}</div>`;
 }
-function P8(e) {
+function reviewMarkup(e) {
   return e
     .map(
       (
         { question: E, correct: t, choice: a, explanation: n, position: o },
         r,
       ) =>
-        m(
-          `<small>${i("question")} ${o ?? r + 1}</small>${b1(E)}
-    ${m1(a == null ? "blank" : a === t ? "correct" : "wrong")}
-    <p>${i("answer")} · ${a == null ? i("blank") : V(E.options[a])}</p>
-    <p>${i("correct")} · ${V(E.options[t])}</p>
-    ${n ? `<details class="explanation"><summary>${i("explanation")}</summary><div class="detail">${V(n)}</div></details>` : ""}`,
+        card(
+          `<small>${label("question")} ${o ?? r + 1}</small>${promptMarkup(E)}
+    ${feedbackMarkup(a == null ? "blank" : a === t ? "correct" : "wrong")}
+    <p>${label("answer")} · ${a == null ? label("blank") : mathText(E.options[a])}</p>
+    <p>${label("correct")} · ${mathText(E.options[t])}</p>
+    ${n ? `<details class="explanation"><summary>${label("explanation")}</summary><div class="detail">${mathText(n)}</div></details>` : ""}`,
           "result-review",
         ),
     )
     .join("");
 }
-const x3 = JSON.parse(
+const examArchive = JSON.parse(
     '[{"id":"naec-2024-georgian-language-literature-ka-standard-i","subject":"georgian","year":2024,"language":"ka","variant":"I","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20I%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98%20%E1%83%93%E1%83%90%20%E1%83%99%E1%83%A0%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%98%E1%83%A3%E1%83%9B%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2024-georgian-language-literature-ka-standard-ii","subject":"georgian","year":2024,"language":"ka","variant":"II","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20II%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98%20%E1%83%93%E1%83%90%20%E1%83%99%E1%83%A0%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%98%E1%83%A3%E1%83%9B%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2024-georgian-language-literature-ka-standard-iii","subject":"georgian","year":2024,"language":"ka","variant":"III","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20III%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98%20%E1%83%93%E1%83%90%20%E1%83%99%E1%83%A0%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%98%E1%83%A3%E1%83%9B%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2024-georgian-language-literature-ka-standard-iv","subject":"georgian","year":2024,"language":"ka","variant":"IV","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20IV%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98%20%E1%83%93%E1%83%90%20%E1%83%99%E1%83%A0%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%98%E1%83%A3%E1%83%9B%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2024-georgian-language-literature-ka-standard-v","subject":"georgian","year":2024,"language":"ka","variant":"V","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20V%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98%20%E1%83%93%E1%83%90%20%E1%83%99%E1%83%A0%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%98%E1%83%A3%E1%83%9B%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2024-georgian-language-literature-ka-additional-unlabeled","subject":"georgian","year":2024,"language":"ka","variant":null,"session":"additional","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20-%20%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98%20%E1%83%93%E1%83%90%20%E1%83%99%E1%83%A0%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%98%E1%83%A3%E1%83%9B%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2024-foreign-languages-en-standard-i","subject":"english","year":2024,"language":"en","variant":"I","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%201.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%98%E1%83%A1%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/ENG%20ABIT%202024%20V1.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%20%282%29.pdf"]},{"id":"naec-2024-foreign-languages-en-standard-ii","subject":"english","year":2024,"language":"en","variant":"II","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%202.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%98%E1%83%A1%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/ENG%20ABIT%202024%20V2.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%20%282%29.pdf"]},{"id":"naec-2024-foreign-languages-en-standard-iii","subject":"english","year":2024,"language":"en","variant":"III","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%203.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%98%E1%83%A1%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/ENG%20ABIT%202024%20V3.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%20%282%29.pdf"]},{"id":"naec-2024-foreign-languages-en-standard-iv","subject":"english","year":2024,"language":"en","variant":"IV","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%204.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%98%E1%83%A1%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/ENG%20ABIT%202024%20V4.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%20%282%29.pdf"]},{"id":"naec-2024-foreign-languages-en-standard-v","subject":"english","year":2024,"language":"en","variant":"V","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%205.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%98%E1%83%A1%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/ENG%20ABIT%202024%20V5.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%20%282%29.pdf"]},{"id":"naec-2024-foreign-languages-en-additional-unlabeled","subject":"english","year":2024,"language":"en","variant":null,"session":"additional","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%28%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90%29.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20-%20%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90%20-%20%E1%83%A1%E1%83%AC%E1%83%9D%E1%83%A0%E1%83%98%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20-%20%E1%83%9B%E1%83%9D%E1%83%A1%E1%83%9B%E1%83%94%E1%83%9C%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%90%E1%83%95%E1%83%90%E1%83%A0%E1%83%AF%E1%83%98%E1%83%A8%E1%83%9D%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A9%E1%83%90%E1%83%9C%E1%83%90%E1%83%AC%E1%83%94%E1%83%A0%E1%83%98%20%28%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90%29.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%20%282%29.pdf"]},{"id":"naec-2024-mathematics-ka-standard-i","subject":"math","year":2024,"language":"ka","variant":"I","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90%201.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%20-%20I%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2024-mathematics-ka-standard-ii","subject":"math","year":2024,"language":"ka","variant":"II","session":"standard","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90%202.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%20-%20II%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2024-mathematics-ka-additional-unlabeled","subject":"math","year":2024,"language":"ka","variant":null,"session":"additional","paper":"https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90%20-%20%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90.pdf","scoring":["https://naec.ge/uploads/postData/20-24/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202024%20-%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%20-%20III%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2025-georgian-language-literature-ka-standard-i","subject":"georgian","year":2025,"language":"ka","variant":"I","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%201.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2025-georgian-language-literature-ka-standard-ii","subject":"georgian","year":2025,"language":"ka","variant":"II","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%202.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2025-georgian-language-literature-ka-standard-iii","subject":"georgian","year":2025,"language":"ka","variant":"III","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%203.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2025-georgian-language-literature-ka-standard-iv","subject":"georgian","year":2025,"language":"ka","variant":"IV","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%204.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2025-foreign-languages-en-standard-i","subject":"english","year":2025,"language":"en","variant":"I","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%201.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20V1.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%202025.pdf"]},{"id":"naec-2025-foreign-languages-en-standard-ii","subject":"english","year":2025,"language":"en","variant":"II","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%202.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20V2.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%202025.pdf"]},{"id":"naec-2025-foreign-languages-en-standard-iii","subject":"english","year":2025,"language":"en","variant":"III","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%203.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20V3.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%202025.pdf"]},{"id":"naec-2025-foreign-languages-en-standard-iv","subject":"english","year":2025,"language":"en","variant":"IV","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%204.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20V4.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%202025.pdf"]},{"id":"naec-2025-mathematics-ka-standard-i","subject":"math","year":2025,"language":"ka","variant":"I","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/Version_1_2025.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/I%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98_%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90_2025.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2025-mathematics-ka-standard-ii","subject":"math","year":2025,"language":"ka","variant":"II","session":"standard","paper":"https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/Version_2_2025.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/II%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98_%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90_2025.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2025-mathematics-ka-additional-unlabeled","subject":"math","year":2025,"language":"ka","variant":null,"session":"additional","paper":"https://www.naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90%20-%20%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90_%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90_2025%20%281%29.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2026-georgian-language-literature-ka-standard-i","subject":"georgian","year":2026,"language":"ka","variant":"I","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/I%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98/%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%201.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2026-georgian-language-literature-ka-standard-ii","subject":"georgian","year":2026,"language":"ka","variant":"II","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/II%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%20-%20%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90.pdf","scoring":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98/%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%202.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2026-georgian-language-literature-ka-standard-iii","subject":"georgian","year":2026,"language":"ka","variant":"III","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/III%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98/%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%203.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2026-georgian-language-literature-ka-standard-iv","subject":"georgian","year":2026,"language":"ka","variant":"IV","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/IV%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98/%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%204.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2026-foreign-languages-en-standard-i","subject":"english","year":2026,"language":"en","variant":"I","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20-%20%E1%83%9E%E1%83%98%E1%83%A0%E1%83%95%E1%83%94%E1%83%9A%E1%83%98%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%28%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%20I%29%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"],"audio":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/ENG%20-%20V1.mp3"],"rubrics":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%98/%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"]},{"id":"naec-2026-foreign-languages-en-standard-ii","subject":"english","year":2026,"language":"en","variant":"II","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20-%20%E1%83%9B%E1%83%94%E1%83%9D%E1%83%A0%E1%83%94%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%E1%83%A1%20%E1%83%94%E1%83%9C%E1%83%90%20%28%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%20II%29%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"],"audio":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/ENG-%20V2.mp3"],"rubrics":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%98/%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"]},{"id":"naec-2026-foreign-languages-en-standard-iii","subject":"english","year":2026,"language":"en","variant":"III","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20-%20%E1%83%9B%E1%83%94%E1%83%A1%E1%83%90%E1%83%9B%E1%83%94%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%28%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%20III%29%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"],"audio":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/ENG%20-%20V3.mp3"],"rubrics":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%98/%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"]},{"id":"naec-2026-foreign-languages-en-standard-iv","subject":"english","year":2026,"language":"en","variant":"IV","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20-%20%E1%83%9B%E1%83%94%E1%83%9D%E1%83%97%E1%83%AE%E1%83%94%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98.pdf","scoring":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%98/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%28%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98%20IV%29%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"],"audio":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/ENG%20-V4.mp3"],"rubrics":["https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%98/%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"]},{"id":"naec-2026-mathematics-ka-standard-i","subject":"math","year":2026,"language":"ka","variant":"I","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/Version_1_2026.pdf","scoring":["https://www.naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/I%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98_%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90_2026.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2026-mathematics-ka-standard-ii","subject":"math","year":2026,"language":"ka","variant":"II","session":"standard","paper":"https://naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/Version_2_2026.pdf","scoring":["https://www.naec.ge/uploads/postData/2026/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%94%E1%83%91%E1%83%98/%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%90/II%20%E1%83%95%E1%83%90%E1%83%A0%E1%83%98%E1%83%90%E1%83%9C%E1%83%A2%E1%83%98_%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90_2026.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2025-georgian-language-literature-ka-additional-unlabeled","subject":"georgian","year":2025,"language":"ka","variant":null,"session":"additional","paper":"https://www.naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A5%E1%83%90%E1%83%A0%E1%83%97%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90%20%E1%83%93%E1%83%90%20%E1%83%9A%E1%83%98%E1%83%A2%E1%83%94%E1%83%A0%E1%83%90%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%90%20-%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90.pdf"],"audio":[],"rubrics":[]},{"id":"naec-2025-foreign-languages-en-additional-unlabeled","subject":"english","year":2025,"language":"en","variant":null,"session":"additional","paper":"https://www.naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%A3%E1%83%A0%E1%83%98%20-%20%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90.pdf","scoring":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20%E1%83%9E%E1%83%90%E1%83%A1%E1%83%A3%E1%83%AE%E1%83%94%E1%83%91%E1%83%98.pdf"],"audio":["https://www.naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/ENG%20ABIT%202025%20%20%E1%83%93%E1%83%90%E1%83%9B%E1%83%90%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%E1%83%97%E1%83%98%20%E1%83%A1%E1%83%94%E1%83%A1%E1%83%98%E1%83%90.mp3"],"rubrics":["https://naec.ge/uploads/postData/20-25/%E1%83%90%E1%83%91%E1%83%98%E1%83%A2%E1%83%A3%E1%83%A0%E1%83%98%E1%83%94%E1%83%9C%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%20-%20%E1%83%92%E1%83%90%E1%83%9B%E1%83%9D%E1%83%A7%E1%83%94%E1%83%9C%E1%83%94%E1%83%91%E1%83%A3%E1%83%9A%E1%83%98%20%E1%83%A2%E1%83%94%E1%83%A1%E1%83%A2%E1%83%94%E1%83%91%E1%83%98%202025/%E1%83%A3%E1%83%AA%E1%83%AE%E1%83%9D%E1%83%A3%E1%83%A0%E1%83%98%20%E1%83%94%E1%83%9C%E1%83%90/%E1%83%97%E1%83%94%E1%83%9B%E1%83%98%E1%83%A1%20%E1%83%A8%E1%83%94%E1%83%A4%E1%83%90%E1%83%A1%E1%83%94%E1%83%91%E1%83%98%E1%83%A1%20%E1%83%A1%E1%83%A5%E1%83%94%E1%83%9B%E1%83%90%202025.pdf"]}]',
   ),
-  Y1 = 100;
-function q3(e) {
+  pageSize = 100;
+function newCatalog(e) {
   return {
     teacher: e,
     data: [],
@@ -809,15 +843,17 @@ function q3(e) {
     ready: !1,
   };
 }
-async function S3(e) {
-  ((e.data = await x("catalog")), (e.ready = !0));
+async function loadCatalog(e) {
+  ((e.data = await rpc("catalog")), (e.ready = !0));
 }
-const D1 = (e) =>
+const uniqueSorted = (e) =>
     [...new Set(e)].sort((E, t) =>
-      String(E).localeCompare(String(t), "en", { numeric: !0 }),
+      String(E).localeCompare(String(t), "en", {
+        numeric: !0,
+      }),
     ),
-  p8 = (e) => D1(e.map(String));
-function D3(e) {
+  p8 = (e) => uniqueSorted(e.map(String));
+function matchedItems(e) {
   return e.subject
     ? e.data.filter(
         (E) =>
@@ -836,7 +872,7 @@ function D3(e) {
       )
     : [];
 }
-async function f8(e, E, t) {
+async function filterCatalog(e, E, t) {
   if (E === "questionCount") {
     e.questionCount = t;
     const l = t === "all" ? e.items.length : Number(t);
@@ -851,13 +887,17 @@ async function f8(e, E, t) {
     E === "year" && (e.variant = ""),
     E !== "page" && (e.page = 0),
     (e.questionCount = "all"));
-  const a = D3(e),
+  const a = matchedItems(e),
     n =
-      !e.teacher && e.path === "level" && e.difficulty === "mixed" ? B3(a) : a;
-  ((e.count = n.length), (e.pages = Math.ceil(n.length / Y1)));
-  const o = n.slice(e.page * Y1, (e.page + 1) * Y1).map((l) => l.id),
+      !e.teacher && e.path === "level" && e.difficulty === "mixed"
+        ? mixDifficulty(a)
+        : a;
+  ((e.count = n.length), (e.pages = Math.ceil(n.length / pageSize)));
+  const o = n
+      .slice(e.page * pageSize, (e.page + 1) * pageSize)
+      .map((l) => l.id),
     r = o.length
-      ? await x("bank_items", {
+      ? await rpc("bank_items", {
           ids: o,
           lang: e.contentLanguage,
           teacher: e.teacher,
@@ -865,43 +905,51 @@ async function f8(e, E, t) {
       : [];
   ((e.items = r), (e.chosen = new Set(r.map((l) => l.source.id))));
 }
-function B3(e) {
+function mixDifficulty(e) {
   const E = ["normal", "hard", "easy"].map((t) =>
     e.filter((a) => a.difficulty === t),
   );
-  return Array.from({ length: Math.max(...E.map((t) => t.length)) }, (t, a) =>
-    E.flatMap((n) => (n[a] ? [n[a]] : [])),
+  return Array.from(
+    {
+      length: Math.max(...E.map((t) => t.length)),
+    },
+    (t, a) => E.flatMap((n) => (n[a] ? [n[a]] : [])),
   ).flat();
 }
-function z3(e) {
-  const E = j(e.teacher ? "library" : "practice");
-  if (!e.ready) return E + m(e.failed ? g("retry", "retry") : L("loading"));
+function catalogView(e) {
+  const E = heading(e.teacher ? "library" : "practice");
+  if (!e.ready)
+    return (
+      E + card(e.failed ? button("retry", "retry") : placeholder("loading"))
+    );
   const t = e.data.filter((s) => s.subject === e.subject),
     a = t.filter((s) => ["official", "adapted"].includes(s.kind)),
-    n = x3.filter((s) => s.subject === e.subject),
-    o = D1(
+    n = examArchive.filter((s) => s.subject === e.subject),
+    o = uniqueSorted(
       a
         .filter((s) => String(s.year) === e.year)
         .map((s) => s.variant || "none"),
     ),
-    r = D1(t.filter((s) => String(s.grade) === e.grade).map((s) => s.topic)),
+    r = uniqueSorted(
+      t.filter((s) => String(s.grade) === e.grade).map((s) => s.topic),
+    ),
     l = (s, k, i3, A8 = "select") =>
-      a8(
+      select(
         s,
         k,
         [
-          ...(A8 ? [j1("", i(A8), e[k])] : []),
-          ...i3.map(([r3, s3, l3]) => j1(r3, s3, e[k], l3)),
+          ...(A8 ? [option("", label(A8), e[k])] : []),
+          ...i3.map(([r3, s3, l3]) => option(r3, s3, e[k], l3)),
         ],
         "data-filter",
       ),
-    d = (s) => s.map((k) => [k, i(k)]),
+    d = (s) => s.map((k) => [k, label(k)]),
     y = e.items
       .map(
         (
           s,
-        ) => `<label class="catalog-item"><input type="checkbox" data-pick="${u(s.source.id)}"
-    ${e.chosen.has(s.source.id) ? "checked" : ""}><div>${V(s.text)}${n8(s)}</div></label>`,
+        ) => `<label class="catalog-item"><input type="checkbox" data-pick="${escapeHtml(s.source.id)}"
+    ${e.chosen.has(s.source.id) ? "checked" : ""}><div>${mathText(s.text)}${sourceMarkup(s)}</div></label>`,
       )
       .join(""),
     $ = e.subject
@@ -913,7 +961,7 @@ function z3(e) {
       : "chooseSubject",
     b = e.path === "years" && n.filter((s) => String(s.year) === e.year),
     B = (s, k) =>
-      `<a href="${u(s)}" target="_blank" rel="noopener noreferrer">${i(k)}</a>`,
+      `<a href="${escapeHtml(s)}" target="_blank" rel="noopener noreferrer">${label(k)}</a>`,
     e1 = ["az", "tr", "ka", "en"],
     f =
       n.length || t.length
@@ -922,11 +970,11 @@ function z3(e) {
   return (
     e.contentLanguage !== "original" && f.add(e.contentLanguage),
     E +
-      m(
+      card(
         `
     <div class="segmented" role="group">
-      ${g("levelPath", "catalog-level", e.path === "level" ? "selected" : "", `aria-pressed="${e.path === "level"}"`)}
-      ${g("yearPath", "catalog-years", e.path === "years" ? "selected" : "", `aria-pressed="${e.path === "years"}"`)}
+      ${button("levelPath", "catalog-level", e.path === "level" ? "selected" : "", `aria-pressed="${e.path === "level"}"`)}
+      ${button("yearPath", "catalog-years", e.path === "years" ? "selected" : "", `aria-pressed="${e.path === "years"}"`)}
     </div><div class="form-grid">
       ${l("subject", "subject", d(["math", "georgian", "english"]))}
       ${
@@ -934,14 +982,17 @@ function z3(e) {
           ? l(
               "year",
               "year",
-              D1(["2024", "2025", "2026", ...p8(a.map((s) => s.year))]).map(
-                (s) => [
-                  s,
-                  s,
-                  !n.some((k) => String(k.year) === s) &&
-                    !a.some((k) => String(k.year) === s),
-                ],
-              ),
+              uniqueSorted([
+                "2024",
+                "2025",
+                "2026",
+                ...p8(a.map((s) => s.year)),
+              ]).map((s) => [
+                s,
+                s,
+                !n.some((k) => String(k.year) === s) &&
+                  !a.some((k) => String(k.year) === s),
+              ]),
             )
           : ""
       }
@@ -950,7 +1001,7 @@ function z3(e) {
           ? l(
               "variant",
               "variant",
-              o.map((s) => [s, s === "none" ? i("blank") : s]),
+              o.map((s) => [s, s === "none" ? label("blank") : s]),
               "all",
             )
           : ""
@@ -965,17 +1016,17 @@ function z3(e) {
           : ""
       }
       ${e.path === "level" && e.grade ? l("topic", "topic", d(r), "all") + l("difficulty", "difficulty", d(["mixed", "easy", "normal", "hard"]), null) : ""}
-      ${e.path === "level" || a.length ? l("language", "contentLanguage", [["original", i("originalLanguage")], ...e1.filter((s) => f.has(s)).map((s) => [s, i(s)])], null) : ""}
-      ${!e.teacher && e.path === "level" && e.items.length ? l("questionCount", "questionCount", [["all", i("all")], ...[5, 10, 15, 20].filter((s) => s < e.items.length).map((s) => [String(s), String(s)]), ["manual", i("customCount"), !0]], null) : ""}
+      ${e.path === "level" || a.length ? l("language", "contentLanguage", [["original", label("originalLanguage")], ...e1.filter((s) => f.has(s)).map((s) => [s, label(s)])], null) : ""}
+      ${!e.teacher && e.path === "level" && e.items.length ? l("questionCount", "questionCount", [["all", label("all")], ...[5, 10, 15, 20].filter((s) => s < e.items.length).map((s) => [String(s), String(s)]), ["manual", label("customCount"), !0]], null) : ""}
     </div>
     ${
       b?.length
-        ? `<section class="naec-documents"><h2>${i("naecDocuments")}</h2>
-      <p>${i("naecDocumentsOnly")}</p><ul class="entries">${b
+        ? `<section class="naec-documents"><h2>${label("naecDocuments")}</h2>
+      <p>${label("naecDocumentsOnly")}</p><ul class="entries">${b
         .map(
           (
             s,
-          ) => `<li><strong>${i(s.session === "additional" ? "additionalSession" : "standardSession")}${s.variant ? " · " + u(s.variant) : ""} · ${i(s.language)}</strong>
+          ) => `<li><strong>${label(s.session === "additional" ? "additionalSession" : "standardSession")}${s.variant ? " · " + escapeHtml(s.variant) : ""} · ${label(s.language)}</strong>
         <div class="source-links">${B(s.paper, "examPaper")}${s.scoring.map((k) => B(k, "examScoring")).join("")}
         ${s.audio.map((k) => B(k, "examAudio")).join("")}${s.rubrics.map((k) => B(k, "examRubric")).join("")}</div></li>`,
         )
@@ -984,19 +1035,19 @@ function z3(e) {
     }
     <div class="catalog-results">${
       y
-        ? `<p class="source" role="status">${i("foundQuestions")} · ${e.count}
-      <span class="selected-count">${i("selectedQuestions")} · <output data-catalog-picked>${e.chosen.size}</output></span></p>${y}`
+        ? `<p class="source" role="status">${label("foundQuestions")} · ${e.count}
+      <span class="selected-count">${label("selectedQuestions")} · <output data-catalog-picked>${e.chosen.size}</output></span></p>${y}`
         : b?.length
           ? ""
-          : `<p class="muted" role="status">${i($)}</p>`
+          : `<p class="muted" role="status">${label($)}</p>`
     }</div>
-    ${e.items.length ? g("continue", "catalog-continue", "primary", e.chosen.size ? "" : "disabled") : ""}
+    ${e.items.length ? button("continue", "catalog-continue", "primary", e.chosen.size ? "" : "disabled") : ""}
     ${
       e.pages > 1
         ? `<div class="actions">
-      ${g("previous", "catalog-prev", "", e.page === 0 ? "disabled" : "")}
+      ${button("previous", "catalog-prev", "", e.page === 0 ? "disabled" : "")}
       <span>${e.page + 1} / ${e.pages}</span>
-      ${g("next", "catalog-next", "", e.page === e.pages - 1 ? "disabled" : "")}
+      ${button("next", "catalog-next", "", e.page === e.pages - 1 ? "disabled" : "")}
     </div>`
         : ""
     }
@@ -1005,50 +1056,59 @@ function z3(e) {
       )
   );
 }
-function j3(e, E) {
+function practiceScore(e, E) {
   const t = (o) => (o.bonus ? 2 : 1),
     a = e.reduce((o, r) => o + t(r), 0),
     n = E.reduce((o, r) => o + (r.correct === r.choice ? t(r.question) : 0), 0);
   return a ? (100 * n) / a : 0;
 }
-const M3 = 1,
-  I3 = "https://jalilovi.github.io/SezAc/public/",
-  g8 = Object.freeze({ "math.fractions": "fractions" }),
-  m8 = Object.freeze({ "demo-m2": "math.fractions" });
-function R3(e) {
-  return typeof e == "string" && Object.hasOwn(m8, e) ? m8[e] : null;
+const continuityVersion = 1,
+  lessonBase = "https://jalilovi.github.io/SezAc/public/",
+  lessonRoutes = Object.freeze({
+    "math.fractions": "fractions",
+  }),
+  itemLessons = Object.freeze({
+    "demo-m2": "math.fractions",
+  });
+function findLesson(e) {
+  return typeof e == "string" && Object.hasOwn(itemLessons, e)
+    ? itemLessons[e]
+    : null;
 }
-function T3(e, E) {
-  if (typeof e != "string" || !Object.hasOwn(g8, e)) return null;
-  const t = new URL(I3);
+function lessonUrl(e, E) {
+  if (typeof e != "string" || !Object.hasOwn(lessonRoutes, e)) return null;
+  const t = new URL(lessonBase);
   return (
-    t.searchParams.set("continuity", String(M3)),
+    t.searchParams.set("continuity", String(continuityVersion)),
     (E === "az" || E === "ka") && t.searchParams.set("lang", E),
-    (t.hash = "/lessons/" + g8[e]),
+    (t.hash = "/lessons/" + lessonRoutes[e]),
     t.href
   );
 }
-const L3 = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+const googleIcon = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.2 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
   <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.23 5.48-4.75 7.18l7.73 6C44.42 38.04 46.98 31.87 46.98 24.55z"/>
   <path fill="#FBBC05" d="M10.53 28.59A14.41 14.41 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.87 23.87 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78z"/>
   <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.92 2.3-8.18 2.3-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
 </svg>`;
-let feature = null
-function lineup(){
- const center=feature || (modelFor(z.profile?.avatar)?z.profile.avatar:"book")
- const index=H1.indexOf(center)
- const side = step=>{
-   const key=H1[(index+step+H1.length)%H1.length]
-   return `<button type="button" class="wing" data-side="${step}" aria-label="${i(step===1?'nextAvatar':'previousAvatar')} · ${i(key)}">${Y(key)}</button>`
- }
- return `${side(-1)}<button type="button" class="lead-actor" aria-label="${i(center)}">${Y(center,'plain','select')}</button>${side(1)}
- <div class="cast-control"><button type="button" data-side="-1" aria-label="${i('previousAvatar')}">‹</button><b aria-live="polite">${i(center)}</b><button type="button" data-side="1" aria-label="${i('nextAvatar')}">›</button></div>`
+let feature = null;
+function lineup() {
+  const center =
+    feature ||
+    (modelFor(account.profile?.avatar) ? account.profile.avatar : "book");
+  const index = avatarKeys.indexOf(center);
+  const side = (step) => {
+    const key =
+      avatarKeys[(index + step + avatarKeys.length) % avatarKeys.length];
+    return `<button type="button" class="wing" data-side="${step}" aria-label="${label(step === 1 ? "nextAvatar" : "previousAvatar")} · ${label(key)}">${avatarMarkup(key)}</button>`;
+  };
+  return `${side(-1)}<button type="button" class="lead-actor" aria-label="${label(center)}">${avatarMarkup(center, "plain", "select")}</button>${side(1)}
+ <div class="cast-control"><button type="button" data-side="-1" aria-label="${label("previousAvatar")}">‹</button><b aria-live="polite">${label(center)}</b><button type="button" data-side="1" aria-label="${label("nextAvatar")}">›</button></div>`;
 }
-function G3(e) {
- const [first,...rest]=i('heroTitle').split(' ')
- return `<section class="classroom">
-   <div class="intro"><h1>${first}<br><em>${rest.join(' ')}</em></h1><p>${i('heroHint')}</p></div>
+function homeView(e) {
+  const [first, ...rest] = label("heroTitle").split(" ");
+  return `<section class="classroom">
+   <div class="intro"><h1>${first}<br><em>${rest.join(" ")}</em></h1><p>${label("heroHint")}</p></div>
    <div class="theatre">
      <svg class="sky" viewBox="0 0 480 360" fill="none" aria-hidden="true">
        <circle cx="239" cy="181" r="150" fill="#dacfff" fill-opacity=".10"/>
@@ -1063,24 +1123,31 @@ function G3(e) {
      </svg>
      <div class="lineup">${lineup()}</div>
    </div>
-   <form data-form="pin"><label for="room-pin">${i("join")}</label>
-   <div class="pin-box"><input id="room-pin" name="pin" aria-label="${i('enterPin')}" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000">
-   <button type="submit">${i('continue')} <span aria-hidden="true">→</span></button></div></form>
+   <form data-form="pin"><label for="room-pin">${label("join")}</label>
+   <div class="pin-box"><input id="room-pin" name="pin" aria-label="${label("enterPin")}" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000">
+   <button type="submit">${label("continue")} <span aria-hidden="true">→</span></button></div></form>
   </section>
   <div class="paths">
-  ${[['practice','practice','practice','practiceHint'],['host','create-room','openRoom','hostHint']].map(([icon,url,label,hint])=>
-  `<a class="path" href="#/${url}"><span class="path-icon">${S1[icon]}</span><div><h2>${i(label)}</h2><p>${i(hint)}</p></div><span class="go" aria-hidden="true">↗</span></a>`).join('')}
-  </div>${e?P('panel','panel','button secondary panel-link'):''}`
+  ${[
+    ["practice", "practice", "practice", "practiceHint"],
+    ["host", "create-room", "openRoom", "hostHint"],
+  ]
+    .map(
+      ([icon, url, titleKey, hint]) =>
+        `<a class="path" href="#/${url}"><span class="path-icon">${pathIcons[icon]}</span><div><h2>${label(titleKey)}</h2><p>${label(hint)}</p></div><span class="go" aria-hidden="true">↗</span></a>`,
+    )
+    .join("")}
+  </div>${e ? link("panel", "panel", "button secondary panel-link") : ""}`;
 }
-function k1(e, E = "") {
+function authView(e, E = "") {
   if (e === "otp-verify")
-    return m(
-      j("verifyCode") +
-        `<p>${i("codeEmailHint")} <strong>${u(E)}</strong></p>
+    return card(
+      heading("verifyCode") +
+        `<p>${label("codeEmailHint")} <strong>${escapeHtml(E)}</strong></p>
     <form data-form="otp-verify">
-      ${T("emailCode", "code", "", 'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required')}
-      ${W("verifyCode")}
-    </form><div class="auth-actions">${g("resendCode", "resend-code", "text-button")}${g("changeEmail", "show-otp", "text-button")}</div>`,
+      ${input("emailCode", "code", "", 'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required')}
+      ${submit("verifyCode")}
+    </form><div class="auth-actions">${button("resendCode", "resend-code", "text-button")}${button("changeEmail", "show-otp", "text-button")}</div>`,
       "narrow auth-card",
     );
   const t = e === "signup",
@@ -1092,144 +1159,156 @@ function k1(e, E = "") {
       resend: "resendEmail",
       "otp-send": "codeLogin",
     }[e];
-  return m(
-    '<div class="auth-companion">'+Y("calculator","plain","hello")+'</div>'+j(n) +
+  return card(
+    '<div class="auth-companion">' +
+      avatarMarkup("calculator", "plain", "hello") +
+      "</div>" +
+      heading(n) +
       `
-    ${a || t ? `<button type="button" class="google-button" data-action="google">${L3}${i("google")}</button>` : ""}
+    ${a || t ? `<button type="button" class="google-button" data-action="google">${googleIcon}${label("google")}</button>` : ""}
     
     <form data-form="${e}">
-      ${T("email", "email", E, 'type="email" required autocomplete="email"')}
-      ${a || t ? T("password", "password", "", t ? 'type="password" minlength="8" required autocomplete="new-password" placeholder="' + i("signupHint") + '"' : 'type="password" required autocomplete="current-password"') : ""}
-      ${W(a || t ? n : e === "otp-send" ? "sendCode" : "sendEmail")}
+      ${input("email", "email", E, 'type="email" required autocomplete="email"')}
+      ${a || t ? input("password", "password", "", t ? 'type="password" minlength="8" required autocomplete="new-password" placeholder="' + label("signupHint") + '"' : 'type="password" required autocomplete="current-password"') : ""}
+      ${submit(a || t ? n : e === "otp-send" ? "sendCode" : "sendEmail")}
     </form><div class="auth-actions">
-      ${a ? g("signup", "show-signup", "text-button") + g("forgotPassword", "show-recovery", "text-button") + g("resendEmail", "show-resend", "text-button") : g("login", "show-login", "text-button")}
+      ${a ? button("signup", "show-signup", "text-button") + button("forgotPassword", "show-recovery", "text-button") + button("resendEmail", "show-resend", "text-button") : button("login", "show-login", "text-button")}
     </div>`,
     "narrow auth-card",
   );
 }
-function P3() {
-  return m(
-    j("newPassword") +
+function passwordView() {
+  return card(
+    heading("newPassword") +
       `<form data-form="new-password">
-    ${T("newPassword", "password", "", 'type="password" minlength="8" required autocomplete="new-password"')}
-    ${W("save")}
+    ${input("newPassword", "password", "", 'type="password" minlength="8" required autocomplete="new-password"')}
+    ${submit("save")}
   </form>`,
     "narrow auth-card",
   );
 }
-function O3(e) {
+function createRoomView(e) {
   const E = e.quizzes.length
     ? `<form data-form="room-saved">
-    ${a8(
+    ${select(
       "chooseQuiz",
       "quiz",
-      e.quizzes.map((t) => j1(t.id, t.title)),
+      e.quizzes.map((t) => option(t.id, t.title)),
     )}
-    ${W("openRoom")}
+    ${submit("openRoom")}
   </form>`
-    : L("noQuizzes");
+    : placeholder("noQuizzes");
   return (
-    j("openRoom") +
+    heading("openRoom") +
     `<div class="host-grid">
-    ${m(`<h2>${i("quizzes")}</h2>${E}${g("newQuiz", "new-quiz", "secondary")}`, "menu-card")}
-    ${m(`<h2>${i("demoRoom")}</h2><p>${i("demoRoomHint")}</p>
-      <form data-form="room-demo">${T("title", "title", i("demoRoom"), 'maxlength="100" required')}${W("openDemo")}</form>`)}
+    ${card(`<h2>${label("quizzes")}</h2>${E}${button("newQuiz", "new-quiz", "secondary")}`, "menu-card")}
+    ${card(`<h2>${label("demoRoom")}</h2><p>${label("demoRoomHint")}</p>
+      <form data-form="room-demo">${input("title", "title", label("demoRoom"), 'maxlength="100" required')}${submit("openDemo")}</form>`)}
   </div>`
   );
 }
-function $1(e = {}, E = !1, t = null) {
-  return `<div class="profile-space ${E ? "guest-space" : ""}"><div class="profile-heading">${j(E ? "guest" : "profile")}</div>
+function profileView(e = {}, E = !1, t = null) {
+  return `<div class="profile-space ${E ? "guest-space" : ""}"><div class="profile-heading">${heading(E ? "guest" : "profile")}</div>
     <form data-form="${E ? "guest" : "profile"}" class="character-studio">
-      ${_3(e.avatar, e.frame)}
-      <div class="character-identity"><h2>${i("characterIdentity")}</h2>
-        ${T("name", "name", e.name, 'required maxlength="60" autocomplete="nickname"')}
-        ${E ? "" : C3(e.frame)}
-        ${W(E ? "join" : "save")}</div>
-    </form><div data-profile-history>${t ? O8(t) : ""}</div></div>`;
+      ${avatarPicker(e.avatar, e.frame)}
+      <div class="character-identity"><h2>${label("characterIdentity")}</h2>
+        ${input("name", "name", e.name, 'required maxlength="60" autocomplete="nickname"')}
+        ${E ? "" : framePicker(e.frame)}
+        ${submit(E ? "join" : "save")}</div>
+    </form><div data-profile-history>${t ? historyView(t) : ""}</div></div>`;
 }
-function O8(e) {
-  const E = new Intl.DateTimeFormat(R.language, { dateStyle: "medium" });
-  return m(
-    `<h2>${i("quizHistory")}</h2>${
+function historyView(e) {
+  const E = new Intl.DateTimeFormat(preferences.language, {
+    dateStyle: "medium",
+  });
+  return card(
+    `<h2>${label("quizHistory")}</h2>${
       e.length
         ? `
-    <div class="history-award"><span aria-hidden="true">✦</span><div><strong>${i("firstQuizBadge")}</strong><small>${i("recentResults")} · ${e.length}</small></div></div>
+    <div class="history-award"><span aria-hidden="true">✦</span><div><strong>${label("firstQuizBadge")}</strong><small>${label("recentResults")} · ${e.length}</small></div></div>
     <ul class="entries">${e
       .map(
         (t) => `<li>
-      <span><strong>${u(t.title)}</strong><small>${E.format(new Date(t.created_at))}</small></span>
-      <strong class="history-score">${N1(t.score, t.scoreVersion)} / ${t.scoreVersion === 2 ? 100 : t.total}</strong>
+      <span><strong>${escapeHtml(t.title)}</strong><small>${E.format(new Date(t.created_at))}</small></span>
+      <strong class="history-score">${scoreText(t.score, t.scoreVersion)} / ${t.scoreVersion === 2 ? 100 : t.total}</strong>
     </li>`,
       )
       .join("")}</ul>`
-        : `<div class="history-empty"><div aria-hidden="true">${S1.practice}</div>
-      <p>${i("historyEmpty")}</p>${P("practice", "practice", "button subtle")}</div>`
+        : `<div class="history-empty"><div aria-hidden="true">${pathIcons.practice}</div>
+      <p>${label("historyEmpty")}</p>${link("practice", "practice", "button subtle")}</div>`
     }`,
     "history-card",
   );
 }
-function N3(e) {
+function studentDashboard(e) {
   return (
-    `<section class="desk">${Y(e.profile.avatar,e.profile.frame,"hello")}<div><h1>${u(e.profile.name)}</h1><div class="actions">${P("practice","practice","button primary")}${P("profile","profile","button secondary")}</div></div></section>`+
-    m(
-      j("teacherApply") +
-        (e.application ? `<p class="pill">${i(e.application)}</p>` : "") +
+    `<section class="desk">${avatarMarkup(e.profile.avatar, e.profile.frame, "hello")}<div><h1>${escapeHtml(e.profile.name)}</h1><div class="actions">${link("practice", "practice", "button primary")}${link("profile", "profile", "button secondary")}</div></div></section>` +
+    card(
+      heading("teacherApply") +
+        (e.application ? `<p class="pill">${label(e.application)}</p>` : "") +
         `
     <form data-form="apply">
-      ${T("fullName", "name", "", 'required maxlength="100"')}
-      ${T("school", "school", "", 'required maxlength="150"')}
-      ${T("schoolEmail", "email", "", 'type="email" maxlength="254"')}
-      ${W("save")}
+      ${input("fullName", "name", "", 'required maxlength="100"')}
+      ${input("school", "school", "", 'required maxlength="150"')}
+      ${input("schoolEmail", "email", "", 'type="email" maxlength="254"')}
+      ${submit("save")}
     </form>`,
       "narrow",
     ) +
-    g("logout", "logout")
+    button("logout", "logout")
   );
 }
-function h8(e) {
+function teacherDashboard(e) {
   return (
-    `<section class="desk">${Y(z.profile.avatar,z.profile.frame,"hello")}<div><h1>${i("quizzes")}</h1><p>${u(z.profile.name)}</p></div></section>` +
-    m(`<div class="actions">${g("newQuiz", "new-quiz", "primary")}${P("openRoom", "create-room", "button secondary")}</div>
+    `<section class="desk">${avatarMarkup(account.profile.avatar, account.profile.frame, "hello")}<div><h1>${label("quizzes")}</h1><p>${escapeHtml(account.profile.name)}</p></div></section>` +
+    card(`<div class="actions">${button("newQuiz", "new-quiz", "primary")}${link("openRoom", "create-room", "button secondary")}</div>
     ${
       e.quizzes.length
         ? `<ul class="entries">${e.quizzes
             .map(
-              (E) => `<li><strong>${u(E.title)}</strong>
-      <div class="actions">${g("edit", "edit-quiz", "", `data-id="${E.id}"`)}
-      ${g("openRoom", "open-room", "secondary", `data-id="${E.id}"`)}</div></li>`,
+              (E) => `<li><strong>${escapeHtml(E.title)}</strong>
+      <div class="actions">${button("edit", "edit-quiz", "", `data-id="${E.id}"`)}
+      ${button("openRoom", "open-room", "secondary", `data-id="${E.id}"`)}</div></li>`,
             )
             .join("")}</ul>`
-        : L()
+        : placeholder()
     }`) +
-    `<h2>${i("rooms")}</h2>` +
-    m(
+    `<h2>${label("rooms")}</h2>` +
+    card(
       e.rooms.length
         ? `<ul class="entries">${e.rooms
             .map(
               (
                 E,
-              ) => `<li><div><strong>${u(E.title)}</strong><div class="source">PIN ${E.pin} · ${i({ lobby: "participants", question: "question", finished: "results", closed: "closed" }[E.phase])}</div></div>
-      ${P("open", "host/" + E.id, "button")}</li>`,
+              ) => `<li><div><strong>${escapeHtml(E.title)}</strong><div class="source">PIN ${E.pin} · ${label(
+                {
+                  lobby: "participants",
+                  question: "question",
+                  finished: "results",
+                  closed: "closed",
+                }[E.phase],
+              )}</div></div>
+      ${link("open", "host/" + E.id, "button")}</li>`,
             )
             .join("")}</ul>`
-        : L(),
+        : placeholder(),
     ) +
-    P("profile", "profile", "button") +
-    g("logout", "logout")
+    link("profile", "profile", "button") +
+    button("logout", "logout")
   );
 }
-function V3(e) {
+function adminDashboard(e) {
   return (
-    j("adminPanel") +
-    `<div class="actions panel-actions">${P("openRoom", "create-room", "button primary")}${P("quizzes", "host-tools", "button secondary")}</div><div class="stats">${m(`<strong>${e.rooms}</strong><span>${i("activeRooms")}</span>`)}
-    ${m(`<strong>${e.online}</strong><span>${i("online")}</span>`)}</div><h2>${i("applications")}</h2>` +
-    m(
+    heading("adminPanel") +
+    `<div class="actions panel-actions">${link("openRoom", "create-room", "button primary")}${link("quizzes", "host-tools", "button secondary")}</div><div class="stats">${card(`<strong>${e.rooms}</strong><span>${label("activeRooms")}</span>`)}
+    ${card(`<strong>${e.online}</strong><span>${label("online")}</span>`)}</div><h2>${label("applications")}</h2>` +
+    card(
       e.applications.length
         ? `<ul class="entries">${e.applications
             .map(
               (E) => `
-      <li><div><strong>${u(E.name)}</strong><div>${u(E.school)}</div>
-      ${E.email ? `<small>${u(E.email)}</small>` : ""}<p class="pill">${i(E.status)}</p></div>
+      <li><div><strong>${escapeHtml(E.name)}</strong><div>${escapeHtml(E.school)}</div>
+      ${E.email ? `<small>${escapeHtml(E.email)}</small>` : ""}<p class="pill">${label(E.status)}</p></div>
       <div class="actions">${
         E.status === "pending"
           ? [
@@ -1237,7 +1316,7 @@ function V3(e) {
               ["reject", "rejected"],
             ]
               .map(([t, a]) =>
-                g(
+                button(
                   t,
                   "moderate",
                   "",
@@ -1246,7 +1325,7 @@ function V3(e) {
               )
               .join("")
           : E.status === "approved"
-            ? g(
+            ? button(
                 "revoke",
                 "moderate",
                 "",
@@ -1256,24 +1335,24 @@ function V3(e) {
       }</div></li>`,
             )
             .join("")}</ul>`
-        : L(),
+        : placeholder(),
     ) +
-    g("logout", "logout")
+    button("logout", "logout")
   );
 }
-function H3(e, E) {
+function editorView(e, E) {
   return (
-    j(e.id ? "edit" : "newQuiz") +
+    heading(e.id ? "edit" : "newQuiz") +
     `<form data-form="editor">
-    ${m(
-      T("title", "title", e.title, 'required maxlength="100"') +
+    ${card(
+      input("title", "title", e.title, 'required maxlength="100"') +
         `<div class="actions">
-      ${g("library", "editor-library")}${g("add", "editor-add")}${g(E ? "edit" : "preview", "editor-preview")}
-      ${E ? "" : W("save")}</div>`,
+      ${button("library", "editor-library")}${button("add", "editor-add")}${button(E ? "edit" : "preview", "editor-preview")}
+      ${E ? "" : submit("save")}</div>`,
     )}
     ${e.questions
       .map((t, a) =>
-        m(`<div class="split"><h2><span class="drag-handle" draggable="true" data-drag-question="${a}" aria-hidden="true">⠿</span> ${i("question")} ${a + 1}</h2>
+        card(`<div class="split"><h2><span class="drag-handle" draggable="true" data-drag-question="${a}" aria-hidden="true">⠿</span> ${label("question")} ${a + 1}</h2>
       <div class="actions">${[
         ["up", a === 0],
         ["down", a === e.questions.length - 1],
@@ -1281,47 +1360,54 @@ function H3(e, E) {
         ["remove", !1],
       ]
         .map(([n, o]) =>
-          g(n, "editor-" + n, "", `data-id="${a}" ${o ? "disabled" : ""}`),
+          button(n, "editor-" + n, "", `data-id="${a}" ${o ? "disabled" : ""}`),
         )
         .join("")}</div></div>
       ${
         E
-          ? b1(t) +
-            o8(t, t.correct, "ignore", !0) +
-            (t.explanation ? `<p>${V(t.explanation)}</p>` : "")
+          ? promptMarkup(t) +
+            choices(t, t.correct, "ignore", !0) +
+            (t.explanation ? `<p>${mathText(t.explanation)}</p>` : "")
           : `
-        <div data-question="${a}">${n8(t)}
-        ${Z1("question", "text", t.text, 'required maxlength="4000"')}
-        ${X.map((n, o) => Z1(n, "option-" + o, t.options[o], 'required maxlength="1000" rows="1"')).join("")}
-        <div class="form-grid">${a8(
+        <div data-question="${a}">${sourceMarkup(t)}
+        ${textarea("question", "text", t.text, 'required maxlength="4000"')}
+        ${letters.map((n, o) => textarea(n, "option-" + o, t.options[o], 'required maxlength="1000" rows="1"')).join("")}
+        <div class="form-grid">${select(
           "correct",
           "correct",
-          X.map((n, o) => j1(String(o), n, String(t.correct))),
+          letters.map((n, o) => option(String(o), n, String(t.correct))),
         )}
-          ${T("seconds", "seconds", t.seconds, 'required type="number" min="5" max="600"')}</div>
-        <label class="bonus-toggle"><input name="bonus" type="checkbox" ${t.bonus ? "checked" : ""}> ${i("bonus")}</label>
-        ${T("image", "image", t.image ?? "", 'type="url" pattern="https://.+" maxlength="2000"')}
-        ${Z1("explanation", "explanation", t.explanation ?? "", 'maxlength="2000"')}</div>`
+          ${input("seconds", "seconds", t.seconds, 'required type="number" min="5" max="600"')}</div>
+        <label class="bonus-toggle"><input name="bonus" type="checkbox" ${t.bonus ? "checked" : ""}> ${label("bonus")}</label>
+        ${input("image", "image", t.image ?? "", 'type="url" pattern="https://.+" maxlength="2000"')}
+        ${textarea("explanation", "explanation", t.explanation ?? "", 'maxlength="2000"')}</div>`
       }
     `),
       )
       .join("")}</form>`
   );
 }
-function Z3(e, E, t) {
+function practiceView(e, E, t) {
   if (e.position >= e.items.length) {
     const o = e.review.flatMap((y, $) =>
-        y.correct === y.choice ? [] : [{ ...y, position: $ + 1 }],
+        y.correct === y.choice
+          ? []
+          : [
+              {
+                ...y,
+                position: $ + 1,
+              },
+            ],
       ),
-      r = o.map((y) => R3(y.question.source?.id)).find(Boolean),
-      l = T3(r, R.language),
+      r = o.map((y) => findLesson(y.question.source?.id)).find(Boolean),
+      l = lessonUrl(r, preferences.language),
       d = l
-        ? `<a class="button secondary" href="${u(l)}" referrerpolicy="no-referrer">${i("sezAcLesson")}</a>`
+        ? `<a class="button secondary" href="${escapeHtml(l)}" referrerpolicy="no-referrer">${label("sezAcLesson")}</a>`
         : "";
     return (
-      j("results") +
-      H8(
-        j3(e.items, e.review),
+      heading("results") +
+      summaryView(
+        practiceScore(e.items, e.review),
         100,
         e.review,
         e.items.length,
@@ -1330,24 +1416,24 @@ function Z3(e, E, t) {
         null,
         !0,
       ) +
-      P8(o) +
-      `<div class="actions">${g("practice", "practice-reset", "primary")}${d}</div>`
+      reviewMarkup(o) +
+      `<div class="actions">${button("practice", "practice-reset", "primary")}${d}</div>`
     );
   }
   const a = e.items[e.position],
     n = e.review[e.position];
   return (
-    j("practice") +
-    m(
-      `${V8(e.position + 1, e.items.length, null, true,t?.avatar??"book",n?n.choice===n.correct?"win":"reflect":E!=null?"sent":"idle")}
-    <div class="question-stage">${b1(a)}</div>
-    ${o8(a, n?.choice ?? E, "practice-answer", !!n || E != null)}
-    ${E != null ? m1("sending") : ""}
+    heading("practice") +
+    card(
+      `${questionHeader(e.position + 1, e.items.length, null, true, t?.avatar ?? "book", n ? (n.choice === n.correct ? "win" : "reflect") : E != null ? "sent" : "idle")}
+    <div class="question-stage">${promptMarkup(a)}</div>
+    ${choices(a, n?.choice ?? E, "practice-answer", !!n || E != null)}
+    ${E != null ? feedbackMarkup("sending") : ""}
     ${
       n
-        ? `${m1(n.choice === n.correct ? "correct" : "wrong", i(n.choice === n.correct ? "correct" : "wrong") + " · " + V(a.options[n.correct]))}
-    ${n.explanation ? `<details class="explanation"><summary>${i("explanation")}</summary><div class="detail">${V(n.explanation)}</div></details>` : ""}
-    ${g(e.position + 1 === e.items.length ? "finish" : "next", "practice-next", "primary")}`
+        ? `${feedbackMarkup(n.choice === n.correct ? "correct" : "wrong", label(n.choice === n.correct ? "correct" : "wrong") + " · " + mathText(a.options[n.correct]))}
+    ${n.explanation ? `<details class="explanation"><summary>${label("explanation")}</summary><div class="detail">${mathText(n.explanation)}</div></details>` : ""}
+    ${button(e.position + 1 === e.items.length ? "finish" : "next", "practice-next", "primary")}`
         : ""
     }
   `,
@@ -1355,7 +1441,7 @@ function Z3(e, E, t) {
     )
   );
 }
-function h1(e, E) {
+function timerState(e, E) {
   const t = Date.now() + E,
     a = Math.ceil((Date.parse(e.starts) - t) / 1e3),
     n = Date.parse(e.ends) - t,
@@ -1371,42 +1457,44 @@ function h1(e, E) {
     fraction: r,
   };
 }
-const N8 = (e) =>
-  `<div class="countdown" role="status" aria-label="${i("starting")}"><span>${e}</span></div>`;
-function V8(e, E, t, a = !1, avatar, cue) {
+const countdown = (e) =>
+  `<div class="countdown" role="status" aria-label="${label("starting")}"><span>${e}</span></div>`;
+function questionHeader(e, E, t, a = !1, avatar, cue) {
   const n = t
-    ? `<div class="timer question-timer" aria-label="${i("time")}" data-urgent="${t.count <= 5}" style="--time-left:${t.fraction}">
+    ? `<div class="timer question-timer" aria-label="${label("time")}" data-urgent="${t.count <= 5}" style="--time-left:${t.fraction}">
     <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="timer-track" cx="24" cy="24" r="20"/>
     <circle class="timer-arc" cx="24" cy="24" r="20" pathLength="1"/></svg><span class="timer-number">${t.count}</span></div>`
     : "";
-  return `<div class="question-head">${Y(avatar,"plain",cue)}<div class="question-progress">
-    <strong ${a ? 'tabindex="-1"' : ""}>${i("question")} ${e} / ${E}</strong>
-    <progress ${a ? 'class="sr-only"' : ""} max="${E}" value="${e}" aria-label="${i("question")}"></progress>
+  return `<div class="question-head">${avatarMarkup(avatar, "plain", cue)}<div class="question-progress">
+    <strong ${a ? 'tabindex="-1"' : ""}>${label("question")} ${e} / ${E}</strong>
+    <progress ${a ? 'class="sr-only"' : ""} max="${E}" value="${e}" aria-label="${label("question")}"></progress>
     ${
       a
         ? `<span class="practice-progress-track" aria-hidden="true"><span data-practice-progress="${e / E}"
       style="transform:scaleX(${e / E})"></span></span>`
         : ""
     }
-    </div>${n}${a && e > 1 ? `<span class="practice-step-sticker" aria-hidden="true"><b>↗</b>${i("continuePractice")}</span>` : ""}</div>`;
+    </div>${n}${a && e > 1 ? `<span class="practice-step-sticker" aria-hidden="true"><b>↗</b>${label("continuePractice")}</span>` : ""}</div>`;
 }
-const N1 = (e, E) =>
+const scoreText = (e, E) =>
   E === 2
-    ? new Intl.NumberFormat(R.language, { maximumFractionDigits: 1 }).format(e)
+    ? new Intl.NumberFormat(preferences.language, {
+        maximumFractionDigits: 1,
+      }).format(e)
     : e;
-function H8(e, E, t, a, n, o, r, l = !1) {
+function summaryView(e, E, t, a, n, o, r, l = !1) {
   const d = t.filter((b) => b.choice != null && b.choice === b.correct).length,
     y = t.filter((b) => b.choice != null).length,
-    $ = N1(e, E === 100 ? 2 : 1);
+    $ = scoreText(e, E === 100 ? 2 : 1);
   return `<section class="card result-summary" tabindex="-1">
     <div class="result-top">
-      <div class="result-ring" role="img" aria-label="${u(i("score"))} · ${$} / ${E}"
+      <div class="result-ring" role="img" aria-label="${escapeHtml(label("score"))} · ${$} / ${E}"
         style="--result-fraction:${E ? Math.max(0, Math.min(1, e / E)) : 0}">
         <svg aria-hidden="true" viewBox="0 0 120 120"><circle class="result-ring-track" cx="60" cy="60" r="53"/>
           <circle class="result-ring-value" cx="60" cy="60" r="53" pathLength="1"/></svg>
         <div class="score" aria-hidden="true"><span data-count-score="${e}">${$}</span> / ${E}</div>
       </div>
-      <div class="result-character">${Y(n, o, d>0?"win":"reflect")} <strong>${r ? u(r) : i(l ? "practiceFinished" : "results")}</strong></div>
+      <div class="result-character">${avatarMarkup(n, o, d > 0 ? "win" : "reflect")} <strong>${r ? escapeHtml(r) : label(l ? "practiceFinished" : "results")}</strong></div>
     </div>
     <dl class="result-counts">${[
       ["correct", d],
@@ -1415,23 +1503,23 @@ function H8(e, E, t, a, n, o, r, l = !1) {
     ]
       .map(
         ([b, B]) =>
-          `<div data-result-count="${b}"><dt>${i(b)}</dt><dd>${B}</dd></div>`,
+          `<div data-result-count="${b}"><dt>${label(b)}</dt><dd>${B}</dd></div>`,
       )
       .join("")}</dl>
   </section>`;
 }
-function Y3(e, E, t) {
+function studentRoom(e, E, t) {
   return e.phase === "lobby"
-    ? m(
-        `<div class="identity">${Y(e.avatar, e.frame,"hello")}
-    <strong>${u(e.name)}</strong></div><h1>${i("lobby")}</h1>`,
+    ? card(
+        `<div class="identity">${avatarMarkup(e.avatar, e.frame, "hello")}
+    <strong>${escapeHtml(e.name)}</strong></div><h1>${label("lobby")}</h1>`,
         "lobby waiting-lobby",
       )
     : e.phase === "closed"
-      ? m(j("closed"))
+      ? card(heading("closed"))
       : e.phase === "finished"
-        ? j("results") +
-          H8(
+        ? heading("results") +
+          summaryView(
             e.score,
             e.scoreVersion === 2 ? 100 : e.total,
             e.review,
@@ -1440,92 +1528,107 @@ function Y3(e, E, t) {
             e.frame,
             e.name,
           ) +
-          P8(e.review)
+          reviewMarkup(e.review)
         : E.countdown
-          ? m(`${Y(e.avatar,e.frame,"idle")}<h1>${i("starting")}</h1>${N8(E.count)}`, "lobby countdown-card")
+          ? card(
+              `${avatarMarkup(e.avatar, e.frame, "idle")}<h1>${label("starting")}</h1>${countdown(E.count)}`,
+              "lobby countdown-card",
+            )
           : e.question
-            ? m(
-                `${V8(e.position, e.total, E,false,e.avatar,e.choice!=null||t!=null?"sent":"idle")}
-    <div class="question-stage">${b1(e.question)}</div>
-    ${o8(e.question, e.choice ?? t, "answer", e.choice != null || t != null || E.expired)}
-    ${e.choice != null ? `<div class="answer-receipt">${m1("answered")}</div>` : t != null ? m1("sending") : E.expired ? `<p role="status">${i("expired")}</p>` : ""}`,
+            ? card(
+                `${questionHeader(e.position, e.total, E, false, e.avatar, e.choice != null || t != null ? "sent" : "idle")}
+    <div class="question-stage">${promptMarkup(e.question)}</div>
+    ${choices(e.question, e.choice ?? t, "answer", e.choice != null || t != null || E.expired)}
+    ${e.choice != null ? `<div class="answer-receipt">${feedbackMarkup("answered")}</div>` : t != null ? feedbackMarkup("sending") : E.expired ? `<p role="status">${label("expired")}</p>` : ""}`,
                 "quiz-card question-card",
               )
-            : m(
-                `<p class="loading-state" role="status">${i("questionLoading")}</p>`,
+            : card(
+                `<p class="loading-state" role="status">${label("questionLoading")}</p>`,
                 "lobby countdown-card",
               );
 }
-function F3(e, E) {
+function podium(e, E) {
   return e.length
-    ? m(
-        `<h1>${i("podium")}</h1>
+    ? card(
+        `<h1>${label("podium")}</h1>
     <div class="celebration" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <ol class="podium">${e
       .slice(0, 3)
       .map(
         (t) => `<li>
-      ${Y(t.avatar,t.frame,"win")}<div class="step"><span class="podium-rank">${i("rank")} ${t.rank}</span>
-      <strong>${u(t.name)}</strong><span>${i("score")} ${N1(t.score, E)}</span></div>
+      ${avatarMarkup(t.avatar, t.frame, "win")}<div class="step"><span class="podium-rank">${label("rank")} ${t.rank}</span>
+      <strong>${escapeHtml(t.name)}</strong><span>${label("score")} ${scoreText(t.score, E)}</span></div>
     </li>`,
       )
       .join("")}</ol>
-    <div class="actions">${g("skipPodium", "skip-podium", "text-button")}${g("showRankings", "show-rankings", "secondary")}</div>`,
+    <div class="actions">${button("skipPodium", "skip-podium", "text-button")}${button("showRankings", "show-rankings", "secondary")}</div>`,
         "podium-card",
       )
     : "";
 }
-function Z8(e, E) {
+function analysisView(e, E) {
   const t = e.roster.length
       ? e.roster.reduce((o, r) => o + Number(r.score), 0) / e.roster.length
       : null,
     a = new Map(E.people.map((o) => [o.id, o])),
     n = (o) =>
-      new Intl.NumberFormat(R.language, { maximumFractionDigits: 1 }).format(o);
-  return m(
-    `<h2>${i("roomAnalysis")}</h2>
-    <p>${i("averageScore")} · ${t == null ? "–" : n(t)}${e.scoreVersion === 2 ? " / 100" : ""}</p>
+      new Intl.NumberFormat(preferences.language, {
+        maximumFractionDigits: 1,
+      }).format(o);
+  return card(
+    `<h2>${label("roomAnalysis")}</h2>
+    <p>${label("averageScore")} · ${t == null ? "–" : n(t)}${e.scoreVersion === 2 ? " / 100" : ""}</p>
     ${E.questions
       .map((o) => {
         const r = o.correct + o.wrong,
           l = r ? (o.correct * 100) / r : null;
-        return `<details data-report="analysis-${o.position}"><summary>${o.position}. ${V(o.text)} · ${i("accuracy")} ${l == null ? "–" : n(l) + "%"}</summary>
+        return `<details data-report="analysis-${o.position}"><summary>${o.position}. ${mathText(o.text)} · ${label("accuracy")} ${l == null ? "–" : n(l) + "%"}</summary>
         <div class="detail"><p>✓ ${o.correct} · × ${o.wrong} · – ${o.blank}</p>
-        <p>${i("averageTime")} · ${o.averageMs == null ? "–" : n(o.averageMs / 1e3) + " " + i("seconds")}</p>
-        <div class="distribution">${o.choices.map((d, y) => `<label>${X[y]} · ${d}<meter min="0" max="${Math.max(1, r)}" value="${d}"></meter></label>`).join("")}</div>
+        <p>${label("averageTime")} · ${o.averageMs == null ? "–" : n(o.averageMs / 1e3) + " " + label("seconds")}</p>
+        <div class="distribution">${o.choices.map((d, y) => `<label>${letters[y]} · ${d}<meter min="0" max="${Math.max(1, r)}" value="${d}"></meter></label>`).join("")}</div>
         </div></details>`;
       })
       .join("")}
-    <details data-report="people"><summary>${i("averageTime")} · ${i("participants")}</summary>
+    <details data-report="people"><summary>${label("averageTime")} · ${label("participants")}</summary>
       <ul class="entries">${e.roster
         .map((o) => {
           const r = a.get(o.id)?.averageMs;
-          return `<li><span>${u(o.name)}</span><strong>${r == null ? "–" : n(r / 1e3) + " " + i("seconds")}</strong></li>`;
+          return `<li><span>${escapeHtml(o.name)}</span><strong>${r == null ? "–" : n(r / 1e3) + " " + label("seconds")}</strong></li>`;
         })
         .join("")}</ul></details>`,
     "analysis-card",
   );
 }
-function Q3(e, E, t, a = "") {
+function hostRoom(e, E, t, a = "") {
   const n = ["lobby", "question"].includes(e.phase),
     o = e.phase === "finished",
     r = o
-      ? m(
-          `<h2>${i("topWrong")}</h2>${e.report
+      ? card(
+          `<h2>${label("topWrong")}</h2>${e.report
             .map(
               (
                 f,
-              ) => `<details data-report="${f.position}"><summary>${f.position}. ${V(f.text)} · ${i("wrong")} ${f.wrong}</summary>
-    <div class="detail"><p>${i("correct")} · ${X[f.correct]}</p>
-      <ul>${f.options.map((s, k) => `<li>${X[k]} · ${V(s)} · ${f.counts[k]}</li>`).join("")}</ul>
-      <p>${i("blank")} · ${f.blank}</p></div></details>`,
+              ) => `<details data-report="${f.position}"><summary>${f.position}. ${mathText(f.text)} · ${label("wrong")} ${f.wrong}</summary>
+    <div class="detail"><p>${label("correct")} · ${letters[f.correct]}</p>
+      <ul>${f.options.map((s, k) => `<li>${letters[k]} · ${mathText(s)} · ${f.counts[k]}</li>`).join("")}</ul>
+      <p>${label("blank")} · ${f.blank}</p></div></details>`,
             )
             .join("")}`,
         )
       : "",
     l = e.roster.filter((f) => f.connected).length,
     // A projected teacher screen must not give away the current answer.
-    B = "",
+    B =
+      e.phase === "question" && !E.countdown && e.scoreVersion === 2
+        ? `<div class="distribution">${letters
+            .map((letter, index) => {
+              const count = e.roster.filter(
+                (row) => row.currentChoice === index,
+              ).length;
+              return `<label>${letter} · ${count}<meter min="0" max="${Math.max(1, e.roster.length)}" value="${count}"></meter></label>`;
+            })
+            .join("")}</div>`
+        : "",
     e1 =
       e.phase === "lobby"
         ? "start"
@@ -1533,30 +1636,30 @@ function Q3(e, E, t, a = "") {
           ? "finish"
           : "next";
   return (
-    (o ? F3(e.roster, e.scoreVersion) : "") +
+    (o ? podium(e.roster, e.scoreVersion) : "") +
     r +
     `<div class="${n ? "host-room-layout" : ""}">` +
-    m(
-      `${n && (e.phase==="lobby" || E.countdown)? Y(z.profile?.avatar??"book","plain","idle"):""}<h1>${u(e.title)}</h1>
+    card(
+      `${n && (e.phase === "lobby" || E.countdown) ? avatarMarkup(account.profile?.avatar ?? "book", "plain", "idle") : ""}<h1>${escapeHtml(e.title)}</h1>
     ${
       n
         ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div></div>
-      ${e.phase === "question" ? (E.countdown ? N8(E.count) : `<div class="timer" aria-label="${i("time")}">${E.count}</div>`) : ""}</div>
-      <div class="actions">${g(e1, "advance", "primary", e.phase === "lobby" || E.expired ? "" : "disabled")}
-      ${g("cancelRoom", "close-room", "subtle")}</div>`
-        : `<p>${i(o ? "results" : "closed")}</p>`
+      ${e.phase === "question" ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
+      <div class="actions">${button(e1, "advance", "primary", e.phase === "lobby" || E.expired ? "" : "disabled")}
+      ${button("cancelRoom", "close-room", "subtle")}</div>`
+        : `<p>${label(o ? "results" : "closed")}</p>`
     }
-    ${e.phase === "question" && !E.countdown && e.question ? b1(e.question) + B : ""}`,
+    ${e.phase === "question" && !E.countdown && e.question ? promptMarkup(e.question) + B : ""}`,
       "host-controls",
     ) +
-    m(
-      `<div class="split"><h2 data-rankings tabindex="-1">${i("participants")} · ${e.roster.length}</h2>
-      ${o && e.roster.length ? g("exportResults", "export-results", "secondary") : ""}
-      ${n && e.scoreVersion === 2 ? `<span>${i("connected")} · ${l} / ${i("disconnected")} · ${e.roster.length - l}</span>` : ""}
-      ${e.phase === "question" ? `<span>${i("answered")} · ${e.roster.filter((f) => f.answered).length}</span>` : ""}</div>
+    card(
+      `<div class="split"><h2 data-rankings tabindex="-1">${label("participants")} · ${e.roster.length}</h2>
+      ${o && e.roster.length ? button("exportResults", "export-results", "secondary") : ""}
+      ${n && e.scoreVersion === 2 ? `<span>${label("connected")} · ${l} / ${label("disconnected")} · ${e.roster.length - l}</span>` : ""}
+      ${e.phase === "question" ? `<span>${label("answered")} · ${e.roster.filter((f) => f.answered).length}</span>` : ""}</div>
       ${
         e.roster.length
-          ? T(
+          ? input(
               "searchPlayers",
               "roster-search",
               a,
@@ -1566,33 +1669,49 @@ function Q3(e, E, t, a = "") {
               .map(
                 (
                   f,
-                ) => `<li data-player="${u(f.id)}" data-name="${u(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${Y(f.avatar, f.frame)}
-        <div><strong>${u(f.name)}</strong>${f.guest ? `<small>${i("guest")}</small>` : ""}</div></div>
+                ) => `<li data-player="${escapeHtml(f.id)}" data-name="${escapeHtml(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${avatarMarkup(f.avatar, f.frame)}
+        <div><strong>${escapeHtml(f.name)}</strong>${f.guest ? `<small>${label("guest")}</small>` : ""}</div></div>
         ${
           e.phase === "lobby"
             ? ""
-            : `<div class="player-status">${o?i("rank")+" "+f.rank+" · "+i("score")+" "+N1(f.score,e.scoreVersion):""}
-          ${!o && f.answered ? `<small>${i("answered")}${f.responseMs==null?"":" · "+new Intl.NumberFormat(R.language,{maximumFractionDigits:2}).format(f.responseMs/1e3)+" "+i("seconds")}</small>` : ""}
-          ${!o && !f.answered ? `<small>… ${i("waitingAnswer")}</small>` : ""}
-          ${f.connected === !1 && !o ? `<small>${i("disconnected")}</small>` : ""}</div>`
+            : `<div class="player-status">${o ? label("rank") + " " + f.rank + " · " + label("score") + " " + scoreText(f.score, e.scoreVersion) : ""}
+          ${
+            !o && f.answered
+              ? `<small>${label("answered")}${
+                  f.responseMs == null
+                    ? ""
+                    : " · " +
+                      new Intl.NumberFormat(preferences.language, {
+                        maximumFractionDigits: 2,
+                      }).format(f.responseMs / 1e3) +
+                      " " +
+                      label("seconds")
+                }</small>`
+              : ""
+          }
+          ${!o && !f.answered ? `<small>… ${label("waitingAnswer")}</small>` : ""}
+          ${f.connected === !1 && !o ? `<small>${label("disconnected")}</small>` : ""}</div>`
         }</li>`,
               )
               .join("")}</ul>`
-          : L()
+          : placeholder()
       }`,
       "host-roster",
     ) +
     "</div>" +
-    (t ? Z8(e, t) : "")
+    (t ? analysisView(e, t) : "")
   );
 }
-const y8 = (e) => {
+const volume = (e) => {
     const E = Number(localStorage.getItem("quizoo-volume-" + e));
     return Number.isFinite(E) ? Math.max(0, Math.min(1, E)) : 0;
   },
-  F = { effects: y8("effects"), music: y8("music") };
-let N, w1;
-const K3 = {
+  levels = {
+    effects: volume("effects"),
+    music: volume("music"),
+  };
+let audioContext, musicTimer;
+const tones = {
   countdown: [392],
   tick: [294],
   answer: [523, 659],
@@ -1600,62 +1719,75 @@ const K3 = {
   victory: [392, 523, 659, 784],
   page: [330, 392],
 };
-function Y8(e, E, t, a, n = "sine") {
-  if (!N || N.state !== "running" || a <= 0) return;
-  const o = N.createOscillator(),
-    r = N.createGain();
+function note(e, E, t, a, n = "sine") {
+  if (!audioContext || audioContext.state !== "running" || a <= 0) return;
+  const o = audioContext.createOscillator(),
+    r = audioContext.createGain();
   ((o.type = n),
     (o.frequency.value = e),
     r.gain.setValueAtTime(0, E),
     r.gain.linearRampToValueAtTime(a, E + 0.02),
     r.gain.exponentialRampToValueAtTime(1e-4, E + t),
-    o.connect(r).connect(N.destination),
+    o.connect(r).connect(audioContext.destination),
     o.start(E),
     o.stop(E + t));
 }
-async function i8() {
-  if (!(!Object.values(F).some(Boolean) || !window.AudioContext))
+async function initAudio() {
+  if (!(!Object.values(levels).some(Boolean) || !window.AudioContext))
     try {
-      ((N ??= new AudioContext()),
-        N.state === "suspended" && (await N.resume()));
+      ((audioContext ??= new AudioContext()),
+        audioContext.state === "suspended" && (await audioContext.resume()));
     } catch {}
 }
-document.addEventListener("pointerdown", i8);
-document.addEventListener("keydown", i8);
-async function W1(e, E) {
-  Object.hasOwn(F, e) &&
-    ((F[e] = E),
+document.addEventListener("pointerdown", initAudio);
+document.addEventListener("keydown", initAudio);
+async function setVolume(e, E) {
+  Object.hasOwn(levels, e) &&
+    ((levels[e] = E),
     localStorage.setItem("quizoo-volume-" + e, String(E)),
-    await i8());
+    await initAudio());
 }
-function c1(e) {
-  if (!N || document.hidden || !F.effects) return;
-  K3[e].forEach((t, a) =>
-    Y8(t, N.currentTime + a * 0.075, 0.17, F.effects * 0.065, "triangle"),
+function playEffect(e) {
+  if (!audioContext || document.hidden || !levels.effects) return;
+  tones[e].forEach((t, a) =>
+    note(
+      t,
+      audioContext.currentTime + a * 0.075,
+      0.17,
+      levels.effects * 0.065,
+      "triangle",
+    ),
   );
 }
-function d1(e) {
-  if (!e || !F.music || document.hidden) {
-    (clearInterval(w1), (w1 = null));
+function playMusic(e) {
+  if (!e || !levels.music || document.hidden) {
+    (clearInterval(musicTimer), (musicTimer = null));
     return;
   }
-  if (w1) return;
+  if (musicTimer) return;
   const E = [196, 247, 294, 247, 174.6, 220, 261.6, 220];
   let t = 0;
-  w1 = setInterval(() => {
-    N && (Y8(E[t % E.length], N.currentTime, 0.55, F.music * 0.019), t++);
+  musicTimer = setInterval(() => {
+    audioContext &&
+      (note(
+        E[t % E.length],
+        audioContext.currentTime,
+        0.55,
+        levels.music * 0.019,
+      ),
+      t++);
   }, 480);
 }
 const M1 = matchMedia("(prefers-reduced-motion: reduce)"),
-  n1 = new WeakMap(),
-  Q8 = (e, E) => ((e % E) + E) % E,
-  f1 = (e, E) => Q8(e + E / 2, E) - E / 2;
-function K8(e) {
-  return Math.max(72, Math.min(165, e.stage.clientWidth * 0.28));
+  pickers = new WeakMap(),
+  modulo = (e, E) => ((e % E) + E) % E,
+  wrapPosition = (e, E) => modulo(e + E / 2, E) - E / 2;
+function spacing(e) {
+  return Math.max(76, Math.min(187, e.stage.clientWidth * 0.32));
 }
-function y1(e) {
+function positionCards(e) {
   e.cards.forEach((E, t) => {
-    const a = f1(t - e.position, e.cards.length),
+    const a = wrapPosition(t - e.position, e.cards.length),
       n = Math.abs(a),
       o = 1 - Math.exp(-n * 0.78),
       r = a * e.step,
@@ -1676,34 +1808,39 @@ function y1(e) {
       (E.style.pointerEvents = n < 1.8 ? "" : "none"));
   });
 }
-function U8(e, E, t) {
-  const a = Q8(Math.round(E), e.cards.length),
+function selectAvatar(e, E, t) {
+  const a = modulo(Math.round(E), e.cards.length),
     n = e.cards[a];
   return (
     (e.input.value = n.dataset.avatarChoice),
     (e.name.textContent = n.getAttribute("aria-label")),
     e.cards.forEach((o, r) => {
-      const l = f1(r - a, e.cards.length);
+      const l = wrapPosition(r - a, e.cards.length);
       ((o.dataset.offset = String(l)),
         o.setAttribute("aria-checked", String(r === a)),
         (o.tabIndex = r === a ? 0 : -1),
         e.positions[r].toggleAttribute("data-active", r === a));
     }),
-    queueMicrotask(()=>{if(n.isConnected)refreshCast(c)}),
-    t && n.focus({ preventScroll: !0 }),
+    queueMicrotask(() => {
+      if (n.isConnected) refreshCast(view);
+    }),
+    t &&
+      n.focus({
+        preventScroll: !0,
+      }),
     n
   );
 }
-function r8(e) {
+function stopSlide(e) {
   (cancelAnimationFrame(e.animation), (e.animation = 0));
 }
-function C1(e, E, t = !1, a = 0) {
-  r8(e);
+function movePicker(e, E, t = !1, a = 0) {
+  stopSlide(e);
   const n = e.target !== E;
   e.target = E;
-  const o = U8(e, E, t);
+  const o = selectAvatar(e, E, t);
   if (M1.matches) {
-    ((e.position = E), y1(e));
+    ((e.position = E), positionCards(e));
     return;
   }
   let r = a,
@@ -1720,11 +1857,11 @@ function C1(e, E, t = !1, a = 0) {
     (M1.matches || (Math.abs(E - e.position) < 0.001 && Math.abs(r) < 0.03)
       ? (e.position = E)
       : (e.animation = requestAnimationFrame(d)),
-      y1(e));
+      positionCards(e));
   };
   e.animation = requestAnimationFrame(d);
 }
-function W8(e, E) {
+function chooseFrame(e, E) {
   const t = e.closest("form").querySelector('input[name="frame"]');
   (t && (t.value = E),
     (e.dataset.frame = E),
@@ -1735,7 +1872,7 @@ function W8(e, E) {
         a.setAttribute("aria-pressed", String(a.dataset.frameChoice === E)),
       ));
 }
-function J8(e) {
+function initPicker(e) {
   if (!e) return;
   const E = e.querySelector('input[name="avatar"]'),
     t = [...e.querySelectorAll("[data-avatar-choice]")],
@@ -1743,8 +1880,8 @@ function J8(e) {
       0,
       t.findIndex((r) => r.dataset.avatarChoice === E.value),
     ),
-    n = n1.get(e);
-  n && r8(n);
+    n = pickers.get(e);
+  n && stopSlide(n);
   const o = {
     input: E,
     cards: t,
@@ -1756,28 +1893,28 @@ function J8(e) {
     animation: 0,
     suppressClickUntil: 0,
   };
-  ((o.step = K8(o)),
-    n1.set(e, o),
-    W8(
+  ((o.step = spacing(o)),
+    pickers.set(e, o),
+    chooseFrame(
       e,
       e.closest("form").querySelector('input[name="frame"]')?.value ?? "plain",
     ),
-    U8(o, a, !1),
-    y1(o));
+    selectAvatar(o, a, !1),
+    positionCards(o));
 }
-function X3(e) {
+function bindPickers(e) {
   let E;
   const t = () => {
     e.querySelectorAll("[data-avatar-picker]").forEach((n) => {
-      const o = n1.get(n);
-      o && ((o.step = K8(o)), y1(o));
+      const o = pickers.get(n);
+      o && ((o.step = spacing(o)), positionCards(o));
     });
   };
   (addEventListener("resize", t),
     e.addEventListener("click", (n) => {
       const o = n.target.closest("[data-frame-choice]");
       if (o) {
-        W8(
+        chooseFrame(
           o.closest("form").querySelector("[data-avatar-picker]"),
           o.dataset.frameChoice,
         );
@@ -1785,20 +1922,20 @@ function X3(e) {
       }
       const r = n.target.closest("[data-avatar-step],[data-avatar-choice]");
       if (!r) return;
-      const l = n1.get(r.closest("[data-avatar-picker]"));
+      const l = pickers.get(r.closest("[data-avatar-picker]"));
       if (!l || (n.detail > 0 && performance.now() < l.suppressClickUntil))
         return;
       const d = l.cards.indexOf(r),
         y =
           d === -1
             ? Number(r.dataset.avatarStep)
-            : f1(d - l.target, l.cards.length);
-      C1(l, l.target + y, d !== -1);
+            : wrapPosition(d - l.target, l.cards.length);
+      movePicker(l, l.target + y, d !== -1);
     }),
     e.addEventListener("keydown", (n) => {
       const o = n.target.closest("[data-avatar-choice]");
       if (!o) return;
-      const r = n1.get(o.closest("[data-avatar-picker]"));
+      const r = pickers.get(o.closest("[data-avatar-picker]"));
       if (!r) return;
       const l = r.cards.length,
         d = {
@@ -1806,16 +1943,16 @@ function X3(e) {
           ArrowUp: -1,
           ArrowRight: 1,
           ArrowDown: 1,
-          Home: f1(-r.target, l),
-          End: f1(l - 1 - r.target, l),
+          Home: wrapPosition(-r.target, l),
+          End: wrapPosition(l - 1 - r.target, l),
         };
       Object.hasOwn(d, n.key) &&
-        (n.preventDefault(), C1(r, r.target + d[n.key], !0));
+        (n.preventDefault(), movePicker(r, r.target + d[n.key], !0));
     }),
     e.addEventListener("pointerdown", (n) => {
       const o = n.target.closest(".avatar-stage");
       if (!o || !n.isPrimary || n.button !== 0) return;
-      const r = n1.get(o.closest("[data-avatar-picker]"));
+      const r = pickers.get(o.closest("[data-avatar-picker]"));
       r &&
         (E = {
           picker: r,
@@ -1831,13 +1968,19 @@ function X3(e) {
         r = E.x - n.clientX;
       if (!E.captured) {
         if (Math.abs(r) <= 9 || Math.abs(r) < Math.abs(n.clientY - E.y)) return;
-        (r8(o), (E.captured = !0));
-        const l = { time: n.timeStamp, value: r };
+        (stopSlide(o), (E.captured = !0));
+        const l = {
+          time: n.timeStamp,
+          value: r,
+        };
         ((E.recent = [l]), o.stage.setPointerCapture(n.pointerId));
       }
       ((E.recent = E.recent.filter((l) => n.timeStamp - l.time < 110)),
-        E.recent.push({ time: n.timeStamp, value: r }),
-        M1.matches || ((o.position = E.start + r / o.step), y1(o)));
+        E.recent.push({
+          time: n.timeStamp,
+          value: r,
+        }),
+        M1.matches || ((o.position = E.start + r / o.step), positionCards(o)));
     }));
   const a = (n) => {
     if (!E || n.pointerId !== E.id) return;
@@ -1850,7 +1993,7 @@ function X3(e) {
     if (
       ((o.suppressClickUntil = performance.now() + 260), n.type !== "pointerup")
     ) {
-      C1(o, o.target);
+      movePicker(o, o.target);
       return;
     }
     const $ = (r - n.clientX) / o.step,
@@ -1863,69 +2006,127 @@ function X3(e) {
       f = M1.matches ? 0 : Math.max(-0.42, Math.min(0.42, e1 * 0.085)),
       s = Math.round(y + $ + f),
       k = s === o.target && Math.abs($) > 0.38 ? o.target + Math.sign($) : s;
-    C1(o, k, !1, Math.max(-12, Math.min(12, e1)));
+    movePicker(o, k, !1, Math.max(-12, Math.min(12, e1)));
   };
   (e.addEventListener("pointerup", a),
     e.addEventListener("pointercancel", a),
     e.addEventListener("lostpointercapture", a));
 }
-function ee(e, E) {
+function animateProgress(e, E) {
   const t = e.querySelector("[data-practice-progress]");
   t &&
     (t.animate(
-      [{ transform: "scaleX(" + E + ")" }, { transform: t.style.transform }],
-      { duration: 270, easing: "cubic-bezier(.2,.75,.25,1)" },
+      [
+        {
+          transform: "scaleX(" + E + ")",
+        },
+        {
+          transform: t.style.transform,
+        },
+      ],
+      {
+        duration: 270,
+        easing: "cubic-bezier(.2,.75,.25,1)",
+      },
     ),
     e.querySelector(".practice-step-sticker")?.animate(
       [
-        { opacity: 0, transform: "translateY(4px) scale(.96)" },
-        { opacity: 1, transform: "none", offset: 0.3 },
-        { opacity: 1, transform: "none", offset: 0.72 },
-        { opacity: 0, transform: "translateY(-3px)" },
+        {
+          opacity: 0,
+          transform: "translateY(4px) scale(.96)",
+        },
+        {
+          opacity: 1,
+          transform: "none",
+          offset: 0.3,
+        },
+        {
+          opacity: 1,
+          transform: "none",
+          offset: 0.72,
+        },
+        {
+          opacity: 0,
+          transform: "translateY(-3px)",
+        },
       ],
-      { duration: 430 },
+      {
+        duration: 430,
+      },
     ));
 }
-function Ee(e, E, t) {
+function animateResults(e, E, t) {
   const a = e.querySelector(".result-summary");
   if (!a) return;
   (a.animate(
     [
-      { opacity: 0.55, transform: "translateY(6px)" },
-      { opacity: 1, transform: "none" },
+      {
+        opacity: 0.55,
+        transform: "translateY(6px)",
+      },
+      {
+        opacity: 1,
+        transform: "none",
+      },
     ],
     220,
   ),
-    a
-      .querySelector(".result-ring-value")
-      .animate([{ strokeDashoffset: 1 }, {}], {
+    a.querySelector(".result-ring-value").animate(
+      [
+        {
+          strokeDashoffset: 1,
+        },
+        {},
+      ],
+      {
         duration: 555,
         easing: "cubic-bezier(.2,.75,.25,1)",
-      }),
-    a
-      .querySelector(".result-character .avatar-body")
-      ?.animate(
-        [
-          { transform: "none" },
-          { transform: "translateY(-3px) scale(1.03)", offset: 0.45 },
-          { transform: "none" },
-        ],
-        { duration: 490, easing: "ease-out" },
-      ),
+      },
+    ),
+    a.querySelector(".result-character .avatar-body")?.animate(
+      [
+        {
+          transform: "none",
+        },
+        {
+          transform: "translateY(-3px) scale(1.03)",
+          offset: 0.45,
+        },
+        {
+          transform: "none",
+        },
+      ],
+      {
+        duration: 490,
+        easing: "ease-out",
+      },
+    ),
     [...e.querySelectorAll(".result-review")].slice(0, 8).forEach((b, B) =>
       b.animate(
         [
-          { opacity: 0.55, transform: "translateY(5px)" },
-          { opacity: 1, transform: "none" },
+          {
+            opacity: 0.55,
+            transform: "translateY(5px)",
+          },
+          {
+            opacity: 1,
+            transform: "none",
+          },
         ],
-        { duration: 230, delay: B * 42, fill: "backwards" },
+        {
+          duration: 230,
+          delay: B * 42,
+          fill: "backwards",
+        },
       ),
     ));
   const n = a.querySelector("[data-count-score]"),
     o = Number(n.dataset.countScore);
   if (!o) return;
   const r = n.textContent,
-    l = new Intl.NumberFormat(E, { maximumFractionDigits: 1 }),
+    l = new Intl.NumberFormat(E, {
+      maximumFractionDigits: 1,
+    }),
     d = performance.now(),
     y = 490;
   n.textContent = l.format(0);
@@ -1944,11 +2145,21 @@ function X8(e) {
   te.matches ||
     e?.animate(
       [
-        { transform: "scale(.91)" },
-        { transform: "scale(1.1)", offset: 0.45 },
-        { transform: "none" },
+        {
+          transform: "scale(.91)",
+        },
+        {
+          transform: "scale(1.1)",
+          offset: 0.45,
+        },
+        {
+          transform: "none",
+        },
       ],
-      { duration: 195, easing: "ease-out" },
+      {
+        duration: 195,
+        easing: "ease-out",
+      },
     );
 }
 const ae = `<svg class="language-globe" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1961,34 +2172,34 @@ const ae = `<svg class="language-globe" viewBox="0 0 24 24" fill="none" aria-hid
   <path class="speaker-waves" d="M14 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
   <path class="speaker-slash" d="m15 10 5 5m0-5-5 5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>`,
   e3 = '<span class="menu-chevron" aria-hidden="true"></span>';
-function oe(e) {
-  return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${u(i("language"))} · ${u(i1[e])}">
-    ${ae}<span class="language-label">${u(i1[e])}</span>${e3}</summary>
-    <div class="preferences-panel language-options" role="menu" aria-label="${u(i("language"))}">${Object.entries(
-      i1,
+function languageMenu(e) {
+  return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${escapeHtml(label("language"))} · ${escapeHtml(languages[e])}">
+    ${ae}<span class="language-label">${escapeHtml(languages[e])}</span>${e3}</summary>
+    <div class="preferences-panel language-options" role="menu" aria-label="${escapeHtml(label("language"))}">${Object.entries(
+      languages,
     )
       .map(
         ([
           E,
           t,
         ]) => `<button role="menuitemradio" type="button" aria-checked="${E === e}" data-language="${E}">
-        <span lang="${E}">${u(t)}</span><span class="language-mark" aria-hidden="true"></span></button>`,
+        <span lang="${E}">${escapeHtml(t)}</span><span class="language-mark" aria-hidden="true"></span></button>`,
       )
       .join("")}</div></details>`;
 }
-function ie(e) {
+function soundMenu(e) {
   const E = !e.music && !e.effects;
-  return `<details name="quizoo-preferences" class="preferences-menu sound-menu" data-muted="${E}"><summary aria-label="${u(i("sound"))}">${ne}<span>${i("sound")}</span>${e3}</summary>
+  return `<details name="quizoo-preferences" class="preferences-menu sound-menu" data-muted="${E}"><summary aria-label="${escapeHtml(label("sound"))}">${ne}<span>${label("sound")}</span>${e3}</summary>
     <div class="preferences-panel sound-options">
       ${["music", "effects"]
         .map((t) => {
           const a = Math.round(e[t] * 100);
-          return `<label class="volume-option"><span>${i(t)}</span><output aria-hidden="true">${a}%</output>
-          <input type="range" name="quiz-volume-${t}" min="0" max="100" value="${a}" style="--level:${a}%" aria-label="${u(i(t))}"></label>`;
+          return `<label class="volume-option"><span>${label(t)}</span><output aria-hidden="true">${a}%</output>
+          <input type="range" name="quiz-volume-${t}" min="0" max="100" value="${a}" style="--level:${a}%" aria-label="${escapeHtml(label(t))}"></label>`;
         })
         .join("")}
-      <div class="sound-footer"><span role="status">${i(E ? "soundMuted" : "soundActive")}</span>
-        <button type="button" class="subtle" data-action="mute-sound" ${E ? "disabled" : ""}>${i("mute")}</button></div>
+      <div class="sound-footer"><span role="status">${label(E ? "soundMuted" : "soundActive")}</span>
+        <button type="button" class="subtle" data-action="mute-sound" ${E ? "disabled" : ""}>${label("mute")}</button></div>
     </div>
   </details>`;
 }
@@ -1999,12 +2210,12 @@ function s8(e) {
 function E3(e, E) {
   const t = !E.music && !E.effects;
   ((e.dataset.muted = String(t)),
-    (e.querySelector('[role="status"]').textContent = i(
+    (e.querySelector('[role="status"]').textContent = label(
       t ? "soundMuted" : "soundActive",
     )),
     (e.querySelector('[data-action="mute-sound"]').disabled = t));
 }
-function re(e, E) {
+function bindMenus(e, E) {
   const t = () => e.querySelector(".preferences-menu[open]");
   (document.addEventListener("pointerdown", (a) => {
     const n = t();
@@ -2043,61 +2254,71 @@ function re(e, E) {
           }));
     }));
 }
-const M = document.querySelector("#app");
-M.innerHTML =
+const app = document.querySelector("#app");
+app.innerHTML =
   '<header></header><main id="main"><div id="notice" role="status" aria-live="polite"></div><div id="view"></div></main><footer></footer>';
-const J = M.querySelector("header"),
-  se = M.querySelector("footer"),
-  c = M.querySelector("#view"),
-  le = M.querySelector("#notice");
-X3(M);
-re(J, ue);
-M.addEventListener('click',event=>{
- const control=event.target.closest('[data-side]')
- if(!control)return
- const row=control.closest('.lineup')
- const current=row.querySelector('.lead-actor .avatar').dataset.character
- feature=H1[(H1.indexOf(current)+Number(control.dataset.side)+H1.length)%H1.length]
- row.innerHTML=lineup()
- row.querySelector('.cast-control [data-side="'+control.dataset.side+'"]').focus({preventScroll:true})
- refreshCast(c)
-})
-document.title = t8;
-let O,
-  z = {},
-  A = "",
-  D = "",
-  v = 0,
-  r1 = "",
-  s1 = !1,
-  E1 = "login",
-  K = "",
-  Z = null,
-  h = null,
-  l1 = !1,
-  w = null,
-  Q = null,
-  p = null,
-  A1 = 0,
-  g1,
-  I1 = "",
-  t3 = "",
-  t1,
-  J1,
+const header = app.querySelector("header"),
+  footer = app.querySelector("footer"),
+  view = app.querySelector("#view"),
+  noticeRegion = app.querySelector("#notice");
+bindPickers(app);
+bindMenus(header, changeLanguage);
+app.addEventListener("click", (event) => {
+  const control = event.target.closest("[data-side]");
+  if (!control) return;
+  const row = control.closest(".lineup");
+  const current = row.querySelector(".lead-actor .avatar").dataset.character;
+  feature =
+    avatarKeys[
+      (avatarKeys.indexOf(current) +
+        Number(control.dataset.side) +
+        avatarKeys.length) %
+        avatarKeys.length
+    ];
+  row.innerHTML = lineup();
+  row
+    .querySelector('.cast-control [data-side="' + control.dataset.side + '"]')
+    .focus({
+      preventScroll: true,
+    });
+  refreshCast(view);
+});
+document.title = appName;
+let session,
+  account = {},
+  page = "",
+  routeId = "",
+  revision = 0,
+  message = "",
+  busy = !1,
+  authMode = "login",
+  authEmail = "",
+  dashboard = null,
+  draft = null,
+  previewing = !1,
+  catalog = null,
+  practice = null,
+  roomState = null,
+  clockOffset = 0,
+  analysis,
+  searchText = "",
+  timerKey = "",
+  pendingChoice,
+  historyRows,
   a1,
   b8,
-  F1 = new Set(),
-  B1 = !1,
-  R1 = 0,
-  Q1 = () => {},
-  K1,
-  T1 = sessionStorage.getItem("quiz-pending-pin");
-const G = () => O?.user && !O.user.is_anonymous,
-  L1 = () => ["admin", "teacher"].includes(z.role),
-  S = (e) => {
+  seenPlayers = new Set(),
+  syncing = !1,
+  lastSync = 0,
+  unsubscribe = () => {},
+  pollTimer,
+  pendingPin = sessionStorage.getItem("quiz-pending-pin");
+const signedIn = () => session?.user && !session.user.is_anonymous,
+  canHost = () => ["admin", "teacher"].includes(account.role),
+  navigate = (e) => {
     location.hash = "#/" + e;
   },
-  k8 = {
+  apiErrors = {
     forbidden: "forbidden",
     invalid_quiz: "invalidQuiz",
     invalid_email: "invalidEmail",
@@ -2114,76 +2335,87 @@ const G = () => O?.user && !O.user.is_anonymous,
     googleUnavailable: "googleUnavailable",
     otp_expired: "invalidEmailCode",
   },
-  _ = (e) => {
-    ((r1 = e), (le.textContent = e ? i(e) : ""));
-    if(e)notice(le, e==="saved" || e==="emailSent")
+  notifyUser = (e) => {
+    ((message = e), (noticeRegion.textContent = e ? label(e) : ""));
+    if (e) notice(noticeRegion, e === "saved" || e === "emailSent");
   },
-  v1 = (e, E = "network") =>
-    k8[e.code] ??
-    k8[e.message] ??
+  errorKey = (e, E = "network") =>
+    apiErrors[e.code] ??
+    apiErrors[e.message] ??
     (e.message === "missingConfig" ? "missingConfig" : E);
-function V1() {
-  const e = P1(),
-    E = I8(e);
-  ((J.innerHTML = `<nav aria-label="${i("home")}"><a class="brand" href="#/" ${A ? "" : 'aria-current="page"'}><img class="brand-icon" alt="" width="28" height="28" src="${E.quizoo}">${u(t8)}</a>
-    <div class="nav-actions">${oe(R.language)}${ie(F)}
-    <button type="button" data-action="theme" class="theme-button" title="${i(e === "dark" ? "light" : "dark")}"
-      aria-label="${i(e === "dark" ? "light" : "dark")}">${e === "dark" ? "☼" : "☾"}</button><span class="profile-slot"></span></div>
+function renderNav() {
+  const e = currentTheme(),
+    E = brandAssets(e);
+  ((header.innerHTML = `<nav aria-label="${label("home")}"><a class="brand" href="#/" ${page ? "" : 'aria-current="page"'}><img class="brand-icon" alt="" width="28" height="28" src="${E.quizoo}">${escapeHtml(appName)}</a>
+    <div class="nav-actions">${languageMenu(preferences.language)}${soundMenu(levels)}
+    <button type="button" data-action="theme" class="theme-button" title="${label(e === "dark" ? "light" : "dark")}"
+      aria-label="${label(e === "dark" ? "light" : "dark")}">${e === "dark" ? "☼" : "☾"}</button><span class="profile-slot"></span></div>
   </nav>`),
-    l8());
+    renderProfileLink());
   const t = `<img width="26" height="26" src="${E.labs}" alt="">Designed &amp; Developed by Sezar Labs`;
-  se.innerHTML = `<span class="labs-credit">${t}</span>`;
+  footer.innerHTML = `<span class="labs-credit">${t}</span>`;
 }
-function l8() {
-  const e = J.querySelector(".profile-slot");
+function renderProfileLink() {
+  const e = header.querySelector(".profile-slot");
   if (!e) return;
-  const E = G() ? z.profile : null,
-    t = G() ? "profile" : A === "room" && O?.user?.is_anonymous ? "" : "login",
-    a = JSON.stringify([t, E?.avatar, E?.frame, A === t]);
+  const E = signedIn() ? account.profile : null,
+    t = signedIn()
+      ? "profile"
+      : page === "room" && session?.user?.is_anonymous
+        ? ""
+        : "login",
+    a = JSON.stringify([t, E?.avatar, E?.frame, page === t]);
   e.dataset.state !== a &&
     ((e.dataset.state = a),
     (e.innerHTML = t
-      ? `<a class="profile-shortcut" href="#/${t}" aria-label="${u(i(t === "login" ? "accountLogin" : t))}"
-    ${A === t ? 'aria-current="page"' : ""}>
-    ${E?.avatar ? Y(E.avatar, E.frame) : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1" stroke-linecap="round"/></svg>'}
-    <span class="profile-shortcut-text">${i(t)}</span></a>`
+      ? `<a class="profile-shortcut" href="#/${t}" aria-label="${escapeHtml(label(t === "login" ? "accountLogin" : t))}"
+    ${page === t ? 'aria-current="page"' : ""}>
+    ${E?.avatar ? avatarMarkup(E.avatar, E.frame) : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.3"/><path d="M5 20v-1a7 7 0 0 1 14 0v1" stroke-linecap="round"/></svg>'}
+    <span class="profile-shortcut-text">${label(t)}</span></a>`
       : ""));
 }
-let $8, w8, X1, e8, C8;
-const H = matchMedia("(prefers-reduced-motion: reduce)");
-function _8(e, E = "") {
-  const t = c.contains(document.activeElement) ? document.activeElement : null,
+let $8, X1, e8, C8;
+const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+function setView(e, E = "") {
+  const t = view.contains(document.activeElement)
+      ? document.activeElement
+      : null,
     a = Number(
-      c.querySelector("[data-practice-progress]")?.dataset.practiceProgress ??
-        0,
+      view.querySelector("[data-practice-progress]")?.dataset
+        .practiceProgress ?? 0,
     ),
-    n = c.querySelector('.question-card .choice[aria-pressed="true"]')?.dataset
-      .id;
-  ((c.dataset.page = A || "home"), l8());
-  const o = J.querySelector(".brand");
-  (A
+    n = view.querySelector('.question-card .choice[aria-pressed="true"]')
+      ?.dataset.id;
+  ((view.dataset.page = page || "home"), renderProfileLink());
+  const o = header.querySelector(".brand");
+  (page
     ? o.removeAttribute("aria-current")
     : o.setAttribute("aria-current", "page"),
-    (c.innerHTML = e),
-    c.querySelectorAll("[data-avatar-picker]").forEach(J8));
-  if(!c.querySelector("[data-avatar-picker]"))refreshCast(c)
-  feedback(c)
-  const r = [A, D, E].join(":");
+    (view.innerHTML = e),
+    view.querySelectorAll("[data-avatar-picker]").forEach(initPicker));
+  if (!view.querySelector("[data-avatar-picker]")) refreshCast(view);
+  feedback(view);
+  const r = [page, routeId, E].join(":");
   r !== $8
-    ? (["room", "host", "practice"].includes(A) || c1("page"),
+    ? (["room", "host", "practice"].includes(page) || playEffect("page"),
       ($8 = r),
-      w8?.cancel(),
-      H.matches ||
-        (reveal(c),
-        c
+      motionQuery.matches ||
+        (reveal(view),
+        view
           .querySelectorAll(
             ".path,.profile-heading,.character-studio,.auth-card,.quiz-card,.podium-card,.desk",
           )
           .forEach((y, $) =>
             y.animate(
               [
-                { opacity: 0.6, transform: "translateY(9px)" },
-                { opacity: 1, transform: "none" },
+                {
+                  opacity: 0.6,
+                  transform: "translateY(9px)",
+                },
+                {
+                  opacity: 1,
+                  transform: "none",
+                },
               ],
               {
                 duration: 300,
@@ -2192,11 +2424,17 @@ function _8(e, E = "") {
               },
             ),
           ),
-        c.querySelectorAll(".question-card .choice").forEach((y, $) =>
+        view.querySelectorAll(".question-card .choice").forEach((y, $) =>
           y.animate(
             [
-              { opacity: 0.48, transform: "translateY(7px)" },
-              { opacity: 1, transform: "none" },
+              {
+                opacity: 0.48,
+                transform: "translateY(7px)",
+              },
+              {
+                opacity: 1,
+                transform: "none",
+              },
             ],
             {
               duration: 245,
@@ -2206,469 +2444,609 @@ function _8(e, E = "") {
             },
           ),
         ),
-        ee(c, a),
-        Ee(c, R.language, H),
-        c.querySelector(".question-stage .bonus-sticker")?.animate(
+        animateProgress(view, a),
+        animateResults(view, preferences.language, motionQuery),
+        view.querySelector(".question-stage .bonus-sticker")?.animate(
           [
             {
               opacity: 0.28,
               transform: "translateY(5px) scale(.77) rotate(-13deg)",
             },
-            { opacity: 1, transform: "rotate(-5deg)" },
+            {
+              opacity: 1,
+              transform: "rotate(-5deg)",
+            },
           ],
-          { duration: 540, easing: "cubic-bezier(.23,1.55,.35,1)" },
+          {
+            duration: 540,
+            easing: "cubic-bezier(.23,1.55,.35,1)",
+          },
         )))
     : t?.name === "roster-search"
-      ? c.querySelector('[name="roster-search"]')?.focus({ preventScroll: !0 })
+      ? view.querySelector('[name="roster-search"]')?.focus({
+          preventScroll: !0,
+        })
       : t?.dataset.action &&
-        [...c.querySelectorAll("button[data-action]:enabled")]
+        [...view.querySelectorAll("button[data-action]:enabled")]
           .find(
             (d) =>
               d.dataset.action === t.dataset.action &&
               d.dataset.id === t.dataset.id,
           )
-          ?.focus({ preventScroll: !0 });
-  const l = c.querySelector('.question-card .choice[aria-pressed="true"]');
+          ?.focus({
+            preventScroll: !0,
+          });
+  const l = view.querySelector('.question-card .choice[aria-pressed="true"]');
   l &&
     n !== l.dataset.id &&
-    !H.matches &&
+    !motionQuery.matches &&
     l.animate(
       [
-        { transform: "scale(.982)" },
-        { transform: "scale(1.008)", offset: 0.55 },
-        { transform: "none" },
+        {
+          transform: "scale(.982)",
+        },
+        {
+          transform: "scale(1.008)",
+          offset: 0.55,
+        },
+        {
+          transform: "none",
+        },
       ],
-      { duration: 285, easing: "ease-out" },
+      {
+        duration: 285,
+        easing: "ease-out",
+      },
     );
 }
-H.addEventListener("change", () => {
-  H.matches && c.getAnimations({ subtree: !0 }).forEach((e) => e.cancel());
+motionQuery.addEventListener("change", () => {
+  motionQuery.matches &&
+    view
+      .getAnimations({
+        subtree: !0,
+      })
+      .forEach((e) => e.cancel());
 });
-function ce() {
-  if (A !== "host" || !p) return;
-  if (p.phase === "lobby") {
-    b8 !== D && ((b8 = D), (F1 = new Set(p.roster.map((t) => t.id))));
-    for (const t of c.querySelectorAll("[data-player]")) {
+function onRosterChange() {
+  if (page !== "host" || !roomState) return;
+  if (roomState.phase === "lobby") {
+    b8 !== routeId &&
+      ((b8 = routeId),
+      (seenPlayers = new Set(roomState.roster.map((t) => t.id))));
+    for (const t of view.querySelectorAll("[data-player]")) {
       const a = t.dataset.player;
-      F1.has(a) ||
-        (F1.add(a), t.querySelector(".avatar").classList.add("avatar-arrived"));
+      seenPlayers.has(a) ||
+        (seenPlayers.add(a),
+        t.querySelector(".avatar").classList.add("avatar-arrived"));
     }
   }
-  const e = "quiz-celebrated:" + D,
-    E = c.querySelector(".podium-card");
+  const e = "quiz-celebrated:" + routeId,
+    E = view.querySelector(".podium-card");
   E &&
     !sessionStorage.getItem(e) &&
     (sessionStorage.setItem(e, "1"),
     E.classList.add("celebrated"),
-    c1("victory"));
+    playEffect("victory"));
 }
-function q() {
+function render() {
   let e;
-  switch (A) {
+  switch (page) {
     case "login":
-      e = k1(E1, K);
+      e = authView(authMode, authEmail);
       break;
     case "reset-password":
-      e = G() ? P3() : k1("recovery", K);
+      e = signedIn() ? passwordView() : authView("recovery", authEmail);
       break;
     case "profile":
-      e = G() ? $1(z.profile ?? {}, !1, J1) : k1(E1, K);
+      e = signedIn()
+        ? profileView(account.profile ?? {}, !1, historyRows)
+        : authView(authMode, authEmail);
       break;
     case "join":
-      e = $1({}, !0);
+      e = profileView({}, !0);
       break;
     case "panel":
-      e = G()
-        ? z.profile
-          ? z.role === "teacher" && Z
-            ? h8(Z)
-            : z.role === "admin" && Z
-              ? V3(Z)
-              : z.role
-                ? L("loading")
-                : N3(z)
-          : $1()
-        : k1(E1, K);
+      e = signedIn()
+        ? account.profile
+          ? account.role === "teacher" && dashboard
+            ? teacherDashboard(dashboard)
+            : account.role === "admin" && dashboard
+              ? adminDashboard(dashboard)
+              : account.role
+                ? placeholder("loading")
+                : studentDashboard(account)
+          : profileView()
+        : authView(authMode, authEmail);
       break;
     case "create-room":
     case "host-tools":
-      e = G()
-        ? z.profile
-          ? L1()
-            ? Z
-              ? A === "create-room"
-                ? O3(Z)
-                : h8(Z)
-              : m(L(r1 ? "retry" : "loading") + (r1 ? g("retry", "retry") : ""))
-            : m(
-                j("openRoom") +
-                  L("hostPermission") +
-                  P("teacherApply", "panel", "button primary"),
+      e = signedIn()
+        ? account.profile
+          ? canHost()
+            ? dashboard
+              ? page === "create-room"
+                ? createRoomView(dashboard)
+                : teacherDashboard(dashboard)
+              : card(
+                  placeholder(message ? "retry" : "loading") +
+                    (message ? button("retry", "retry") : ""),
+                )
+            : card(
+                heading("openRoom") +
+                  placeholder("hostPermission") +
+                  link("teacherApply", "panel", "button primary"),
                 "narrow",
               )
-          : $1()
-        : m(
-            j("openRoom") +
-              L("hostLogin") +
-              g("login", "host-login", "primary"),
+          : profileView()
+        : card(
+            heading("openRoom") +
+              placeholder("hostLogin") +
+              button("login", "host-login", "primary"),
             "narrow",
           );
       break;
     case "editor":
-      e = h ? H3(h, l1) : P("panel", "panel", "button");
+      e = draft
+        ? editorView(draft, previewing)
+        : link("panel", "panel", "button");
       break;
     case "library":
     case "practice":
       ((e =
-        A === "practice" && Q
-          ? Z3(Q, t1?.choice, z.profile)
-          : w
-            ? z3(w)
-            : L("loading")),
-        A === "library" && (e += P("edit", "editor", "button")));
+        page === "practice" && practice
+          ? practiceView(practice, pendingChoice?.choice, account.profile)
+          : catalog
+            ? catalogView(catalog)
+            : placeholder("loading")),
+        page === "library" && (e += link("edit", "editor", "button")));
       break;
     case "room":
     case "host": {
       const E = new Map(
-          [...c.querySelectorAll("[data-player]")].map((r) => [
+          [...view.querySelectorAll("[data-player]")].map((r) => [
             r.dataset.player,
             r.getBoundingClientRect().top,
           ]),
         ),
         t = new Map(
-          [...c.querySelectorAll("[data-room-metric]")].map((r) => [
+          [...view.querySelectorAll("[data-room-metric]")].map((r) => [
             r.dataset.roomMetric,
             r.textContent,
           ]),
         ),
-        a = [...c.querySelectorAll("details[open][data-report]")].map(
+        a = [...view.querySelectorAll("details[open][data-report]")].map(
           (r) => r.dataset.report,
         ),
-        n = p?.phase === "question" ? h1(p, A1) : null;
-      t3 = n ? [n.countdown, n.expired].join(":") : "";
-      const o = p?.position === t1?.position ? t1?.choice : null;
+        n =
+          roomState?.phase === "question"
+            ? timerState(roomState, clockOffset)
+            : null;
+      timerKey = n ? [n.countdown, n.expired].join(":") : "";
+      const o =
+        roomState?.position === pendingChoice?.position
+          ? pendingChoice?.choice
+          : null;
       if (
-        ((e = p
-          ? A === "host"
-            ? Q3(p, n, g1, I1)
-            : Y3(p, n, o)
-          : m(L(r1 ? "retry" : "loading") + g("retry", "retry"))),
-        _8(
+        ((e = roomState
+          ? page === "host"
+            ? hostRoom(roomState, n, analysis, searchText)
+            : studentRoom(roomState, n, o)
+          : card(
+              placeholder(message ? "retry" : "loading") +
+                button("retry", "retry"),
+            )),
+        setView(
           e,
-          p
-            ? [p.phase, p.position, n?.countdown, !!p.question].join(":")
+          roomState
+            ? [
+                roomState.phase,
+                roomState.position,
+                n?.countdown,
+                !!roomState.question,
+              ].join(":")
             : "loading",
         ),
-        ce(),
-        p?.phase === "question" && p.question && !n.countdown)
+        onRosterChange(),
+        roomState?.phase === "question" && roomState.question && !n.countdown)
       ) {
-        const r = D + ":" + p.position;
-        r !== X1 && ((X1 = r), p.question.bonus && c1("bonus"));
+        const r = routeId + ":" + roomState.position;
+        r !== X1 && ((X1 = r), roomState.question.bonus && playEffect("bonus"));
       }
       if (
-        (d1(
-          A === "room" && p?.phase === "question" && !n.countdown && !n.expired,
+        (playMusic(
+          page === "room" &&
+            roomState?.phase === "question" &&
+            !n.countdown &&
+            !n.expired,
         ),
-        p?.phase === "question" && A === "host" && !H.matches)
+        roomState?.phase === "question" &&
+          page === "host" &&
+          !motionQuery.matches)
       ) {
-        for (const r of c.querySelectorAll("[data-room-metric]"))
+        for (const r of view.querySelectorAll("[data-room-metric]"))
           t.has(r.dataset.roomMetric) &&
             t.get(r.dataset.roomMetric) !== r.textContent &&
             r.querySelector("b").animate(
               [
-                { opacity: 0.42, transform: "translateY(3px)" },
-                { opacity: 1, transform: "none" },
+                {
+                  opacity: 0.42,
+                  transform: "translateY(3px)",
+                },
+                {
+                  opacity: 1,
+                  transform: "none",
+                },
               ],
               230,
             );
-        for (const r of c.querySelectorAll("[data-player]")) {
+        for (const r of view.querySelectorAll("[data-player]")) {
           const l =
             (E.get(r.dataset.player) ?? r.getBoundingClientRect().top) -
             r.getBoundingClientRect().top;
           l &&
             r.animate(
-              [{ transform: `translateY(${l}px)` }, { transform: "none" }],
-              { duration: 240, easing: "ease-out" },
+              [
+                {
+                  transform: `translateY(${l}px)`,
+                },
+                {
+                  transform: "none",
+                },
+              ],
+              {
+                duration: 240,
+                easing: "ease-out",
+              },
             );
         }
       }
-      c.querySelectorAll("details[data-report]").forEach((r) => {
+      view.querySelectorAll("details[data-report]").forEach((r) => {
         r.open = a.includes(r.dataset.report);
       });
       return;
     }
     default:
-      e = G3(G(), t8);
+      e = homeView(signedIn(), appName);
   }
-  _8(e, A === "practice" ? (Q?.position ?? "") : A === "login" ? E1 : "");
+  setView(
+    e,
+    page === "practice"
+      ? (practice?.position ?? "")
+      : page === "login"
+        ? authMode
+        : "",
+  );
 }
-async function G1() {
-  ((z = G() ? await x("me") : {}), l8());
+async function loadAccount() {
+  ((account = signedIn() ? await rpc("me") : {}), renderProfileLink());
 }
-async function z1(e) {
-  if (!L1()) return;
+async function loadDashboard(e) {
+  if (!canHost()) return;
   const E =
-    A === "panel" && z.role === "admin" ? await x("admin") : await x("teacher");
-  e === v && JSON.stringify(E) !== JSON.stringify(Z) && ((Z = E), q());
+    page === "panel" && account.role === "admin"
+      ? await rpc("admin")
+      : await rpc("teacher");
+  e === revision &&
+    JSON.stringify(E) !== JSON.stringify(dashboard) &&
+    ((dashboard = E), render());
 }
-async function U(e = v) {
-  if (B1 || !["room", "host"].includes(A)) return;
-  ((B1 = !0), (R1 = Date.now()));
-  const E = R1;
+async function syncRoom(e = revision) {
+  if (syncing || !["room", "host"].includes(page)) return;
+  ((syncing = !0), (lastSync = Date.now()));
+  const E = lastSync;
   try {
-    const t = await x(A === "room" ? "student_room" : "host_room", { room: D });
-    if (e !== v) return;
-    A1 = Date.parse(t.serverTime) - (E + Date.now()) / 2;
+    const t = await rpc(page === "room" ? "student_room" : "host_room", {
+      room: routeId,
+    });
+    if (e !== revision) return;
+    clockOffset = Date.parse(t.serverTime) - (E + Date.now()) / 2;
     const { serverTime: a, ...n } = t;
-    A === "room" &&
+    page === "room" &&
       n.phase === "question" &&
-      n.position === p?.position &&
-      p.choice != null &&
-      (n.choice ??= p.choice);
-    const o = JSON.stringify(n) !== JSON.stringify(p);
+      n.position === roomState?.position &&
+      roomState.choice != null &&
+      (n.choice ??= roomState.choice);
+    const o = JSON.stringify(n) !== JSON.stringify(roomState);
     if (
-      ((p = n),
-      r1 === "network" && _(""),
-      o && q(),
-      A === "host" && p.phase === "finished" && !g1)
+      ((roomState = n),
+      message === "network" && notifyUser(""),
+      o && render(),
+      page === "host" && roomState.phase === "finished" && !analysis)
     ) {
-      const r = await x("room_analysis", { room: D });
-      e === v && ((g1 = r), c.insertAdjacentHTML("beforeend", Z8(p, g1)));
+      const r = await rpc("room_analysis", {
+        room: routeId,
+      });
+      e === revision &&
+        ((analysis = r),
+        view.insertAdjacentHTML(
+          "beforeend",
+          analysisView(roomState, analysis),
+        ));
     }
   } catch (t) {
-    e === v && _(v1(t));
+    e === revision && notifyUser(errorKey(t));
   } finally {
-    e === v && (B1 = !1);
+    e === revision && (syncing = !1);
   }
 }
-async function u1() {
-  const e = ++v;
+async function route() {
+  const e = ++revision;
   if (
-    (M.querySelector("dialog[open]")?.close(),
+    (app.querySelector("dialog[open]")?.close(),
     C8?.skipTransition(),
-    Q1(),
-    (Q1 = () => {}),
-    clearInterval(K1),
-    ([A, D] = (
+    unsubscribe(),
+    (unsubscribe = () => {}),
+    clearInterval(pollTimer),
+    ([page, routeId] = (
       location.hash.startsWith("#/") ? location.hash.slice(2) : ""
     ).split("/")),
-    (p = Z = J1 = g1 = null),
-    (I1 = ""),
-    d1(!1),
+    (roomState = dashboard = historyRows = analysis = null),
+    (searchText = ""),
+    playMusic(!1),
     (X1 = e8 = null),
-    (t1 = null),
-    (B1 = !1),
-    (R1 = 0),
-    _(""),
-    A === "login" && G())
+    (pendingChoice = null),
+    (syncing = !1),
+    (lastSync = 0),
+    notifyUser(""),
+    page === "login" && signedIn())
   ) {
-    S("panel");
+    navigate("panel");
     return;
   }
-  if (A === "join" && (!/^\d{6}$/.test(D ?? "") || !O?.user?.is_anonymous)) {
-    S("");
+  if (
+    page === "join" &&
+    (!/^\d{6}$/.test(routeId ?? "") || !session?.user?.is_anonymous)
+  ) {
+    navigate("");
     return;
   }
-  if (["editor", "library"].includes(A) && !L1()) {
-    S("panel");
+  if (["editor", "library"].includes(page) && !canHost()) {
+    navigate("panel");
     return;
   }
-  if (A === "library" && !h) {
-    S("panel");
+  if (page === "library" && !draft) {
+    navigate("panel");
     return;
   }
-  (["practice", "library"].includes(A) && (w = q3(A === "library")),
-    A !== "practice" && (Q = null));
+  (["practice", "library"].includes(page) &&
+    (catalog = newCatalog(page === "library")),
+    page !== "practice" && (practice = null));
   const E = ["home", "login", "create-room", "profile"];
   if (
-    E.includes(c.dataset.page) &&
-    E.includes(A || "home") &&
-    c.dataset.page !== (A || "home") &&
+    E.includes(view.dataset.page) &&
+    E.includes(page || "home") &&
+    view.dataset.page !== (page || "home") &&
     document.startViewTransition &&
-    !H.matches
+    !motionQuery.matches
   ) {
     const t = document.startViewTransition(() => {
-      e === v && q();
+      e === revision && render();
     });
-    if (((C8 = t), await t.updateCallbackDone, e !== v)) return;
-  } else q();
+    if (((C8 = t), await t.updateCallbackDone, e !== revision)) return;
+  } else render();
   try {
-    if (A === "profile" && G()) {
-      const t = await x("my_history");
-      if (e === v) {
-        J1 = t;
-        const a = c.querySelector("[data-profile-history]");
-        a && (a.innerHTML = O8(t));
+    if (page === "profile" && signedIn()) {
+      const t = await rpc("my_history");
+      if (e === revision) {
+        historyRows = t;
+        const a = view.querySelector("[data-profile-history]");
+        a && (a.innerHTML = historyView(t));
       }
     }
     if (
-      (A === "panel" &&
-        G() &&
-        (await z1(e),
-        z.role === "admin" &&
-          e === v &&
-          (K1 = setInterval(() => {
-            s1 || z1(e).catch((t) => _(v1(t)));
+      (page === "panel" &&
+        signedIn() &&
+        (await loadDashboard(e),
+        account.role === "admin" &&
+          e === revision &&
+          (pollTimer = setInterval(() => {
+            busy || loadDashboard(e).catch((t) => notifyUser(errorKey(t)));
           }, 4e3))),
-      ["create-room", "host-tools"].includes(A) && G() && L1() && (await z1(e)),
-      ["practice", "library"].includes(A))
+      ["create-room", "host-tools"].includes(page) &&
+        signedIn() &&
+        canHost() &&
+        (await loadDashboard(e)),
+      ["practice", "library"].includes(page))
     ) {
-      const t = w;
+      const t = catalog;
       try {
-        await S3(t);
+        await loadCatalog(t);
       } catch (a) {
         throw ((t.failed = !0), a);
       } finally {
-        e === v && q();
+        e === revision && render();
       }
     }
-    if (["room", "host"].includes(A)) {
+    if (["room", "host"].includes(page)) {
       if (
-        !O ||
+        !session ||
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          D ?? "",
+          routeId ?? "",
         )
       ) {
-        _("forbidden");
+        notifyUser("forbidden");
         return;
       }
       let t = !1;
-      ((Q1 = p3(
-        D,
+      ((unsubscribe = subscribeToRoom(
+        routeId,
         () => {
-          e === v && U(e);
+          e === revision && syncRoom(e);
         },
         (a) => {
           t = a;
         },
       )),
-        await U(e),
-        e === v &&
-          (K1 = setInterval(() => {
-            if (s1 || ["finished", "closed"].includes(p?.phase)) return;
+        await syncRoom(e),
+        e === revision &&
+          (pollTimer = setInterval(() => {
+            if (busy || ["finished", "closed"].includes(roomState?.phase))
+              return;
             const a =
-              A === "host"
+              page === "host"
                 ? 1200
-                : p?.phase === "question" && !p.question
+                : roomState?.phase === "question" && !roomState.question
                   ? 500
-                  : p?.phase === "lobby" && !t
+                  : roomState?.phase === "lobby" && !t
                     ? 1e3
                     : 4500;
-            Date.now() - R1 >= a && U(e);
+            Date.now() - lastSync >= a && syncRoom(e);
           }, 250)));
     }
   } catch (t) {
-    e === v && (_(v1(t)), ["create-room", "host-tools"].includes(A) && q());
+    e === revision &&
+      (notifyUser(errorKey(t)),
+      ["create-room", "host-tools"].includes(page) && render());
   }
 }
-function a3() {
-  ((T1 = null), sessionStorage.removeItem("quiz-pending-pin"));
+function clearPending() {
+  ((pendingPin = null), sessionStorage.removeItem("quiz-pending-pin"));
 }
-async function E8(e, E = null, t = null) {
-  const a = await x("join", { room_pin: e, display_name: E, icon: t });
+async function joinRoom(e, E = null, t = null) {
+  const a = await rpc("join", {
+    room_pin: e,
+    display_name: E,
+    icon: t,
+  });
   if (!a) {
-    _("pinError");
+    notifyUser("pinError");
     return;
   }
-  (a3(), S("room/" + a));
+  (clearPending(), navigate("room/" + a));
 }
-async function de(e) {
+async function checkPin(e) {
   if (
-    (O || ({ session: O } = await I(C?.auth.signInAnonymously())),
-    !(await x("pin", { room_pin: e })))
+    (session ||
+      ({ session: session } = await unwrap(supabase?.auth.signInAnonymously())),
+    !(await rpc("pin", {
+      room_pin: e,
+    })))
   ) {
-    _("pinError");
+    notifyUser("pinError");
     return;
   }
-  G()
-    ? z.profile
-      ? await E8(e)
-      : ((T1 = e), sessionStorage.setItem("quiz-pending-pin", e), S("profile"))
-    : S("join/" + e);
+  signedIn()
+    ? account.profile
+      ? await joinRoom(e)
+      : ((pendingPin = e),
+        sessionStorage.setItem("quiz-pending-pin", e),
+        navigate("profile"))
+    : navigate("join/" + e);
 }
-async function _1(e) {
-  ((O = e), await G1(), S(c8()));
+async function afterSignIn(e) {
+  ((session = e), await loadAccount(), navigate(landingPage()));
 }
-function c8() {
-  return z.profile
+function landingPage() {
+  return account.profile
     ? sessionStorage.getItem("quiz-create-after-login")
       ? (sessionStorage.removeItem("quiz-create-after-login"), "create-room")
       : "panel"
     : "profile";
 }
-const x8 = {
+const forms = {
     "otp-send": async ({ email: e }) => o3(),
     "otp-verify": async ({ code: e }) => {
       if (!/^[0-9]{6}$/.test(e)) throw new Error("invalidEmailCode");
-      const E = await I(
-        C?.auth.verifyOtp({ email: K, token: e, type: "email" }),
+      const E = await unwrap(
+        supabase?.auth.verifyOtp({
+          email: authEmail,
+          token: e,
+          type: "email",
+        }),
       );
-      await _1(E.session);
+      await afterSignIn(E.session);
     },
-    pin: async (e) => de(e.pin),
-    guest: async (e) => E8(D, e.name, e.avatar),
+    pin: async (e) => checkPin(e.pin),
+    guest: async (e) => joinRoom(routeId, e.name, e.avatar),
     profile: async (e) => {
-      (await x("save_profile", {
+      (await rpc("save_profile", {
         display_name: e.name,
         icon: e.avatar,
         avatar_frame: e.frame,
       }),
-        await G1(),
-        T1 ? await E8(T1) : S(c8()));
+        await loadAccount(),
+        pendingPin ? await joinRoom(pendingPin) : navigate(landingPage()));
     },
     login: async (e) => {
-      const E = await I(C?.auth.signInWithPassword(e));
-      await _1(E.session);
+      const E = await unwrap(supabase?.auth.signInWithPassword(e));
+      await afterSignIn(E.session);
     },
     signup: async (e) => {
-      const E = await I(
-        C?.auth.signUp({ ...e, options: { emailRedirectTo: q1 } }),
+      const E = await unwrap(
+        supabase?.auth.signUp({
+          ...e,
+          options: {
+            emailRedirectTo: authRedirect,
+          },
+        }),
       );
-      E.session ? await _1(E.session) : _("emailSent");
+      E.session ? await afterSignIn(E.session) : notifyUser("emailSent");
     },
     resend: async ({ email: e }) => {
-      (await I(
-        C?.auth.resend({
+      (await unwrap(
+        supabase?.auth.resend({
           type: "signup",
           email: e,
-          options: { emailRedirectTo: q1 },
+          options: {
+            emailRedirectTo: authRedirect,
+          },
         }),
       ),
-        _("emailSent"));
+        notifyUser("emailSent"));
     },
     recovery: async ({ email: e }) => {
-      (await I(C?.auth.resetPasswordForEmail(e, { redirectTo: q1 })),
-        _("recoverySent"));
+      (await unwrap(
+        supabase?.auth.resetPasswordForEmail(e, {
+          redirectTo: authRedirect,
+        }),
+      ),
+        notifyUser("recoverySent"));
     },
     "new-password": async ({ password: e }) => {
-      (await I(C?.auth.updateUser({ password: e })), await _1(O));
+      (await unwrap(
+        supabase?.auth.updateUser({
+          password: e,
+        }),
+      ),
+        await afterSignIn(session));
     },
     "room-saved": async ({ quiz: e }) =>
-      S("host/" + (await x("open", { quiz_id: e }))),
+      navigate(
+        "host/" +
+          (await rpc("open", {
+            quiz_id: e,
+          })),
+      ),
     "room-demo": async ({ title: e }) =>
-      S("host/" + (await x("open_demo", { room_title: e, lang: R.language }))),
+      navigate(
+        "host/" +
+          (await rpc("open_demo", {
+            room_title: e,
+            lang: preferences.language,
+          })),
+      ),
     apply: async (e) => {
-      (await x("apply", {
+      (await rpc("apply", {
         full_name: e.name,
         school_name: e.school,
         school_email: e.email,
       }),
-        await G1(),
-        q(),
-        _("saved"));
+        await loadAccount(),
+        render(),
+        notifyUser("saved"));
     },
     editor: async () => {
-      const e = await x("save", {
-        quiz_id: h.id ?? null,
-        quiz_title: h.title,
-        items: h.questions,
+      const e = await rpc("save", {
+        quiz_id: draft.id ?? null,
+        quiz_title: draft.title,
+        items: draft.questions,
       });
-      ((h = (await x("teacher")).quizzes.find((t) => t.id === e)),
-        q(),
-        _("saved"));
+      ((draft = (await rpc("teacher")).quizzes.find((t) => t.id === e)),
+        render(),
+        notifyUser("saved"));
     },
   },
-  n3 = () => ({
+  emptyQuestion = () => ({
     text: "",
     options: ["", "", "", ""],
     correct: 0,
@@ -2676,29 +3054,34 @@ const x8 = {
     image: "",
     explanation: "",
   }),
-  q8 = {
+  editorActions = {
     "editor-add": () => {
-      h.questions.length < 100 ? h.questions.push(n3()) : _("invalidQuiz");
+      draft.questions.length < 100
+        ? draft.questions.push(emptyQuestion())
+        : notifyUser("invalidQuiz");
     },
     "editor-preview": () => {
-      l1 = !l1;
+      previewing = !previewing;
     },
     "editor-duplicate": (e) => {
-      h.questions.length < 100
-        ? h.questions.splice(e + 1, 0, structuredClone(h.questions[e]))
-        : _("invalidQuiz");
+      draft.questions.length < 100
+        ? draft.questions.splice(e + 1, 0, structuredClone(draft.questions[e]))
+        : notifyUser("invalidQuiz");
     },
     "editor-remove": (e) => {
-      h.questions.splice(e, 1);
+      draft.questions.splice(e, 1);
     },
     "editor-up": (e) => S8(e, e - 1),
     "editor-down": (e) => S8(e, e + 1),
   };
 function S8(e, E) {
-  [h.questions[e], h.questions[E]] = [h.questions[E], h.questions[e]];
+  [draft.questions[e], draft.questions[E]] = [
+    draft.questions[E],
+    draft.questions[e],
+  ];
 }
-const D8 = {
-  retry: () => u1(),
+const actions = {
+  retry: () => route(),
   "export-results": () => {
     const e = (o) => {
         const r = String(o ?? "");
@@ -2707,8 +3090,13 @@ const D8 = {
         );
       },
       E = [
-        [i("rank"), i("name"), i("score"), i("scoreSystem")],
-        ...p.roster.map((o) => [o.rank, o.name, o.score, p.scoreVersion ?? 1]),
+        [label("rank"), label("name"), label("score"), label("scoreSystem")],
+        ...roomState.roster.map((o) => [
+          o.rank,
+          o.name,
+          o.score,
+          roomState.scoreVersion ?? 1,
+        ]),
       ],
       t = new Blob(
         [
@@ -2716,286 +3104,362 @@ const D8 = {
           E.map((o) => o.map(e).join(",")).join(`\r
 `),
         ],
-        { type: "text/csv;charset=utf-8" },
+        {
+          type: "text/csv;charset=utf-8",
+        },
       ),
       a = URL.createObjectURL(t),
       n = document.createElement("a");
     ((n.href = a),
-      (n.download = "quizoo-" + D + ".csv"),
+      (n.download = "quizoo-" + routeId + ".csv"),
       n.click(),
       setTimeout(() => URL.revokeObjectURL(a), 1e3));
   },
   "mute-sound": async () => {
-    await Promise.all([W1("effects", 0), W1("music", 0)]);
-    const e = J.querySelector(".sound-menu");
+    await Promise.all([setVolume("effects", 0), setVolume("music", 0)]);
+    const e = header.querySelector(".sound-menu");
     (e.querySelectorAll('[name^="quiz-volume-"]').forEach((E) => {
       ((E.value = 0), s8(E));
     }),
-      E3(e, F),
+      E3(e, levels),
       e.querySelector("summary").focus(),
-      d1(!1));
+      playMusic(!1));
   },
   "skip-podium": () => {
-    stopCelebration()
-    (c.querySelector(".podium-card")?.classList.remove("celebrated"),
-      c.querySelector('[data-action="show-rankings"]')?.focus());
+    stopCelebration()(
+      view.querySelector(".podium-card")?.classList.remove("celebrated"),
+      view.querySelector('[data-action="show-rankings"]')?.focus(),
+    );
   },
   "show-rankings": () => {
-    stopCelebration()
-    (c.querySelector(".podium-card")?.classList.remove("celebrated"),
-      c.querySelector("[data-rankings]")?.focus());
+    stopCelebration()(
+      view.querySelector(".podium-card")?.classList.remove("celebrated"),
+      view.querySelector("[data-rankings]")?.focus(),
+    );
   },
   "host-login": () => {
     (sessionStorage.setItem("quiz-create-after-login", "1"),
-      (E1 = "login"),
-      S("login"));
+      (authMode = "login"),
+      navigate("login"));
   },
-  "show-login": () => x1("login"),
+  "show-login": () => showAuth("login"),
   "show-otp": () => {},
   "resend-code": () => o3(),
-  "show-signup": () => x1("signup"),
-  "show-recovery": () => x1("recovery"),
-  "show-resend": () => x1("resend"),
+  "show-signup": () => showAuth("signup"),
+  "show-recovery": () => showAuth("recovery"),
+  "show-resend": () => showAuth("resend"),
   google: async () => {
-    (await A3(),
-      O?.user?.is_anonymous && (await I(C.auth.signOut({ scope: "local" }))));
-    const { url: e } = await I(
-      C?.auth.signInWithOAuth({
+    (await checkGoogle(),
+      session?.user?.is_anonymous &&
+        (await unwrap(
+          supabase.auth.signOut({
+            scope: "local",
+          }),
+        )));
+    const { url: e } = await unwrap(
+      supabase?.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: q1, skipBrowserRedirect: !0 },
+        options: {
+          redirectTo: authRedirect,
+          skipBrowserRedirect: !0,
+        },
       }),
     );
     (sessionStorage.setItem("quiz-google-pending", "1"), location.assign(e));
   },
   logout: async () => {
-    (await I(C?.auth.signOut({ scope: "local" })),
-      (O = null),
-      (z = {}),
-      (h = null),
-      (K = ""),
-      (E1 = "login"),
+    (await unwrap(
+      supabase?.auth.signOut({
+        scope: "local",
+      }),
+    ),
+      (session = null),
+      (account = {}),
+      (draft = null),
+      (authEmail = ""),
+      (authMode = "login"),
       sessionStorage.removeItem("quiz-create-after-login"),
-      a3(),
-      S(""));
+      clearPending(),
+      navigate(""));
   },
   "new-quiz": () => {
-    ((h = { title: "", questions: [n3()] }), (l1 = !1), S("editor"));
+    ((draft = {
+      title: "",
+      questions: [emptyQuestion()],
+    }),
+      (previewing = !1),
+      navigate("editor"));
   },
   "edit-quiz": (e) => {
-    ((h = structuredClone(Z.quizzes.find((E) => E.id === e.dataset.id))),
-      (l1 = !1),
-      S("editor"));
+    ((draft = structuredClone(
+      dashboard.quizzes.find((E) => E.id === e.dataset.id),
+    )),
+      (previewing = !1),
+      navigate("editor"));
   },
   "open-room": async (e) =>
-    S("host/" + (await x("open", { quiz_id: e.dataset.id }))),
-  "editor-library": () => S("library"),
-  "catalog-level": () => p1("path", "level"),
-  "catalog-years": () => p1("path", "years"),
-  "catalog-prev": () => p1("page", w.page - 1),
-  "catalog-next": () => p1("page", w.page + 1),
+    navigate(
+      "host/" +
+        (await rpc("open", {
+          quiz_id: e.dataset.id,
+        })),
+    ),
+  "editor-library": () => navigate("library"),
+  "catalog-level": () => changeFilter("path", "level"),
+  "catalog-years": () => changeFilter("path", "years"),
+  "catalog-prev": () => changeFilter("page", catalog.page - 1),
+  "catalog-next": () => changeFilter("page", catalog.page + 1),
   "catalog-continue": () => {
-    const e = w.items.filter((E) => w.chosen.has(E.source.id));
-    if (w.teacher) {
+    const e = catalog.items.filter((E) => catalog.chosen.has(E.source.id));
+    if (catalog.teacher) {
       if (
-        (h.questions.length === 1 &&
-          !h.questions[0].text &&
-          !h.questions[0].options.some(Boolean) &&
-          (h.questions = []),
-        h.questions.length + e.length > 100)
+        (draft.questions.length === 1 &&
+          !draft.questions[0].text &&
+          !draft.questions[0].options.some(Boolean) &&
+          (draft.questions = []),
+        draft.questions.length + e.length > 100)
       ) {
-        _("invalidQuiz");
+        notifyUser("invalidQuiz");
         return;
       }
-      (h.questions.push(...e), (l1 = !1), S("editor"));
+      (draft.questions.push(...e), (previewing = !1), navigate("editor"));
     } else
-      ((Q = { position: 0, items: e, review: [], language: w.contentLanguage }),
-        z8());
+      ((practice = {
+        position: 0,
+        items: e,
+        review: [],
+        language: catalog.contentLanguage,
+      }),
+        renderPractice());
   },
   "practice-answer": async (e) => {
-    const E = Q,
+    const E = practice,
       t = E.items[E.position],
       a = Number(e.dataset.id);
-    (await B8(a, async () => {
-      const n = await x("practice_answer", {
+    (await sendAnswer(a, async () => {
+      const n = await rpc("practice_answer", {
         item_id: t.source.id,
         lang: E.language,
         choice: a,
       });
-      E.review[E.position] = { question: t, choice: a, ...n };
+      E.review[E.position] = {
+        question: t,
+        choice: a,
+        ...n,
+      };
     }),
-      Q === E &&
+      practice === E &&
         E.review[E.position] &&
-        c
-          .querySelector('[data-action="practice-next"]')
-          ?.focus({ preventScroll: !0 }));
+        view.querySelector('[data-action="practice-next"]')?.focus({
+          preventScroll: !0,
+        }));
   },
   "practice-next": () => {
-    (Q.position++, z8());
+    (practice.position++, renderPractice());
   },
   "practice-reset": () => {
-    ((Q = null), q());
+    ((practice = null), render());
   },
   advance: async () => {
-    (await x("advance", { room: D, expected: p.position }), await U());
+    (await rpc("advance", {
+      room: routeId,
+      expected: roomState.position,
+    }),
+      await syncRoom());
   },
   "close-room": async (e) => {
-    const E = D;
-    !(await Ae(e)) ||
-      A !== "host" ||
-      D !== E ||
-      (await x("close", { room: E }), await U());
+    const E = routeId;
+    !(await confirmClose(e)) ||
+      page !== "host" ||
+      routeId !== E ||
+      (await rpc("close", {
+        room: E,
+      }),
+      await syncRoom());
   },
   answer: async (e) => {
-    const E = p.position,
-      t = v;
-    (await B8(Number(e.dataset.id), async (a) => {
-      const n = await x("answer", {
-        room: D,
+    const E = roomState.position,
+      t = revision;
+    (await sendAnswer(Number(e.dataset.id), async (a) => {
+      const n = await rpc("answer", {
+        room: routeId,
         question_position: E,
         selected: a,
       });
-      t === v && p?.position === E && p.phase === "question" && (p.choice = n);
+      t === revision &&
+        roomState?.position === E &&
+        roomState.phase === "question" &&
+        (roomState.choice = n);
     }),
-      t === v && (await U()));
+      t === revision && (await syncRoom()));
   },
   moderate: async (e) => {
-    (await x("review", { applicant: e.dataset.id, decision: e.dataset.status }),
-      await z1(v));
+    (await rpc("review", {
+      applicant: e.dataset.id,
+      decision: e.dataset.status,
+    }),
+      await loadDashboard(revision));
   },
 };
-function Ae(e) {
+function confirmClose(e) {
   const E = document.createElement("dialog");
   return (
     (E.className = "room-dialog"),
     E.setAttribute("aria-labelledby", "close-room-title"),
-    (E.innerHTML = `<form method="dialog"><h2 id="close-room-title">${i("confirmClose")}</h2>
-    <div class="actions"><button value="cancel" autofocus>${i("cancel")}</button>
-      <button class="primary" value="close">${i("cancelRoom")}</button></div></form>`),
+    (E.innerHTML = `<form method="dialog"><h2 id="close-room-title">${label("confirmClose")}</h2>
+    <div class="actions"><button value="cancel" autofocus>${label("cancel")}</button>
+      <button class="primary" value="close">${label("cancelRoom")}</button></div></form>`),
     E.querySelector("form").addEventListener("submit", (t) =>
       t.stopPropagation(),
     ),
-    M.append(E),
+    app.append(E),
     new Promise((t) => {
       (E.addEventListener(
         "close",
         () => {
           (E.remove(),
             e.isConnected
-              ? e.focus({ preventScroll: !0 })
-              : c
-                  .querySelector('[data-action="close-room"]')
-                  ?.focus({ preventScroll: !0 }),
+              ? e.focus({
+                  preventScroll: !0,
+                })
+              : view.querySelector('[data-action="close-room"]')?.focus({
+                  preventScroll: !0,
+                }),
             t(E.returnValue === "close"));
         },
-        { once: !0 },
+        {
+          once: !0,
+        },
       ),
         E.showModal());
     })
   );
 }
-async function B8(e, E) {
-  const t = { choice: e, position: p?.position, token: v };
-  ((t1 = t), q());
+async function sendAnswer(e, E) {
+  const t = {
+    choice: e,
+    position: roomState?.position,
+    token: revision,
+  };
+  ((pendingChoice = t), render());
   try {
-    (await E(e), v === t.token && c1("answer"));
+    (await E(e), revision === t.token && playEffect("answer"));
   } finally {
-    t1 === t && v === t.token && ((t1 = null), q());
+    pendingChoice === t &&
+      revision === t.token &&
+      ((pendingChoice = null), render());
   }
 }
-function x1(e, E = c.querySelector('input[name="email"]')?.value ?? K) {
-  ((K = E),
-    (E1 = e),
-    q(),
-    c.querySelector('input[name="email"], input[name="code"]')?.focus());
+function showAuth(
+  e,
+  E = view.querySelector('input[name="email"]')?.value ?? authEmail,
+) {
+  ((authEmail = E),
+    (authMode = e),
+    render(),
+    view.querySelector('input[name="email"], input[name="code"]')?.focus());
 }
 async function o3(e) {
   throw new Error("forbidden");
 }
-async function d8(e, E) {
-  if (s1) return;
-  s1 = !0;
-  const t = v;
-  (c.setAttribute("aria-busy", "true"), _(""));
+async function runAction(e, E) {
+  if (busy) return;
+  busy = !0;
+  const t = revision;
+  (view.setAttribute("aria-busy", "true"), notifyUser(""));
   try {
     await e();
   } catch (a) {
-    t === v && _(v1(a, E));
+    t === revision && notifyUser(errorKey(a, E));
   } finally {
-    ((s1 = !1), c.removeAttribute("aria-busy"));
+    ((busy = !1), view.removeAttribute("aria-busy"));
   }
 }
-function z8() {
-  q();
-  const e = c.querySelector(
+function renderPractice() {
+  render();
+  const e = view.querySelector(
     ".practice-question .question-progress strong, .result-summary",
   );
-  (e?.focus({ preventScroll: !0 }),
+  (e?.focus({
+    preventScroll: !0,
+  }),
     e &&
-      e.getBoundingClientRect().top < J.offsetHeight &&
-      window.scrollTo({ top: 0, behavior: "instant" }));
+      e.getBoundingClientRect().top < header.offsetHeight &&
+      window.scrollTo({
+        top: 0,
+        behavior: "instant",
+      }));
 }
-async function p1(e, E) {
-  const t = w,
-    a = v,
-    n = { ...t };
+async function changeFilter(e, E) {
+  const t = catalog,
+    a = revision,
+    n = {
+      ...t,
+    };
   if (e === "questionCount") {
-    if ((await f8(n, e, E), w !== t || a !== v)) return;
-    ((w = n),
-      c.querySelectorAll("[data-pick]").forEach((d) => {
-        d.checked = w.chosen.has(d.dataset.pick);
+    if ((await filterCatalog(n, e, E), catalog !== t || a !== revision)) return;
+    ((catalog = n),
+      view.querySelectorAll("[data-pick]").forEach((d) => {
+        d.checked = catalog.chosen.has(d.dataset.pick);
       }),
-      (c.querySelector('[data-action="catalog-continue"]').disabled =
-        !w.chosen.size),
-      (c.querySelector("[data-catalog-picked]").value = w.chosen.size),
-      X8(c.querySelector("[data-catalog-picked]")));
+      (view.querySelector('[data-action="catalog-continue"]').disabled =
+        !catalog.chosen.size),
+      (view.querySelector("[data-catalog-picked]").value = catalog.chosen.size),
+      X8(view.querySelector("[data-catalog-picked]")));
     return;
   }
   const o = document.activeElement?.hasAttribute("data-filter")
       ? document.activeElement.name
       : null,
-    r = [...c.querySelectorAll("select, button, input")].filter(
+    r = [...view.querySelectorAll("select, button, input")].filter(
       (d) => !d.disabled,
     );
   r.forEach((d) => {
     d.disabled = !0;
   });
-  const l = c.querySelector(".catalog-results");
-  l && (l.innerHTML = L("loading"));
+  const l = view.querySelector(".catalog-results");
+  l && (l.innerHTML = placeholder("loading"));
   try {
-    (await f8(n, e, E),
-      w === t &&
-        a === v &&
-        ((w = n),
-        q(),
-        A === "practice" &&
-          !H.matches &&
-          c.querySelector(".catalog-results")?.animate(
+    (await filterCatalog(n, e, E),
+      catalog === t &&
+        a === revision &&
+        ((catalog = n),
+        render(),
+        page === "practice" &&
+          !motionQuery.matches &&
+          view.querySelector(".catalog-results")?.animate(
             [
-              { opacity: 0.53, transform: "translateY(3px)" },
-              { opacity: 1, transform: "none" },
+              {
+                opacity: 0.53,
+                transform: "translateY(3px)",
+              },
+              {
+                opacity: 1,
+                transform: "none",
+              },
             ],
             200,
           ),
         o &&
-          c
-            .querySelector(`select[name="${o}"]`)
-            ?.focus({ preventScroll: !0 })));
+          view.querySelector(`select[name="${o}"]`)?.focus({
+            preventScroll: !0,
+          })));
   } catch (d) {
-    throw (a === v && q(), d);
+    throw (a === revision && render(), d);
   } finally {
     r.forEach((d) => {
       d.disabled = !1;
     });
   }
 }
-M.addEventListener("submit", (e) => {
+app.addEventListener("submit", (e) => {
   e.preventDefault();
   const { form: E } = e.target.dataset;
-  if (!x8[E]) return;
+  if (!forms[E]) return;
   const t = Object.fromEntries(new FormData(e.target));
   t.email &&
     ["login", "signup", "resend", "recovery", "otp-send"].includes(E) &&
-    (t.email = K = t.email.trim().toLowerCase());
+    (t.email = authEmail = t.email.trim().toLowerCase());
   const a =
     E === "login"
       ? "authError"
@@ -3004,25 +3468,37 @@ M.addEventListener("submit", (e) => {
         : ["signup", "resend", "recovery", "otp-send"].includes(E)
           ? "emailDeliveryError"
           : "network";
-  d8(() => x8[E](t), a);
+  runAction(() => forms[E](t), a);
 });
-M.addEventListener("click", (e) => {
+app.addEventListener("click", (e) => {
   const E = e.target.closest("button[data-action]");
   if (!E) return;
   const { action: t } = E.dataset;
   t === "theme"
-    ? ((R.theme = P1() === "dark" ? "light" : "dark"),
-      localStorage.setItem("quiz-theme", R.theme),
-      O1(),
-      V1(),
-      J.querySelector(".theme-button").focus(),
-      H.matches ||
-        c.animate([{ opacity: 0.8 }, { opacity: 1 }], { duration: 175 }))
-    : Object.hasOwn(q8, t)
-      ? (q8[t](Number(E.dataset.id)), q())
-      : Object.hasOwn(D8, t) &&
-        d8(
-          () => D8[t](E),
+    ? ((preferences.theme = currentTheme() === "dark" ? "light" : "dark"),
+      localStorage.setItem("quiz-theme", preferences.theme),
+      applyPreferences(),
+      renderNav(),
+      header.querySelector(".theme-button").focus(),
+      motionQuery.matches ||
+        view.animate(
+          [
+            {
+              opacity: 0.8,
+            },
+            {
+              opacity: 1,
+            },
+          ],
+          {
+            duration: 175,
+          },
+        ))
+    : Object.hasOwn(editorActions, t)
+      ? (editorActions[t](Number(E.dataset.id)), render())
+      : Object.hasOwn(actions, t) &&
+        runAction(
+          () => actions[t](E),
           t === "google"
             ? "oauthError"
             : t === "resend-code"
@@ -3030,90 +3506,108 @@ M.addEventListener("click", (e) => {
               : "network",
         );
 });
-function ue(e) {
-  const E = [...c.querySelectorAll("input, textarea, select")].map((t) => [
+function changeLanguage(e) {
+  const E = [...view.querySelectorAll("input, textarea, select")].map((t) => [
     t.value,
     t.checked,
   ]);
-  ((R.language = e),
+  ((preferences.language = e),
     localStorage.setItem("quiz-language", e),
-    O1(),
-    V1(),
-    q(),
-    _(r1),
-    [...c.querySelectorAll("input, textarea, select")].forEach((t, a) => {
+    applyPreferences(),
+    renderNav(),
+    render(),
+    notifyUser(message),
+    [...view.querySelectorAll("input, textarea, select")].forEach((t, a) => {
       E[a] && ([t.value, t.checked] = E[a]);
     }),
-    c.querySelectorAll("[data-avatar-picker]").forEach(J8),
-    J.querySelector(".language-menu summary").focus(),
-    H.matches ||
-      c.animate([{ opacity: 0.7 }, { opacity: 1 }], { duration: 165 }));
+    view.querySelectorAll("[data-avatar-picker]").forEach(initPicker),
+    header.querySelector(".language-menu summary").focus(),
+    motionQuery.matches ||
+      view.animate(
+        [
+          {
+            opacity: 0.7,
+          },
+          {
+            opacity: 1,
+          },
+        ],
+        {
+          duration: 165,
+        },
+      ));
 }
-M.addEventListener("change", (e) => {
+app.addEventListener("change", (e) => {
   const E = e.target;
   if (E.name?.startsWith("quiz-volume-")) {
-    const t = W1(E.name.slice(12), Number(E.value) / 100);
+    const t = setVolume(E.name.slice(12), Number(E.value) / 100);
     (s8(E),
-      E3(E.closest(".sound-menu"), F),
+      E3(E.closest(".sound-menu"), levels),
       t.then(() =>
-        d1(
-          A === "room" &&
-            p?.phase === "question" &&
-            !h1(p, A1).countdown &&
-            !h1(p, A1).expired,
+        playMusic(
+          page === "room" &&
+            roomState?.phase === "question" &&
+            !timerState(roomState, clockOffset).countdown &&
+            !timerState(roomState, clockOffset).expired,
         ),
       ));
-  } else if (E.hasAttribute("data-filter")) d8(() => p1(E.name, E.value));
+  } else if (E.hasAttribute("data-filter"))
+    runAction(() => changeFilter(E.name, E.value));
   else if (E.dataset.pick) {
-    (E.checked ? w.chosen.add(E.dataset.pick) : w.chosen.delete(E.dataset.pick),
-      (c.querySelector('[data-action="catalog-continue"]').disabled =
-        !w.chosen.size),
-      (c.querySelector("[data-catalog-picked]").value = w.chosen.size));
-    const t = c.querySelector('[name="questionCount"]');
-    (t && (t.value = w.questionCount = "manual"),
-      X8(c.querySelector("[data-catalog-picked]")));
+    (E.checked
+      ? catalog.chosen.add(E.dataset.pick)
+      : catalog.chosen.delete(E.dataset.pick),
+      (view.querySelector('[data-action="catalog-continue"]').disabled =
+        !catalog.chosen.size),
+      (view.querySelector("[data-catalog-picked]").value =
+        catalog.chosen.size));
+    const t = view.querySelector('[name="questionCount"]');
+    (t && (t.value = catalog.questionCount = "manual"),
+      X8(view.querySelector("[data-catalog-picked]")));
   }
 });
-M.addEventListener("dragstart", (e) => {
+app.addEventListener("dragstart", (e) => {
   const E = e.target.closest("[data-drag-question]");
   !E ||
-    A !== "editor" ||
+    page !== "editor" ||
     ((a1 = Number(E.dataset.dragQuestion)),
     e.dataTransfer.setData("text/plain", String(a1)));
 });
-M.addEventListener("dragover", (e) => {
+app.addEventListener("dragover", (e) => {
   a1 != null && e.target.closest("[data-question]") && e.preventDefault();
 });
-M.addEventListener("drop", (e) => {
+app.addEventListener("drop", (e) => {
   const E = e.target.closest("[data-question]");
-  if (!E || A !== "editor" || a1 == null) return;
+  if (!E || page !== "editor" || a1 == null) return;
   e.preventDefault();
-  const [t] = h.questions.splice(a1, 1);
-  (h.questions.splice(Number(E.dataset.question), 0, t), (a1 = null), q());
+  const [t] = draft.questions.splice(a1, 1);
+  (draft.questions.splice(Number(E.dataset.question), 0, t),
+    (a1 = null),
+    render());
 });
-M.addEventListener("dragend", () => {
+app.addEventListener("dragend", () => {
   a1 = null;
 });
-M.addEventListener("input", (e) => {
+app.addEventListener("input", (e) => {
   const E = e.target;
   if (
     (E.name?.startsWith("quiz-volume-") && s8(E), E.name === "roster-search")
   ) {
-    I1 = E.value;
-    for (const n of c.querySelectorAll("[data-player]"))
+    searchText = E.value;
+    for (const n of view.querySelectorAll("[data-player]"))
       n.hidden = !n.dataset.name
         .toLowerCase()
-        .includes(I1.trim().toLowerCase());
+        .includes(searchText.trim().toLowerCase());
     return;
   }
-  if (A !== "editor" || !h) return;
+  if (page !== "editor" || !draft) return;
   if (E.name === "title") {
-    h.title = E.value;
+    draft.title = E.value;
     return;
   }
   const t = E.closest("[data-question]");
   if (!t) return;
-  const a = h.questions[Number(t.dataset.question)];
+  const a = draft.questions[Number(t.dataset.question)];
   E.name === "bonus"
     ? (a.bonus = E.checked)
     : E.name.startsWith("option-")
@@ -3123,77 +3617,97 @@ M.addEventListener("input", (e) => {
           : E.value);
 });
 setInterval(() => {
-  if (p?.phase !== "question") return;
-  const e = h1(p, A1);
-  t3 !== [e.countdown, e.expired].join(":") &&
-    (A === "room" && !e.countdown && !p.question && !s1 && U(), q());
-  const E = c.querySelector(".question-timer");
+  if (roomState?.phase !== "question") return;
+  const e = timerState(roomState, clockOffset);
+  timerKey !== [e.countdown, e.expired].join(":") &&
+    (page === "room" &&
+      !e.countdown &&
+      !roomState.question &&
+      !busy &&
+      syncRoom(),
+    render());
+  const E = view.querySelector(".question-timer");
   E &&
     (E.style.setProperty("--time-left", e.fraction),
     E.dataset.urgent !== String(e.count <= 5) &&
       (E.dataset.urgent = String(e.count <= 5)));
   const t =
     E?.querySelector(".timer-number") ??
-    c.querySelector(".timer,.countdown span");
+    view.querySelector(".timer,.countdown span");
   if (!t) return;
-  const a = [A, D, p.position, e.countdown, e.count].join(":");
+  const a = [page, routeId, roomState.position, e.countdown, e.count].join(":");
   (a !== e8 &&
     ((e8 = a),
-    e.countdown ? c1("countdown") : e.count > 0 && e.count <= 5 && c1("tick")),
+    e.countdown
+      ? playEffect("countdown")
+      : e.count > 0 && e.count <= 5 && playEffect("tick")),
     t.textContent !== String(e.count) &&
       ((t.textContent = e.count),
       (e.countdown || E) &&
-        !H.matches &&
+        !motionQuery.matches &&
         t.animate(
           [
-            { transform: "scale(.85)", opacity: 0.65 },
-            { transform: "scale(1)", opacity: 1 },
+            {
+              transform: "scale(.85)",
+              opacity: 0.65,
+            },
+            {
+              transform: "scale(1)",
+              opacity: 1,
+            },
           ],
-          { duration: 220, easing: "ease-out" },
+          {
+            duration: 220,
+            easing: "ease-out",
+          },
         )));
 }, 150);
 addEventListener("pageshow", (e) => {
   e.persisted &&
     sessionStorage.getItem("quiz-google-pending") &&
-    (sessionStorage.removeItem("quiz-google-pending"), _("oauthError"));
+    (sessionStorage.removeItem("quiz-google-pending"),
+    notifyUser("oauthError"));
 });
 addEventListener("online", () => {
-  ["host", "room"].includes(A) && U();
+  ["host", "room"].includes(page) && syncRoom();
 });
 addEventListener("visibilitychange", () => {
-  if (document.hidden) d1(!1);
-  else if (A === "room" && p?.phase === "question") {
-    const e = h1(p, A1);
-    d1(!e.countdown && !e.expired);
+  if (document.hidden) playMusic(!1);
+  else if (page === "room" && roomState?.phase === "question") {
+    const e = timerState(roomState, clockOffset);
+    playMusic(!e.countdown && !e.expired);
   }
-  !document.hidden && ["host", "room"].includes(A) && U();
+  !document.hidden && ["host", "room"].includes(page) && syncRoom();
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-  R.theme || V1();
+  preferences.theme || renderNav();
 });
-O1();
-V1();
-ready(1,i("loading"))
+applyPreferences();
+renderNav();
+ready(1, label("loading"));
 try {
-  const e = await u3();
-  ready(2,i("loading"));
-  ((O = e.session),
-    await G1(),
-    ready(3,i("loading")),
-    C?.auth.onAuthStateChange((E, t) => {
-      (E === "TOKEN_REFRESHED" || E === "SIGNED_OUT") && (O = t);
+  const e = await restoreSession();
+  ready(2, label("loading"));
+  ((session = e.session),
+    await loadAccount(),
+    ready(3, label("loading")),
+    supabase?.auth.onAuthStateChange((E, t) => {
+      (E === "TOKEN_REFRESHED" || E === "SIGNED_OUT") && (session = t);
     }),
-    addEventListener("hashchange", u1),
+    addEventListener("hashchange", route),
     e.callback &&
       history.replaceState(
         null,
         "",
-        "#/" + (e.error ? "login" : e.recovery ? "reset-password" : c8()),
+        "#/" +
+          (e.error ? "login" : e.recovery ? "reset-password" : landingPage()),
       ),
-    await u1(),
-    e.error ? _(e.error) : C || _("missingConfig"));
+    await route(),
+    e.error ? notifyUser(e.error) : supabase || notifyUser("missingConfig"));
 } catch (e) {
-  ready(3,i("loading"));
-  (addEventListener("hashchange", u1), await u1(), _(v1(e)));
+  ready(3, label("loading"));
+  (addEventListener("hashchange", route),
+    await route(),
+    notifyUser(errorKey(e)));
 }
 
