@@ -17,6 +17,8 @@ for (const [language, join, login, password] of [
     await page.locator('.theme-button').click();
     await expect(page.locator('[name=pin]')).toHaveValue('012345');
     await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+    await expect(page.locator('.intro h1')).toHaveText({az:'Öyrən. Yarış. Qazan.',tr:'Öğren. Yarış. Kazan.',ka:'ისწავლე. იასპარეზე. გაიმარჯვე.'}[language]);
+    await expect(page.locator('a[href="#/studio"],.v3-entry')).toHaveCount(0);
     await page.locator('.profile-shortcut').click();
     await expect(page.getByLabel(password, { exact:true })).toBeVisible();
     await page.reload();
@@ -31,7 +33,7 @@ test('room entry is visible and login offers confirmation and password recovery'
   await page.goto('/Quiz/');
   await page.locator('.language-menu summary').click();
     await page.locator('[data-language="' + 'tr' + '"]').click();
-  await expect(page.getByRole('heading', { name:/Öğrenmek/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name:'Öğren. Yarış. Kazan.', exact:true })).toBeVisible();
   await page.getByRole('link', { name:/Oda aç/ }).click();
   await expect(page.getByText('Oda açmak için hesabına giriş yap.')).toBeVisible();
   await page.getByRole('button', { name:'Giriş yap', exact:true }).click();

@@ -14,29 +14,34 @@ for (const width of [390,1366]) test('avatar compatibility and motion '+width, a
  await page.route(api+'/**',async route=>{
   const path=new URL(route.request().url()).pathname
   if(path.endsWith('/quiz_me'))return route.fulfill({json:{profile}})
-  if(path.endsWith('/quiz_save_profile')){
-   const {display_name,icon,...extra}=route.request().postDataJSON()
-   expect(extra).toEqual({})
-   expect(['book','pen','lamp','knight','telescope','compass']).toContain(icon)
-   profile={name:display_name,avatar:icon}
+  if(path.endsWith('/quiz_save_avatar')){
+   const {display_name,icon,avatar_frame,customization}=route.request().postDataJSON()
+   expect(avatar_frame).toBe("aurora")
+   expect(['book','pen','lamp','eraser','calculator','globe']).toContain(icon)
+   profile={name:display_name,avatar:icon,frame:avatar_frame,look:customization}
    return route.fulfill({json:null})
   }
   return route.abort()
  })
  await page.emulateMedia({reducedMotion:'reduce'})
  await page.goto('/Quiz/#/profile')
- const selected=page.locator('[data-avatar-choice][aria-checked=true]')
- await expect(selected).toHaveAttribute('data-avatar-choice','compass')
+ const portrait=page.locator('.profile-portrait')
+ const selected=page.locator('.v3-cast [aria-pressed=true]')
+ await expect(page.locator('.v3-stage')).toBeHidden()
  for(const key of ['book','calculator','pen','eraser','globe','lamp']){
-  await page.locator('[data-avatar-step="1"]').click()
-  await expect(selected).toHaveAttribute('data-avatar-choice',key)
+  await portrait.click()
+  await expect(page.locator('.v3-stage')).toBeVisible()
+  await page.locator('[data-id='+key+']').click()
+  await expect(selected).toHaveAttribute('data-id',key)
+  await page.locator('[data-value=Crown]').click()
   await page.locator('[data-frame-choice=aurora]').click()
-  await page.locator('.character-identity button.primary').click()
+  await page.locator('.v3-save button.primary').click()
   await expect(page.locator('.desk')).toBeVisible()
   await page.goto('/Quiz/#/profile')
   await page.reload()
-  await expect(selected).toHaveAttribute('data-avatar-choice',key)
-  await expect(page.locator('input[name=frame]')).toHaveValue('aurora')
-  await expect(page.locator('canvas')).toHaveCount(0)
+  await expect(portrait.locator('.avatar')).toHaveAttribute('data-character',key)
+  await expect(page.locator('[name=frame]')).toHaveValue('aurora')
+  await expect(page.locator('[data-value=Crown]')).toHaveAttribute('aria-pressed','true')
+  await expect(page.locator('.v3-stage')).toBeHidden()
  }
 })
