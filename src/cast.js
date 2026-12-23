@@ -1,33 +1,23 @@
-// Keys are the original profiles.avatar / participants.avatar enum.
-export const cast = Object.freeze({
-  book: ["orion", "Select", "Wave", "Blink", "Victory", "Blink"],
-  calculator: ["kairo", "Greet", "Greet", "Think", "Victory", "Showcase"],
-  pen: ["lynx", "Select", "Wave", "Focus", "Victory", "Present"],
-  eraser: [
-    "raven",
-    "Select",
-    "Acknowledge",
-    "Serious",
-    "Acknowledge",
-    "TacticalNod",
-  ],
-  globe: ["zyne", "Select", "Wave", "Think", "Celebrate", "Wave"],
-  lamp: ["velis", "Select", "Select", "Think", "Celebrate", "Think"],
-});
-export const cues = ["idle", "select", "hello", "reflect", "win", "sent"];
+import { registry, cues } from "./avatars.js";
+export { cues };
+export const cast = Object.fromEntries(
+  Object.entries(registry).map(([k, v]) => [k, [v.name, ...v.clips.slice(1)]]),
+);
 export function clipFor(key, cue) {
-  const index = cues.indexOf(cue);
-  return index > 0 && Object.hasOwn(cast, key) ? cast[key][index] : "Idle";
+  const entry = registry[key];
+  return entry?.animations?.includes(cue)
+    ? cue
+    : entry?.clips?.[cues.indexOf(cue)] || "Idle";
 }
 export function modelFor(key) {
-  return Object.hasOwn(cast, key) ? cast[key][0] : null;
+  return Object.hasOwn(registry, key) ? registry[key].name : null;
 }
-export function artwork(key) {
-  const model = modelFor(key);
-  return model
-    ? '<img class="portrait" alt="" draggable="false" src="./models/' +
-        model +
-        '.webp">'
+export function artwork(key, full = false) {
+  const info = registry[key];
+  return modelFor(key)
+    ? '<img class="portrait" alt="" draggable="false" src="' +
+        (full ? info.poster : info.image) +
+        '">'
     : "";
 }
 let engine,
@@ -39,26 +29,28 @@ function matchMediaSafe() {
 }
 export function refreshCast(root = document) {
   const turn = ++generation;
-  const slots = [
-    ...root.querySelectorAll(
-      "[data-cue],.avatar-card[aria-checked=true] .avatar",
-    ),
-  ].filter((el) => modelFor(el.dataset.character));
+  const still = motion?.matches || navigator.connection?.saveData;
+  const slots = [...root.querySelectorAll("[data-cue]")].filter(
+    (el) =>
+      modelFor(el.dataset.character) && (!still || el.closest(".v3-stage")),
+  );
+  const portraits = [...document.querySelectorAll(".avatar[data-look]")].filter(
+    (el) => !slots.includes(el) && !el.dataset.painted,
+  );
   engine?.keep(slots);
-  if (
-    !slots.length ||
-    motion?.matches ||
-    navigator.connection?.saveData ||
-    !window.WebGL2RenderingContext
-  )
+  if (!window.WebGL2RenderingContext) {
+    for (const slot of slots) slot.dataset.failed = "1";
     return;
+  }
+  if (!slots.length && !portraits.length) return;
   import("./stage.js")
     .then((api) => {
       if (turn !== generation) return;
       engine = api;
       api.present(slots);
+      api.portraits(portraits);
     })
-    .catch(() => {}); // The original portrait remains usable offline.
+    .catch(() => {});
 }
 export function stopCelebration() {
   document
@@ -67,8 +59,6 @@ export function stopCelebration() {
   refreshCast();
 }
 motion?.addEventListener("change", () => {
-  if (motion.matches) {
-    generation++;
-    engine?.keep([]);
-  } else refreshCast();
+  engine?.keep([]);
+  refreshCast();
 });

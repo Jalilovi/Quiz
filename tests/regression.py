@@ -73,12 +73,12 @@ class Browser:
   elif k=='user':res=auth(False)['user']
   elif k=='settings':res={'external':{'google':False}}
   elif k=='pin':self.pin=d['room_pin'];res=self.pin=='123456'
-  elif k=='join':
+  elif k in ('join','join_avatar'):
    check(d['room_pin']==self.pin,'pin')
-   self.fixture.update(avatar=d['icon'],name=d['display_name'],frame='plain')
+   self.fixture.update(avatar=d['icon'],name=d['display_name'],frame='plain',look=d.get('customization',{}))
    res=room
-  elif k=='save_profile':
-   self.profile=dict(name=d['display_name'],avatar=d['icon'],frame=d['avatar_frame'])
+  elif k=='save_avatar':
+   self.profile=dict(name=d['display_name'],avatar=d['icon'],frame=d['avatar_frame'],look=d['customization'])
   elif k=='me':res=dict(profile=self.profile,role='teacher' if self.role=='teacher' else None)
   elif k=='my_history':res=[dict(title='Kesirler',score=85,total=8,scoreVersion=2,created_at=iso())]
   elif k=='catalog':res=[dict(id='demo-m2',language='tr',languages=['tr','az','ka'],grade=6,subject='math',difficulty='normal',topic='fractions')]
@@ -115,6 +115,65 @@ class Browser:
   video=self.p.video
   self.ctx.close()
   if self.name:video.save_as(out/(self.name+'.webm'));video.delete()
+def studio(b,w):
+ t=Browser(b,w,reduce=True)
+ p=t.p
+ t.goto()
+ t.click('.v3-entry')
+ for key in ['globe','lamp','eraser','calculator','pen','book']:
+  t.click('[data-id='+key+']')
+  t.wait('.v3-stage [data-character='+key+'][data-ready]')
+ t.click('[data-value=Glasses]')
+ t.click('[data-part=fur]:nth-child(5)')
+ t.click('[data-part=eye]:nth-child(4)')
+ t.wait('.v3-stage [data-ready]')
+ p.locator('.v3-drag').press('ArrowRight')
+ check(p.locator('.v3-drag').get_attribute('aria-valuenow')=='15','rotation')
+ t.click('.v3-menu summary')
+ t.click('[data-motion=Wave]')
+ t.wait('[data-clip=Wave]')
+ t.click('.language-menu summary');t.click('[data-language=ka]')
+ t.wait('[data-id=book][aria-pressed=true]')
+ t.wait('[data-value=Glasses][aria-pressed=true]')
+ t.snap('studio-ka'+str(w))
+ t.click('.v3-save .primary')
+ t.wait('.lead-actor [data-character=book]')
+ p.reload()
+ t.wait('.lead-actor [data-character=book][data-painted]')
+ data=p.evaluate("JSON.parse(localStorage.getItem('quizoo-v3-avatar'))")
+ check(data==dict(avatar='book',look=dict(fur='#a1b6d5',eye='#67985b',gear='Glasses')),'guest save')
+ t.goto('studio')
+ t.wait('[data-value=Glasses][aria-pressed=true]')
+ t.click('[data-value=Glasses]')
+ t.wait('[data-value=""][aria-pressed=true]')
+ t.click('[data-id=eraser]')
+ t.click('.v3-save .primary')
+ t.wait('.lead-actor [data-character=eraser]')
+ p.reload()
+ t.wait('.lead-actor [data-character=eraser]')
+ t.close()
+def fps(b,w):
+ t=Browser(b,w)
+ p=t.p
+ p.add_init_script("""window.sample=[];
+ const draw=WebGL2RenderingContext.prototype.drawElements;
+ let last=-1;
+ WebGL2RenderingContext.prototype.drawElements=function(...args){
+   const now=document.timeline.currentTime;
+   if(last!==now){sample.push(now); last=now;}
+   return draw.apply(this,args);
+ };""")
+ t.goto('studio')
+ t.wait('.v3-stage [data-ready]')
+ p.wait_for_timeout(800)
+ p.evaluate('sample.length=0')
+ p.wait_for_timeout(3200)
+ frames=p.evaluate('sample.slice()')
+ check(len(frames)>1,'render events')
+ log(w,'fps',round((len(frames)-1)*1000/(frames[-1]-frames[0]),1),len(frames),'frames',frames[-1]-frames[0],'ms',
+     p.evaluate("""()=>{const g=document.querySelector('canvas').getContext('webgl2');
+     return [g.drawingBufferWidth,g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)]}"""))
+ t.close()
 def home(b,w):
  t=Browser(b,w)
  p=t.p
@@ -143,19 +202,21 @@ def profile(b,w):
  t=Browser(b,w,'student','selection' if w>700 else None)
  p=t.p
  t.goto('profile')
- t.wait('.avatar-card[aria-checked=true] [data-ready]')
+ t.wait('.v3-stage [data-ready]')
  for n in (['book','calculator','pen','eraser','globe','lamp'] if w>700 else ['book','calculator']):
-  if n!='book':t.click('[data-avatar-step="1"]')
-  t.wait('[data-avatar-choice='+n+'][aria-checked=true] [data-ready]')
+  t.click('[data-id='+n+']')
+  t.wait('.v3-stage [data-character='+n+'][data-ready]')
   t.snap('cast-'+str(w)+'-'+n,900)
   p.wait_for_timeout(450)
+ t.click('[data-value=Crown]')
  t.click('[data-frame-choice=aurora]')
  p.fill('[name=name]','Deniz')
- t.click('.character-identity .primary')
+ t.click('.v3-save .primary')
  t.wait('.desk')
  check(t.profile['avatar']==n and t.profile['frame']=='aurora','save')
  t.goto('profile')
- t.wait('[data-avatar-choice='+n+'][aria-checked=true]')
+ t.wait('[data-id='+n+'][aria-pressed=true]')
+ t.wait('[data-value=Crown][aria-pressed=true]')
  t.snap('saved'+str(w))
  t.close()
 def practice(b,w):
@@ -191,10 +252,10 @@ def guest(b,w):
  p.fill('#room-pin','123456')
  t.click('.pin-box button')
  t.wait('[data-form=guest]')
- t.click('[data-avatar-step="1"]')
+ t.click('[data-id=book]')
  p.fill('[name=name]','Ada')
  t.snap('guest'+str(w))
- t.click('.character-identity .primary')
+ t.click('.v3-save .primary')
  t.wait('.waiting-lobby [data-ready]')
  t.snap('waiting'+str(w))
  t.start()
@@ -225,7 +286,7 @@ def teacher(b,w):
  t.goto('create-room')
  t.wait('[data-form=room-saved]')
  t.snap('create'+str(w))
- t.fixture.update(roster=[dict(id=str(i),name=n,avatar=av,frame='plain',connected=True,rank=i+1,score=100-i*10,answered=True,currentCorrect=i!=2) for i,(n,av) in enumerate([('Ece','lamp'),('Arda','pen'),('Ada','globe')])])
+ t.fixture.update(roster=[dict(id=str(i),name=n,avatar=av,frame='plain',look=dict(gear=['Crown','Glasses','Beret'][i]),connected=True,rank=i+1,score=100-i*10,answered=True,currentCorrect=i!=2) for i,(n,av) in enumerate([('Ece','lamp'),('Arda','pen'),('Ada','globe')])])
  t.click('[data-form=room-saved] button')
  t.wait('.host-controls')
  t.snap('host'+str(w))
@@ -238,6 +299,8 @@ def teacher(b,w):
  t.finish();p.evaluate("window.dispatchEvent(new Event('online'))")
  t.wait('.podium')
  p.wait_for_function("document.querySelectorAll('.podium [data-ready]').length===3")
+ for selector in ['.podium .avatar','[data-player] .avatar']:
+  check(p.locator(selector).evaluate_all("xs=>xs.map(x=>JSON.parse(x.dataset.look).gear)")==['Crown','Glasses','Beret'],'roster looks')
  t.snap('podium'+str(w),950)
  p.wait_for_timeout(1700)
  t.click('[data-action=skip-podium]')
@@ -250,16 +313,16 @@ def fallback(b,w):
   t=Browser(b,w,'student',reduce=reduced,webgl=gpu)
   t.profile['avatar']='compass'
   t.goto('profile')
-  t.wait('[data-avatar-choice=compass][aria-checked=true]')
-  t.click('[data-avatar-step="1"]')
+  t.wait('[data-id=globe][aria-pressed=true]')
+  t.click('[data-id=book]')
   t.snap('fallback-'+str(reduced))
-  check(t.p.locator('canvas').count()==0,'no GPU')
+  if not gpu:check(t.p.locator('canvas').count()==0,'no GPU')
   check(t.p.locator('[name=avatar]').input_value()=='book','legacy switch')
   t.close()
 if __name__=='__main__':
  with sync_playwright() as pw:
-  b=pw.chromium.launch(channel='chrome',args=['--enable-unsafe-swiftshader'])
-  for case in sys.argv[1:] or ['home','profile','practice','guest','teacher','fallback']:
+  b=pw.chromium.launch(channel=os.getenv('QUIZOO_CHANNEL','chrome') or None,args=['--enable-unsafe-swiftshader'])
+  for case in sys.argv[1:] or ['home','studio','profile','practice','guest','teacher','fallback']:
    name,_,width=case.partition(':')
    for w in ([int(width)] if width else [1366,390]):
     try:globals()[name](b,w)

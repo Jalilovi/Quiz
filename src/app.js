@@ -1,4 +1,6 @@
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
+import { studioWords, studioForm, mountStudio } from "./studio.js";
+import { guestProfile, guestKey, resolveKey, clean } from "./avatars.js";
 import { c as createClient } from "./supabase-DGlJwokM.js";
 import { k as katex } from "./math-uLN8M5ZI.js";
 import {
@@ -180,6 +182,7 @@ const avatarKeys = Object.keys(cast),
     ka: "ქართული",
   },
   dictionary = {
+    ...studioWords,
     questionCount: ["Sual sayı", "Soru sayısı", "კითხვების რაოდენობა"],
     customCount: ["Fərdi seçim", "Özel seçim", "ინდივიდუალური არჩევანი"],
     practiceFinished: [
@@ -705,10 +708,17 @@ const link = (e, E, t = "") =>
       ? `<p class="muted loading-state" role="status">${label(e)}</p><div class="sm-skeleton skeleton" aria-hidden="true"></div><div class="sm-skeleton skeleton short" aria-hidden="true"></div>`
       : `<p class="muted">${label(e)}</p>`,
   heading = (e) => `<h1>${label(e)}</h1>`;
-function avatarMarkup(key, frame = "plain", cue = "") {
+function selected(){
+  return signedIn() ? account.profile || {avatar:"globe"} : guestProfile();
+}
+function avatarMarkup(key, frame = "plain", cue = "", look, full = !!cue) {
+  const self = page==="room" && roomState ? roomState : selected();
+  if (!Object.hasOwn(legacyIcons,key)) key=resolveKey(key);
+  const style=clean(key,look ?? (self.avatar===key ? self.look : {}));
+  const attr=Object.keys(style).length ? "data-look='"+JSON.stringify(style)+"'" : "";
   const active = modelFor(key);
   const legacy = Object.hasOwn(legacyIcons, key) ? legacyIcons[key] : "";
-  return `<span class="avatar" data-frame="${escapeHtml(frame)}" data-character="${escapeHtml(key)}" role="img" aria-label="${escapeHtml(label(key))}" ${active && cue ? 'data-cue="' + cue + '"' : ""}>${artwork(key) || legacy}</span>`;
+  return `<span class="avatar" ${attr} data-frame="${escapeHtml(frame)}" data-character="${escapeHtml(key)}" ${full ? "data-full" : ""} role="img" aria-label="${escapeHtml(label(key))}" ${active && cue ? 'data-cue="' + cue + '"' : ""}>${artwork(key,full) || legacy}</span>`;
 }
 function input(e, E, t = "", a = "") {
   return `<label>${label(e)}<input name="${E}" value="${escapeHtml(t)}" ${a}></label>`;
@@ -746,29 +756,6 @@ function framePicker(e = "plain") {
     </button>`,
       )
       .join("")}</div></fieldset>`;
-}
-function avatarPicker(e = "book", E = "plain") {
-  const t = Object.hasOwn(legacyIcons, e) ? [...avatarKeys, e] : avatarKeys,
-    a = Math.max(0, t.indexOf(e));
-  return `<fieldset class="avatar-picker" data-avatar-picker data-frame="${escapeHtml(E)}">
-    <legend class="sr-only">${label("avatar")}</legend>
-    <input type="hidden" name="avatar" value="${t[a]}">
-    <div class="avatar-stage" role="radiogroup" aria-label="${escapeHtml(label("avatar"))}"><div class="stage-halo" aria-hidden="true"></div>${t
-      .map((n, o) => {
-        const r =
-          ((o - a + t.length + Math.floor(t.length / 2)) % t.length) -
-          Math.floor(t.length / 2);
-        return `<button class="avatar-card" type="button" role="radio" data-avatar-choice="${n}" data-offset="${r}"
-        aria-label="${escapeHtml(label(n))}" aria-checked="${o === a}" tabindex="${o === a ? 0 : -1}">${avatarMarkup(n)}</button>`;
-      })
-      .join("")}</div>
-    <div class="avatar-controls">
-      <button type="button" data-avatar-step="-1" aria-label="${label("previousAvatar")}">‹</button>
-      <strong class="character-name" aria-live="polite">${label(t[a])}</strong>
-      <button type="button" data-avatar-step="1" aria-label="${label("nextAvatar")}">›</button>
-    </div>
-    <div class="avatar-positions" aria-hidden="true">${t.map((n, o) => `<i data-avatar-position ${o === a ? "data-active" : ""}></i>`).join("")}</div>
-    </fieldset>`;
 }
 function sourceMarkup(e) {
   const E = e?.source;
@@ -1095,12 +1082,12 @@ let feature = null;
 function lineup() {
   const center =
     feature ||
-    (modelFor(account.profile?.avatar) ? account.profile.avatar : "book");
+    resolveKey(selected().avatar);
   const index = avatarKeys.indexOf(center);
   const side = (step) => {
     const key =
       avatarKeys[(index + step + avatarKeys.length) % avatarKeys.length];
-    return `<button type="button" class="wing" data-side="${step}" aria-label="${label(step === 1 ? "nextAvatar" : "previousAvatar")} · ${label(key)}">${avatarMarkup(key)}</button>`;
+    return `<button type="button" class="wing" data-side="${step}" aria-label="${label(step === 1 ? "nextAvatar" : "previousAvatar")} · ${label(key)}">${avatarMarkup(key,"plain","",undefined,true)}</button>`;
   };
   return `${side(-1)}<button type="button" class="lead-actor" aria-label="${label(center)}">${avatarMarkup(center, "plain", "select")}</button>${side(1)}
  <div class="cast-control"><button type="button" data-side="-1" aria-label="${label("previousAvatar")}">‹</button><b aria-live="polite">${label(center)}</b><button type="button" data-side="1" aria-label="${label("nextAvatar")}">›</button></div>`;
@@ -1108,7 +1095,7 @@ function lineup() {
 function homeView(e) {
   const [first, ...rest] = label("heroTitle").split(" ");
   return `<section class="classroom">
-   <div class="intro"><h1>${first}<br><em>${rest.join(" ")}</em></h1><p>${label("heroHint")}</p></div>
+   <div class="intro"><h1>${first}<br><em>${rest.join(" ")}</em></h1><p>${label("heroHint")}</p><a class="v3-entry" href="#/studio">${label("studio")} <span aria-hidden="true">↗</span></a></div>
    <div class="theatre">
      <svg class="sky" viewBox="0 0 480 360" fill="none" aria-hidden="true">
        <circle cx="239" cy="181" r="150" fill="#dacfff" fill-opacity=".10"/>
@@ -1207,15 +1194,10 @@ function createRoomView(e) {
   </div>`
   );
 }
-function profileView(e = {}, E = !1, t = null) {
-  return `<div class="profile-space ${E ? "guest-space" : ""}"><div class="profile-heading">${heading(E ? "guest" : "profile")}</div>
-    <form data-form="${E ? "guest" : "profile"}" class="character-studio">
-      ${avatarPicker(e.avatar, e.frame)}
-      <div class="character-identity"><h2>${label("characterIdentity")}</h2>
-        ${input("name", "name", e.name, 'required maxlength="60" autocomplete="nickname"')}
-        ${E ? "" : framePicker(e.frame)}
-        ${submit(E ? "join" : "save")}</div>
-    </form><div data-profile-history>${t ? historyView(t) : ""}</div></div>`;
+function profileView(e = {}, E = false, t = null) {
+  const identity=input("name","name",e.name,'required maxlength="60" autocomplete="nickname"')+(E?"":framePicker(e.frame));
+  return studioForm(E?guestProfile():e,label,E?"guest":"profile",identity)+
+    `<div data-profile-history>${t?historyView(t):""}</div>`;
 }
 function historyView(e) {
   const E = new Intl.DateTimeFormat(preferences.language, {
@@ -1411,7 +1393,7 @@ function practiceView(e, E, t) {
         100,
         e.review,
         e.items.length,
-        t?.avatar ?? "book",
+        t?.avatar ?? selected().avatar,
         t?.frame ?? "plain",
         null,
         !0,
@@ -1425,7 +1407,7 @@ function practiceView(e, E, t) {
   return (
     heading("practice") +
     card(
-      `${questionHeader(e.position + 1, e.items.length, null, true, t?.avatar ?? "book", n ? (n.choice === n.correct ? "win" : "reflect") : E != null ? "sent" : "idle")}
+      `${questionHeader(e.position + 1, e.items.length, null, true, t?.avatar ?? selected().avatar, n ? (n.choice === n.correct ? "win" : "reflect") : E != null ? "sent" : "idle")}
     <div class="question-stage">${promptMarkup(a)}</div>
     ${choices(a, n?.choice ?? E, "practice-answer", !!n || E != null)}
     ${E != null ? feedbackMarkup("sending") : ""}
@@ -1556,7 +1538,7 @@ function podium(e, E) {
       .slice(0, 3)
       .map(
         (t) => `<li>
-      ${avatarMarkup(t.avatar, t.frame, "win")}<div class="step"><span class="podium-rank">${label("rank")} ${t.rank}</span>
+      ${avatarMarkup(t.avatar, t.frame, "win", t.look || {})}<div class="step"><span class="podium-rank">${label("rank")} ${t.rank}</span>
       <strong>${escapeHtml(t.name)}</strong><span>${label("score")} ${scoreText(t.score, E)}</span></div>
     </li>`,
       )
@@ -1640,7 +1622,7 @@ function hostRoom(e, E, t, a = "") {
     r +
     `<div class="${n ? "host-room-layout" : ""}">` +
     card(
-      `${n && (e.phase === "lobby" || E.countdown) ? avatarMarkup(account.profile?.avatar ?? "book", "plain", "idle") : ""}<h1>${escapeHtml(e.title)}</h1>
+      `${n && (e.phase === "lobby" || E.countdown) ? avatarMarkup(selected().avatar, "plain", "idle") : ""}<h1>${escapeHtml(e.title)}</h1>
     ${
       n
         ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div></div>
@@ -1669,7 +1651,7 @@ function hostRoom(e, E, t, a = "") {
               .map(
                 (
                   f,
-                ) => `<li data-player="${escapeHtml(f.id)}" data-name="${escapeHtml(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${avatarMarkup(f.avatar, f.frame)}
+                ) => `<li data-player="${escapeHtml(f.id)}" data-name="${escapeHtml(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${avatarMarkup(f.avatar, f.frame, "", f.look || {})}
         <div><strong>${escapeHtml(f.name)}</strong>${f.guest ? `<small>${label("guest")}</small>` : ""}</div></div>
         ${
           e.phase === "lobby"
@@ -1778,89 +1760,6 @@ function playMusic(e) {
       t++);
   }, 480);
 }
-const M1 = matchMedia("(prefers-reduced-motion: reduce)"),
-  pickers = new WeakMap(),
-  modulo = (e, E) => ((e % E) + E) % E,
-  wrapPosition = (e, E) => modulo(e + E / 2, E) - E / 2;
-function spacing(e) {
-  return Math.max(76, Math.min(187, e.stage.clientWidth * 0.32));
-}
-function positionCards(e) {
-  e.cards.forEach((E, t) => {
-    const a = wrapPosition(t - e.position, e.cards.length),
-      n = Math.abs(a),
-      o = 1 - Math.exp(-n * 0.78),
-      r = a * e.step,
-      l = -305 * o,
-      d = -Math.sign(a) * 64 * o,
-      y = 1 - 0.39 * o;
-    ((E.style.transform = `translate3d(${r.toFixed(2)}px,${(o * 16).toFixed(2)}px,${l.toFixed(2)}px) rotateY(${d.toFixed(2)}deg) scale(${y.toFixed(3)})`),
-      (E.style.opacity = String(
-        Math.max(
-          0,
-          Math.min(
-            1 - 0.43 * o,
-            (Math.min(2.35, e.cards.length / 2) - n) * 1.35,
-          ),
-        ),
-      )),
-      (E.style.zIndex = String(100 - Math.round(n * 25))),
-      (E.style.pointerEvents = n < 1.8 ? "" : "none"));
-  });
-}
-function selectAvatar(e, E, t) {
-  const a = modulo(Math.round(E), e.cards.length),
-    n = e.cards[a];
-  return (
-    (e.input.value = n.dataset.avatarChoice),
-    (e.name.textContent = n.getAttribute("aria-label")),
-    e.cards.forEach((o, r) => {
-      const l = wrapPosition(r - a, e.cards.length);
-      ((o.dataset.offset = String(l)),
-        o.setAttribute("aria-checked", String(r === a)),
-        (o.tabIndex = r === a ? 0 : -1),
-        e.positions[r].toggleAttribute("data-active", r === a));
-    }),
-    queueMicrotask(() => {
-      if (n.isConnected) refreshCast(view);
-    }),
-    t &&
-      n.focus({
-        preventScroll: !0,
-      }),
-    n
-  );
-}
-function stopSlide(e) {
-  (cancelAnimationFrame(e.animation), (e.animation = 0));
-}
-function movePicker(e, E, t = !1, a = 0) {
-  stopSlide(e);
-  const n = e.target !== E;
-  e.target = E;
-  const o = selectAvatar(e, E, t);
-  if (M1.matches) {
-    ((e.position = E), positionCards(e));
-    return;
-  }
-  let r = a,
-    l = performance.now();
-  const d = (y) => {
-    if (((e.animation = 0), !e.stage.isConnected)) return;
-    let $ = Math.min(0.035, (y - l) / 1e3);
-    for (l = y; $ > 0;) {
-      const b = Math.min(0.008333333333333333, $);
-      ((r += ((E - e.position) * 325 - r * 30) * b),
-        (e.position += r * b),
-        ($ -= b));
-    }
-    (M1.matches || (Math.abs(E - e.position) < 0.001 && Math.abs(r) < 0.03)
-      ? (e.position = E)
-      : (e.animation = requestAnimationFrame(d)),
-      positionCards(e));
-  };
-  e.animation = requestAnimationFrame(d);
-}
 function chooseFrame(e, E) {
   const t = e.closest("form").querySelector('input[name="frame"]');
   (t && (t.value = E),
@@ -1871,146 +1770,6 @@ function chooseFrame(e, E) {
       .forEach((a) =>
         a.setAttribute("aria-pressed", String(a.dataset.frameChoice === E)),
       ));
-}
-function initPicker(e) {
-  if (!e) return;
-  const E = e.querySelector('input[name="avatar"]'),
-    t = [...e.querySelectorAll("[data-avatar-choice]")],
-    a = Math.max(
-      0,
-      t.findIndex((r) => r.dataset.avatarChoice === E.value),
-    ),
-    n = pickers.get(e);
-  n && stopSlide(n);
-  const o = {
-    input: E,
-    cards: t,
-    stage: e.querySelector(".avatar-stage"),
-    name: e.querySelector(".character-name"),
-    positions: [...e.querySelectorAll("[data-avatar-position]")],
-    position: a,
-    target: a,
-    animation: 0,
-    suppressClickUntil: 0,
-  };
-  ((o.step = spacing(o)),
-    pickers.set(e, o),
-    chooseFrame(
-      e,
-      e.closest("form").querySelector('input[name="frame"]')?.value ?? "plain",
-    ),
-    selectAvatar(o, a, !1),
-    positionCards(o));
-}
-function bindPickers(e) {
-  let E;
-  const t = () => {
-    e.querySelectorAll("[data-avatar-picker]").forEach((n) => {
-      const o = pickers.get(n);
-      o && ((o.step = spacing(o)), positionCards(o));
-    });
-  };
-  (addEventListener("resize", t),
-    e.addEventListener("click", (n) => {
-      const o = n.target.closest("[data-frame-choice]");
-      if (o) {
-        chooseFrame(
-          o.closest("form").querySelector("[data-avatar-picker]"),
-          o.dataset.frameChoice,
-        );
-        return;
-      }
-      const r = n.target.closest("[data-avatar-step],[data-avatar-choice]");
-      if (!r) return;
-      const l = pickers.get(r.closest("[data-avatar-picker]"));
-      if (!l || (n.detail > 0 && performance.now() < l.suppressClickUntil))
-        return;
-      const d = l.cards.indexOf(r),
-        y =
-          d === -1
-            ? Number(r.dataset.avatarStep)
-            : wrapPosition(d - l.target, l.cards.length);
-      movePicker(l, l.target + y, d !== -1);
-    }),
-    e.addEventListener("keydown", (n) => {
-      const o = n.target.closest("[data-avatar-choice]");
-      if (!o) return;
-      const r = pickers.get(o.closest("[data-avatar-picker]"));
-      if (!r) return;
-      const l = r.cards.length,
-        d = {
-          ArrowLeft: -1,
-          ArrowUp: -1,
-          ArrowRight: 1,
-          ArrowDown: 1,
-          Home: wrapPosition(-r.target, l),
-          End: wrapPosition(l - 1 - r.target, l),
-        };
-      Object.hasOwn(d, n.key) &&
-        (n.preventDefault(), movePicker(r, r.target + d[n.key], !0));
-    }),
-    e.addEventListener("pointerdown", (n) => {
-      const o = n.target.closest(".avatar-stage");
-      if (!o || !n.isPrimary || n.button !== 0) return;
-      const r = pickers.get(o.closest("[data-avatar-picker]"));
-      r &&
-        (E = {
-          picker: r,
-          id: n.pointerId,
-          x: n.clientX,
-          y: n.clientY,
-          start: r.position,
-        });
-    }),
-    e.addEventListener("pointermove", (n) => {
-      if (!E || n.pointerId !== E.id || !E.picker.stage.isConnected) return;
-      const { picker: o } = E,
-        r = E.x - n.clientX;
-      if (!E.captured) {
-        if (Math.abs(r) <= 9 || Math.abs(r) < Math.abs(n.clientY - E.y)) return;
-        (stopSlide(o), (E.captured = !0));
-        const l = {
-          time: n.timeStamp,
-          value: r,
-        };
-        ((E.recent = [l]), o.stage.setPointerCapture(n.pointerId));
-      }
-      ((E.recent = E.recent.filter((l) => n.timeStamp - l.time < 110)),
-        E.recent.push({
-          time: n.timeStamp,
-          value: r,
-        }),
-        M1.matches || ((o.position = E.start + r / o.step), positionCards(o)));
-    }));
-  const a = (n) => {
-    if (!E || n.pointerId !== E.id) return;
-    const { picker: o, x: r, recent: l, captured: d, start: y } = E;
-    if (
-      (n.type === "lostpointercapture" && n.target !== o.stage) ||
-      ((E = null), !d || !o.stage.isConnected)
-    )
-      return;
-    if (
-      ((o.suppressClickUntil = performance.now() + 260), n.type !== "pointerup")
-    ) {
-      movePicker(o, o.target);
-      return;
-    }
-    const $ = (r - n.clientX) / o.step,
-      b = l.at(-1),
-      B = l[0],
-      e1 =
-        n.timeStamp - b.time < 85 && b.time > B.time
-          ? (((b.value - B.value) / o.step) * 1e3) / (b.time - B.time)
-          : 0,
-      f = M1.matches ? 0 : Math.max(-0.42, Math.min(0.42, e1 * 0.085)),
-      s = Math.round(y + $ + f),
-      k = s === o.target && Math.abs($) > 0.38 ? o.target + Math.sign($) : s;
-    movePicker(o, k, !1, Math.max(-12, Math.min(12, e1)));
-  };
-  (e.addEventListener("pointerup", a),
-    e.addEventListener("pointercancel", a),
-    e.addEventListener("lostpointercapture", a));
 }
 function animateProgress(e, E) {
   const t = e.querySelector("[data-practice-progress]");
@@ -2261,7 +2020,10 @@ const header = app.querySelector("header"),
   footer = app.querySelector("footer"),
   view = app.querySelector("#view"),
   noticeRegion = app.querySelector("#notice");
-bindPickers(app);
+app.addEventListener("click",event=>{
+  const frame=event.target.closest("[data-frame-choice]");
+  if(frame)chooseFrame(frame.closest("form").querySelector(".v3-stage"),frame.dataset.frameChoice);
+});
 bindMenus(header, changeLanguage);
 app.addEventListener("click", (event) => {
   const control = event.target.closest("[data-side]");
@@ -2364,7 +2126,7 @@ function renderProfileLink() {
       : page === "room" && session?.user?.is_anonymous
         ? ""
         : "login",
-    a = JSON.stringify([t, E?.avatar, E?.frame, page === t]);
+    a = JSON.stringify([t, E?.avatar, E?.frame, E?.look, page === t]);
   e.dataset.state !== a &&
     ((e.dataset.state = a),
     (e.innerHTML = t
@@ -2392,8 +2154,8 @@ function setView(e, E = "") {
     ? o.removeAttribute("aria-current")
     : o.setAttribute("aria-current", "page"),
     (view.innerHTML = e),
-    view.querySelectorAll("[data-avatar-picker]").forEach(initPicker));
-  if (!view.querySelector("[data-avatar-picker]")) refreshCast(view);
+    mountStudio(view.querySelector("form.v3"),label));
+  if (!view.querySelector("form.v3")) refreshCast(view);
   feedback(view);
   const r = [page, routeId, E].join(":");
   r !== $8
@@ -2403,7 +2165,7 @@ function setView(e, E = "") {
         (reveal(view),
         view
           .querySelectorAll(
-            ".path,.profile-heading,.character-studio,.auth-card,.quiz-card,.podium-card,.desk",
+            ".path,.profile-heading,.v3,.auth-card,.quiz-card,.podium-card,.desk",
           )
           .forEach((y, $) =>
             y.animate(
@@ -2536,6 +2298,9 @@ function render() {
       break;
     case "reset-password":
       e = signedIn() ? passwordView() : authView("recovery", authEmail);
+      break;
+    case "studio":
+      e = signedIn() ? profileView(account.profile ?? {}) : studioForm(guestProfile(),label,"localAvatar","");
       break;
     case "profile":
       e = signedIn()
@@ -2718,6 +2483,7 @@ function render() {
   );
 }
 async function loadAccount() {
+  feature=null;
   ((account = signedIn() ? await rpc("me") : {}), renderProfileLink());
 }
 async function loadDashboard(e) {
@@ -2811,7 +2577,7 @@ async function route() {
   (["practice", "library"].includes(page) &&
     (catalog = newCatalog(page === "library")),
     page !== "practice" && (practice = null));
-  const E = ["home", "login", "create-room", "profile"];
+  const E = ["home", "login", "create-room", "profile","studio"];
   if (
     E.includes(view.dataset.page) &&
     E.includes(page || "home") &&
@@ -2902,8 +2668,13 @@ async function route() {
 function clearPending() {
   ((pendingPin = null), sessionStorage.removeItem("quiz-pending-pin"));
 }
-async function joinRoom(e, E = null, t = null) {
-  const a = await rpc("join", {
+function saveGuest(e){
+  localStorage.setItem(guestKey,JSON.stringify({avatar:e.avatar,look:clean(e.avatar,JSON.parse(e.look))}));
+  feature=null;
+}
+async function joinRoom(e, E = null, t = null, customization = null) {
+  const a = await rpc(customization ? "join_avatar" : "join", {
+    ...(customization ? {customization} : {}),
     room_pin: e,
     display_name: E,
     icon: t,
@@ -2957,9 +2728,17 @@ const forms = {
       await afterSignIn(E.session);
     },
     pin: async (e) => checkPin(e.pin),
-    guest: async (e) => joinRoom(routeId, e.name, e.avatar),
+    localAvatar: async e=>{
+      saveGuest(e);
+      navigate("");
+    },
+    guest: async e=>{
+      saveGuest(e);
+      await joinRoom(routeId,e.name,e.avatar,guestProfile().look);
+    },
     profile: async (e) => {
-      (await rpc("save_profile", {
+      (await rpc("save_avatar", {
+        customization: clean(e.avatar,JSON.parse(e.look)),
         display_name: e.name,
         icon: e.avatar,
         avatar_frame: e.frame,
@@ -3174,7 +2953,7 @@ const actions = {
       }),
     ),
       (session = null),
-      (account = {}),
+      (account = {}), (feature = null),
       (draft = null),
       (authEmail = ""),
       (authMode = "login"),
@@ -3520,7 +3299,7 @@ function changeLanguage(e) {
     [...view.querySelectorAll("input, textarea, select")].forEach((t, a) => {
       E[a] && ([t.value, t.checked] = E[a]);
     }),
-    view.querySelectorAll("[data-avatar-picker]").forEach(initPicker),
+    view.querySelector("form.v3")?.dispatchEvent(new Event("restore")),
     header.querySelector(".language-menu summary").focus(),
     motionQuery.matches ||
       view.animate(
