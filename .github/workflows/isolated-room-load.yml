@@ -1,0 +1,53 @@
+name: Isolated Quizoo room load
+on:
+  pull_request:
+    branches: [main]
+    paths: [ '.github/workflows/isolated-room-load.yml', 'scripts/isolated-room-load.mjs', 'src/room-sync.js' ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      QUIZOO_LOAD_TEACHER_EMAIL: local-pilot@example.test
+      QUIZOO_LOAD_TEACHER_PASSWORD: Local-only-Pilot-492!
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '^2'
+      - name: Boot disposable backend and seed teacher
+        run: |
+          # Only this temporary runner needs additional anonymous sign-ins.
+          sed -i 's/^anonymous_users = 60$/anonymous_users = 100/' supabase/config.toml
+          supabase start
+          eval "$(supabase status -o env 2>/dev/null | grep -E '^(API_URL|PUBLISHABLE_KEY|ANON_KEY|SECRET_KEY|SERVICE_ROLE_KEY)=')"
+          test "$API_URL" = 'http://127.0.0.1:54321'
+          export LOCAL_API_URL="$API_URL" LOCAL_ADMIN_KEY="${SECRET_KEY:-$SERVICE_ROLE_KEY}"
+          node --input-type=module <<'JS'
+          import { createClient } from '@supabase/supabase-js'
+          const {LOCAL_API_URL,LOCAL_ADMIN_KEY,QUIZOO_LOAD_TEACHER_EMAIL,QUIZOO_LOAD_TEACHER_PASSWORD}=process.env;
+          const admin=createClient(LOCAL_API_URL,LOCAL_ADMIN_KEY,{auth:{persistSession:false}});
+          const {error}=await admin.auth.admin.createUser({email:QUIZOO_LOAD_TEACHER_EMAIL,password:QUIZOO_LOAD_TEACHER_PASSWORD,email_confirm:true});
+          if(error) throw error;
+          JS
+          container="$(docker ps --filter 'name=^/supabase_db_' --format '{{.Names}}')"
+          test -n "$container"
+          docker exec "$container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "insert into quiz_private.roles (user_id, role) select id, 'teacher' from auth.users where email='local-pilot@example.test'; insert into quiz_private.profiles (user_id, name, avatar) select id, 'Pilot Teacher', 'book' from auth.users where email='local-pilot@example.test';"
+          printf 'QUIZOO_LOAD_URL=%s\nQUIZOO_LOAD_PUBLIC_KEY=%s\n' "$API_URL" "${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
+      - name: Verify close and final-score transaction ordering
+        run: node scripts/isolated-room-race.mjs
+      - name: Run 25, 50 and 75 player stages
+        run: node scripts/isolated-room-load.mjs
+      - name: Discard disposable database
+        if: always()
+        run: supabase stop --no-backup
