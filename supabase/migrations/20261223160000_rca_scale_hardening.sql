@@ -3,8 +3,8 @@ begin;
 -- Quizoo V3 scale hardening (prepared locally after load test LT-20261223T144122Z-3162).
 --
 -- Goals:
---   1. Remove the quiz_answer -> quiz_advance row-lock convoy without weakening
---      server-side deadline enforcement, idempotency or scoring.
+--   1. Preserve answer/room transition atomicity while avoiding obviously early
+--      advance lock requests; retain strict server deadlines and scoring.
 --   2. Add a Broadcast-based room revision channel (transactional outbox in
 --      realtime.messages) that coexists with the existing postgres_changes feed
 --      so old cached clients keep working during a rolling deployment.
@@ -14,14 +14,12 @@ begin;
 -- Existing RPC signatures, SECURITY DEFINER + search_path settings, grants and
 -- return shapes are preserved.
 
--- 1) quiz_answer: plain read of the room row instead of FOR SHARE.
---    With FOR SHARE, many student answer transactions accumulated share locks on
---    the same room row. quiz_advance() then waited for FOR UPDATE, and new share
---    lock requests queued behind the waiting writer (PostgreSQL lock queue), so
---    answers that arrived around the timer boundary could pile up behind the
---    advance and later see answer_closed. A plain MVCC read is sufficient: the
---    answer is accepted only if the room snapshot it read was in the right
---    question and clock_timestamp() was inside [starts_at, ends_at).
+-- 1) Preserve FOR SHARE in quiz_answer: accepted answers and room close/final
+--    must serialize. A real isolated concurrency regression reproduced finished
+--    scores becoming stale when the room read was unlocked (PR #3).
+--    Avoid lock queues from obvious early teacher advance retries by checking
+--    the timer before attempting FOR UPDATE, and repeat the authorization and
+--    timing checks under the lock. No client-side deadline tolerance.
 create or replace function public.quiz_answer(room uuid, question_position integer, selected integer) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare r quiz_private.rooms;
@@ -31,7 +29,7 @@ declare checked_at timestamptz;
 begin
   select id into participant from quiz_private.participants where room_id = room and user_id = auth.uid();
   if not found then raise exception 'forbidden'; end if;
-  select * into r from quiz_private.rooms where id = room;
+  select * into r from quiz_private.rooms where id = room for share;
   select choice into saved from quiz_private.answers where participant_id = participant and position = question_position;
   if found then return saved; end if;
   if selected is null or selected not between 0 and 3 then raise exception 'invalid_choice'; end if;
@@ -46,6 +44,32 @@ begin
   return saved;
 end
 $$;
+
+-- Early requests must not wait for a room lock while the answer window remains open.
+create or replace function public.quiz_advance(room uuid, expected integer) returns void
+language plpgsql security definer set search_path = '' as $
+declare r quiz_private.rooms;
+declare start_time timestamptz;
+begin
+  if not quiz_private.has_role('teacher') then raise exception 'forbidden'; end if;
+  select * into r from quiz_private.rooms where id = room and teacher_id = auth.uid();
+  if not found then raise exception 'forbidden'; end if;
+  if r.phase not in ('lobby','question') or expected is distinct from r.position
+    or (r.phase = 'question' and clock_timestamp() < r.ends_at) then raise exception 'room_changed'; end if;
+  select * into r from quiz_private.rooms where id = room and teacher_id = auth.uid() for update;
+  if not found then raise exception 'forbidden'; end if;
+  if r.phase not in ('lobby','question') or expected is distinct from r.position
+    or (r.phase = 'question' and clock_timestamp() < r.ends_at) then raise exception 'room_changed'; end if;
+  if r.position = jsonb_array_length(r.questions) then
+    update quiz_private.rooms set phase = 'finished' where id = room;
+  else
+    start_time := clock_timestamp() + case when r.position = 0 then interval '3 seconds' else interval '0 seconds' end;
+    update quiz_private.rooms set phase = 'question', position = r.position + 1, starts_at = start_time,
+      ends_at = start_time + make_interval(secs => (r.questions->r.position->>'seconds')::integer) where id = room;
+  end if;
+  update public.quiz_room_feed set revision = revision + 1 where room_id = room;
+end
+$;
 
 -- 2) quiz_student_room: refresh presence at most once per 15 seconds instead of
 --    every 8 seconds. Polling clients that stay in lobby/question still produce
