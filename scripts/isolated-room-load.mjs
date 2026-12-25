@@ -70,6 +70,9 @@ try {
         if(shouldPollRoom({now:Date.now(),lastSync:p.lastSync,delay,ends:p.state?.ends,offset:p.offset,jitter:p.jitter,phase,host:false})) void refresh(p);
       },250)); }
       await until(()=>players.every(p=>p.state?.phase==='lobby'),20000,'initial room snapshots');
+      // SUBSCRIBED acknowledges the channel, not necessarily the replication cursor.
+      // Model the teacher's brief lobby readiness check before starting question 1.
+      await sleep(2500);
       for(let position=0;position<4;position++) {
         await rpc(teacher,'advance',{room,expected:position});
         const s=await rpc(teacher,'host_room',{room});
