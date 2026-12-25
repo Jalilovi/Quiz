@@ -1,4 +1,5 @@
 import { createRoomSyncGate, roomPollDelay, shouldPollRoom } from "./room-sync.js";
+import { isGuestSignInRateLimited } from "./guest-sign-in.js";
 import { studioWords, studioForm, mountStudio } from "./studio.js";
 import { guestProfile, guestKey, resolveKey, clean } from "./avatars.js";
 import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1/continuity.js"
@@ -308,6 +309,11 @@ const avatarKeys = Object.keys(cast),
       "E-poçt limiti dolub. Bir az gözləyib yenidən cəhd et.",
       "E-posta sınırına ulaşıldı. Biraz bekleyip tekrar dene.",
       "ელფოსტის ლიმიტი ამოიწურა. ცოტა მოიცადე და ხელახლა სცადე.",
+    ],
+    guestRateLimit: [
+      "Bu şəbəkədən çox sayda yeni qonaq giriş edib. Mövcud hesabınla daxil ol və ya müəllimə xəbər ver.",
+      "Bu ağdan çok fazla yeni misafir giriş yaptı. Mevcut hesabınla giriş yap veya öğretmenine haber ver.",
+      "ამ ქსელიდან ბევრი ახალი სტუმარი შემოვიდა. შედი არსებული ანგარიშით ან შეატყობინე მასწავლებელს.",
     ],
     emailDeliveryError: [
       "Təsdiq məktubunu göndərmək mümkün olmadı. E-poçt ünvanını yoxla və bir az sonra yenidən cəhd et.",
@@ -2676,13 +2682,18 @@ async function joinRoom(e, E = null, t = null, customization = null) {
   (clearPending(), navigate("room/" + a));
 }
 async function checkPin(e) {
-  if (
-    (session ||
-      ({ session: session } = await unwrap(supabase?.auth.signInAnonymously())),
-    !(await rpc("pin", {
-      room_pin: e,
-    })))
-  ) {
+  if (!session) {
+    try {
+      ({ session: session } = await unwrap(supabase?.auth.signInAnonymously()));
+    } catch (error) {
+      if (isGuestSignInRateLimited(error)) {
+        notifyUser("guestRateLimit");
+        return;
+      }
+      throw error;
+    }
+  }
+  if (!(await rpc("pin", { room_pin: e }))) {
     notifyUser("pinError");
     return;
   }
