@@ -61,7 +61,7 @@ try {
       await Promise.all(players.map(p=>new Promise((resolve,reject)=>{
         const limit=setTimeout(()=>reject(new Error('Realtime subscribe timeout')),20000);
         p.channel=p.api.channel(`pilot-${room}-${p.i}`).on('postgres_changes',{schema:'public',table:'quiz_room_feed',event:'UPDATE',filter:`room_id=eq.${room}`},event=>{
-          p.events.add(event.new.revision); void refresh(p,true);
+          p.events.add(Number(event.new.revision)); void refresh(p,true);
         }).subscribe(status=>{p.connected=status==='SUBSCRIBED';if(p.connected){clearTimeout(limit);resolve();}else if(['CHANNEL_ERROR','TIMED_OUT'].includes(status)){clearTimeout(limit);reject(new Error(status));}});
       })));
       for(const p of players) { void refresh(p); timers.push(setInterval(()=>{
@@ -77,13 +77,17 @@ try {
         else assert.equal(s.phase,'finished');
       }
       await until(()=>players.every(p=>p.state?.phase==='finished'),20000,'final snapshots');
+      // A poll may observe the terminal state before the final Realtime event
+      // is delivered. Give events a bounded drain window, without forgiving losses.
+      await until(()=>players.every(p=>[1,2,3,4].every(rev=>p.events.has(rev))),8000,'Realtime drain').catch(()=>{});
       const host=await rpc(teacher,'host_room',{room});
       for(const p of players) allTimes.push(...p.latencies);
       allTimes.sort((a,b)=>a-b);
       const errors=players.flatMap(p=>p.errors), answerCount=players.reduce((sum,p)=>sum+p.answers.length,0);
-      const events=players.reduce((sum,p)=>sum+p.events.size,0);
+      const revisionCounts=[1,2,3,4].map(rev=>players.filter(p=>p.events.has(rev)).length);
+      const events=revisionCounts.reduce((sum,count)=>sum+count,0);
       const scoreMismatch=players.filter(p=>p.state.score!==3 || p.state.review.some(r=>r.choice!==2)).length;
-      const report={size,answers:answerCount,expectedAnswers:3*size,events,expectedEvents:4*size,scoreMismatch,hostScoreMismatch:host.roster.filter(p=>Number(p.score)!==3).length,roster:host.roster.length,p95Ms:Math.round(allTimes[Math.ceil(allTimes.length*.95)-1]),errors};
+      const report={size,answers:answerCount,expectedAnswers:3*size,events,expectedEvents:4*size,revisionCounts,scoreMismatch,hostScoreMismatch:host.roster.filter(p=>Number(p.score)!==3).length,roster:host.roster.length,p95Ms:Math.round(allTimes[Math.ceil(allTimes.length*.95)-1]),errors};
       console.log(JSON.stringify(report));
       assert.equal(report.answers,3*size,'Lost answer');
       assert.equal(errors.length,0,'RPC errors');
