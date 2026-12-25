@@ -44,6 +44,8 @@ jobs:
           test -n "$container"
           docker exec "$container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "insert into quiz_private.roles (user_id, role) select id, 'teacher' from auth.users where email='local-pilot@example.test'; insert into quiz_private.profiles (user_id, name, avatar) select id, 'Pilot Teacher', 'book' from auth.users where email='local-pilot@example.test';"
           printf 'QUIZOO_LOAD_URL=%s\nQUIZOO_LOAD_PUBLIC_KEY=%s\n' "$API_URL" "${PUBLISHABLE_KEY:-$ANON_KEY}" >> "$GITHUB_ENV"
+      - name: Verify close and final-score transaction ordering
+        run: node scripts/isolated-room-race.mjs
       - name: Run 25, 50 and 75 player stages
         run: node scripts/isolated-room-load.mjs
       - name: Discard disposable database
