@@ -35,6 +35,7 @@ try {
     const allTimes=[];
     const timed=async(p,name,args)=>{const started=performance.now();try{return await rpc(p.api,name,args);}finally{p.latencies.push(performance.now()-started);}};
     let stopped=false;
+    const legacyEvents=new Set(); let legacyChannel;
     async function refresh(p,urgent=false) {
       if(stopped || !p.gate.begin(urgent)) return;
       p.lastSync=Date.now(); const sent=p.lastSync;
@@ -58,12 +59,19 @@ try {
     }
     try {
       await Promise.all(players.map(async p=>assert.equal(await rpc(p.api,'join',{room_pin:pin,display_name:`Pilot ${p.i}`,icon:'book'}),room)));
+      await Promise.all(players.map(p=>p.api.realtime.setAuth()));
       await Promise.all(players.map(p=>new Promise((resolve,reject)=>{
         const limit=setTimeout(()=>reject(new Error('Realtime subscribe timeout')),20000);
-        p.channel=p.api.channel(`pilot-${room}-${p.i}`).on('postgres_changes',{schema:'public',table:'quiz_room_feed',event:'UPDATE',filter:`room_id=eq.${room}`},event=>{
-          p.events.add(Number(event.new.revision)); void refresh(p,true);
+        p.channel=p.api.channel(`room:${room}`,{config:{private:true}}).on('broadcast',{event:'UPDATE'},event=>{
+          const row=event?.payload?.record ?? event?.payload?.new ?? event?.new;
+          if(row?.room_id!==room || !Number.isFinite(Number(row?.revision))) {p.errors.push({kind:'broadcast',error:'Missing expected room revision'});return;}
+          p.events.add(Number(row.revision)); void refresh(p,true);
         }).subscribe(status=>{p.connected=status==='SUBSCRIBED';if(p.connected){clearTimeout(limit);resolve();}else if(['CHANNEL_ERROR','TIMED_OUT'].includes(status)){clearTimeout(limit);reject(new Error(status));}});
       })));
+      await new Promise((resolve,reject)=>{
+        const limit=setTimeout(()=>reject(new Error('Legacy teacher subscribe timeout')),20000);
+        legacyChannel=teacher.channel(`legacy-${room}`).on('postgres_changes',{schema:'public',table:'quiz_room_feed',event:'UPDATE',filter:`room_id=eq.${room}`},e=>legacyEvents.add(Number(e.new.revision))).subscribe(status=>{if(status==='SUBSCRIBED'){clearTimeout(limit);resolve();}else if(['CHANNEL_ERROR','TIMED_OUT'].includes(status)){clearTimeout(limit);reject(new Error(status));}});
+      });
       for(const p of players) { void refresh(p); timers.push(setInterval(()=>{
         const phase=p.state?.phase; if(['finished','closed'].includes(phase))return;
         const delay=roomPollDelay({phase,hasQuestion:!!p.state?.question,connected:p.connected,jitter:p.jitter});
@@ -83,6 +91,7 @@ try {
       // A poll may observe the terminal state before the final Realtime event
       // is delivered. Give events a bounded drain window, without forgiving losses.
       await until(()=>players.every(p=>[1,2,3,4].every(rev=>p.events.has(rev))),8000,'Realtime drain').catch(()=>{});
+      await until(()=>[1,2,3,4].every(rev=>legacyEvents.has(rev)),8000,'Legacy Postgres Changes drain');
       const host=await rpc(teacher,'host_room',{room});
       for(const p of players) allTimes.push(...p.latencies);
       allTimes.sort((a,b)=>a-b);
@@ -90,7 +99,7 @@ try {
       const revisionCounts=[1,2,3,4].map(rev=>players.filter(p=>p.events.has(rev)).length);
       const events=revisionCounts.reduce((sum,count)=>sum+count,0);
       const scoreMismatch=players.filter(p=>p.state.score!==3 || p.state.review.some(r=>r.choice!==2)).length;
-      const report={size,answers:answerCount,expectedAnswers:3*size,events,expectedEvents:4*size,revisionCounts,scoreMismatch,hostScoreMismatch:host.roster.filter(p=>Number(p.score)!==3).length,roster:host.roster.length,p95Ms:Math.round(allTimes[Math.ceil(allTimes.length*.95)-1]),errors};
+      const report={size,legacyEvents:legacyEvents.size,answers:answerCount,expectedAnswers:3*size,events,expectedEvents:4*size,revisionCounts,scoreMismatch,hostScoreMismatch:host.roster.filter(p=>Number(p.score)!==3).length,roster:host.roster.length,p95Ms:Math.round(allTimes[Math.ceil(allTimes.length*.95)-1]),errors};
       console.log(JSON.stringify(report));
       assert.equal(report.answers,3*size,'Lost answer');
       assert.equal(errors.length,0,'RPC errors');
@@ -101,6 +110,7 @@ try {
       assert(report.p95Ms<=5000,'RPC p95 above 5s');
     } finally {
       stopped=true; timers.forEach(clearInterval);
+      if(legacyChannel) await teacher.removeChannel(legacyChannel);
       await Promise.allSettled(players.filter(p=>p.channel).map(p=>p.api.removeChannel(p.channel)));
     }
   }
