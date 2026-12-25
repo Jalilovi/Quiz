@@ -1,3 +1,4 @@
+import { createRoomSyncGate, roomPollDelay, shouldPollRoom } from "./room-sync.js";
 import { studioWords, studioForm, mountStudio } from "./studio.js";
 import { guestProfile, guestKey, resolveKey, clean } from "./avatars.js";
 import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1/continuity.js"
@@ -2055,7 +2056,8 @@ let session,
   a1,
   b8,
   seenPlayers = new Set(),
-  syncing = !1,
+  roomSyncGate = createRoomSyncGate(),
+  pollJitter = 0,
   lastSync = 0,
   unsubscribe = () => {},
   pollTimer,
@@ -2481,9 +2483,11 @@ async function loadDashboard(e) {
     JSON.stringify(E) !== JSON.stringify(dashboard) &&
     ((dashboard = E), render());
 }
-async function syncRoom(e = revision) {
-  if (syncing || !["room", "host"].includes(page)) return;
-  ((syncing = !0), (lastSync = Date.now()));
+async function syncRoom(e = revision, urgent = false) {
+  if (e !== revision || !["room", "host"].includes(page)) return;
+  const gate = roomSyncGate;
+  if (!gate.begin(urgent)) return;
+  lastSync = Date.now();
   const E = lastSync;
   try {
     const t = await rpc(page === "room" ? "student_room" : "host_room", {
@@ -2517,7 +2521,8 @@ async function syncRoom(e = revision) {
   } catch (t) {
     e === revision && notifyUser(errorKey(t));
   } finally {
-    e === revision && (syncing = !1);
+    const followUp = gate.finish();
+    if (e === revision && gate === roomSyncGate && followUp) await syncRoom(e);
   }
 }
 async function route() {
@@ -2536,7 +2541,8 @@ async function route() {
     playMusic(!1),
     (X1 = e8 = null),
     (pendingChoice = null),
-    (syncing = !1),
+    (roomSyncGate = createRoomSyncGate()),
+    (pollJitter = Math.floor(Math.random() * 1000)),
     (lastSync = 0),
     notifyUser(""),
     page === "login" && signedIn())
@@ -2622,7 +2628,7 @@ async function route() {
       ((unsubscribe = subscribeToRoom(
         routeId,
         () => {
-          e === revision && syncRoom(e);
+          e === revision && syncRoom(e, true);
         },
         (a) => {
           t = a;
@@ -2633,15 +2639,14 @@ async function route() {
           (pollTimer = setInterval(() => {
             if (busy || ["finished", "closed"].includes(roomState?.phase))
               return;
-            const a =
-              page === "host"
-                ? 1200
-                : roomState?.phase === "question" && !roomState.question
-                  ? 500
-                  : roomState?.phase === "lobby" && !t
-                    ? 1e3
-                    : 4500;
-            Date.now() - lastSync >= a && syncRoom(e);
+            const a = roomPollDelay({
+              host: page === "host", phase: roomState?.phase,
+              hasQuestion: !!roomState?.question, connected: t, jitter: pollJitter,
+            });
+            if (shouldPollRoom({ now: Date.now(), lastSync, delay: a,
+              ends: roomState?.ends, offset: clockOffset, jitter: pollJitter,
+              host: page === "host", phase: roomState?.phase,
+            })) syncRoom(e);
           }, 250)));
     }
   } catch (t) {
@@ -3031,7 +3036,7 @@ const actions = {
       room: routeId,
       expected: roomState.position,
     }),
-      await syncRoom());
+      await syncRoom(revision, true));
   },
   "close-room": async (e) => {
     const E = routeId;
@@ -3041,7 +3046,7 @@ const actions = {
       (await rpc("close", {
         room: E,
       }),
-      await syncRoom());
+      await syncRoom(revision, true));
   },
   answer: async (e) => {
     const E = roomState.position,
@@ -3057,7 +3062,7 @@ const actions = {
         roomState.phase === "question" &&
         (roomState.choice = n);
     }),
-      t === revision && (await syncRoom()));
+      t === revision && (await syncRoom(t, true)));
   },
   moderate: async (e) => {
     (await rpc("review", {
@@ -3444,7 +3449,7 @@ addEventListener("pageshow", (e) => {
     notifyUser("oauthError"));
 });
 addEventListener("online", () => {
-  ["host", "room"].includes(page) && syncRoom();
+  ["host", "room"].includes(page) && syncRoom(revision, true);
 });
 addEventListener("visibilitychange", () => {
   if (document.hidden) playMusic(!1);
@@ -3452,7 +3457,7 @@ addEventListener("visibilitychange", () => {
     const e = timerState(roomState, clockOffset);
     playMusic(!e.countdown && !e.expired);
   }
-  !document.hidden && ["host", "room"].includes(page) && syncRoom();
+  !document.hidden && ["host", "room"].includes(page) && syncRoom(revision, true);
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   preferences.theme || renderNav();
