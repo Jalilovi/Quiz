@@ -1,9 +1,13 @@
+import { createRoomSyncGate, roomPollDelay, shouldPollRoom } from "./room-sync.js";
+import { isGuestSignInRateLimited } from "./guest-sign-in.js";
 import { studioWords, studioForm, mountStudio } from "./studio.js";
 import { guestProfile, guestKey, resolveKey, clean } from "./avatars.js";
 import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1/continuity.js"
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
 import { legacy, decorate } from "./profile-compat.js";
 const emailOtpEnabled = import.meta.env.VITE_ENABLE_EMAIL_OTP === "true";
+// Enable only after the custom domain has a verified TLS certificate.
+const secureSezAcEnabled = import.meta.env.VITE_SEZAC_SECURE === "true";
 import { c as createClient } from "./supabase-DGlJwokM.js";
 import { k as katex } from "./math-uLN8M5ZI.js";
 import {
@@ -308,6 +312,11 @@ const avatarKeys = Object.keys(cast),
       "E-posta sınırına ulaşıldı. Biraz bekleyip tekrar dene.",
       "ელფოსტის ლიმიტი ამოიწურა. ცოტა მოიცადე და ხელახლა სცადე.",
     ],
+    guestRateLimit: [
+      "Bu şəbəkədən çox sayda yeni qonaq giriş edib. Mövcud hesabınla daxil ol və ya müəllimə xəbər ver.",
+      "Bu ağdan çok fazla yeni misafir giriş yaptı. Mevcut hesabınla giriş yap veya öğretmenine haber ver.",
+      "ამ ქსელიდან ბევრი ახალი სტუმარი შემოვიდა. შედი არსებული ანგარიშით ან შეატყობინე მასწავლებელს.",
+    ],
     emailDeliveryError: [
       "Təsdiq məktubunu göndərmək mümkün olmadı. E-poçt ünvanını yoxla və bir az sonra yenidən cəhd et.",
       "Doğrulama e-postası gönderilemedi. Adresi kontrol edip biraz sonra tekrar dene.",
@@ -417,6 +426,11 @@ const avatarKeys = Object.keys(cast),
       "SezAc-da dərsə bax",
       "SezAc’ta dersi aç",
       "გაკვეთილის გახსნა SezAc-ში",
+    ],
+    sezAcPending: [
+      "SezAc-ın təhlükəsiz bağlantısı hazırlanır. Dərs keçidi müvəqqəti bağlıdır.",
+      "SezAc'ın güvenli bağlantısı hazırlanıyor. Ders bağlantısı geçici olarak kapalı.",
+      "SezAc-ის უსაფრთხო კავშირი მზადდება. გაკვეთილის ბმული დროებით მიუწვდომელია.",
     ],
     practiceHint: [
       "Öz sürətinlə sualları həll et.",
@@ -1368,9 +1382,12 @@ function practiceView(e, E, t) {
       ),
       r = o.map((y) => findLesson(y.question.source?.id)).find(Boolean),
       l = lessonUrl(r, preferences.language),
-      d = l
-        ? `<a class="button secondary" href="${escapeHtml(l)}" referrerpolicy="no-referrer">${label("sezAcLesson")}</a>`
-        : "";
+      secureLesson = l && secureSezAcEnabled
+        ? new URL(new URL(l).search + new URL(l).hash, "https://sezac.sezarlabs.com/public/").href
+        : null,
+      d = secureLesson
+        ? `<a class="button secondary" href="${escapeHtml(secureLesson)}" referrerpolicy="no-referrer">${label("sezAcLesson")}</a>`
+        : l ? `<p class="muted" role="status">${label("sezAcPending")}</p>` : "";
     return (
       heading("results") +
       summaryView(
@@ -2055,7 +2072,8 @@ let session,
   a1,
   b8,
   seenPlayers = new Set(),
-  syncing = !1,
+  roomSyncGate = createRoomSyncGate(),
+  pollJitter = 0,
   lastSync = 0,
   unsubscribe = () => {},
   pollTimer,
@@ -2481,9 +2499,11 @@ async function loadDashboard(e) {
     JSON.stringify(E) !== JSON.stringify(dashboard) &&
     ((dashboard = E), render());
 }
-async function syncRoom(e = revision) {
-  if (syncing || !["room", "host"].includes(page)) return;
-  ((syncing = !0), (lastSync = Date.now()));
+async function syncRoom(e = revision, urgent = false) {
+  if (e !== revision || !["room", "host"].includes(page)) return;
+  const gate = roomSyncGate;
+  if (!gate.begin(urgent)) return;
+  lastSync = Date.now();
   const E = lastSync;
   try {
     const t = await rpc(page === "room" ? "student_room" : "host_room", {
@@ -2517,7 +2537,8 @@ async function syncRoom(e = revision) {
   } catch (t) {
     e === revision && notifyUser(errorKey(t));
   } finally {
-    e === revision && (syncing = !1);
+    const followUp = gate.finish();
+    if (e === revision && gate === roomSyncGate && followUp) await syncRoom(e);
   }
 }
 async function route() {
@@ -2536,7 +2557,8 @@ async function route() {
     playMusic(!1),
     (X1 = e8 = null),
     (pendingChoice = null),
-    (syncing = !1),
+    (roomSyncGate = createRoomSyncGate()),
+    (pollJitter = Math.floor(Math.random() * 1000)),
     (lastSync = 0),
     notifyUser(""),
     page === "login" && signedIn())
@@ -2622,7 +2644,7 @@ async function route() {
       ((unsubscribe = subscribeToRoom(
         routeId,
         () => {
-          e === revision && syncRoom(e);
+          e === revision && syncRoom(e, true);
         },
         (a) => {
           t = a;
@@ -2633,15 +2655,14 @@ async function route() {
           (pollTimer = setInterval(() => {
             if (busy || ["finished", "closed"].includes(roomState?.phase))
               return;
-            const a =
-              page === "host"
-                ? 1200
-                : roomState?.phase === "question" && !roomState.question
-                  ? 500
-                  : roomState?.phase === "lobby" && !t
-                    ? 1e3
-                    : 4500;
-            Date.now() - lastSync >= a && syncRoom(e);
+            const a = roomPollDelay({
+              host: page === "host", phase: roomState?.phase,
+              hasQuestion: !!roomState?.question, connected: t, jitter: pollJitter,
+            });
+            if (shouldPollRoom({ now: Date.now(), lastSync, delay: a,
+              ends: roomState?.ends, offset: clockOffset, jitter: pollJitter,
+              host: page === "host", phase: roomState?.phase,
+            })) syncRoom(e);
           }, 250)));
     }
   } catch (t) {
@@ -2671,13 +2692,18 @@ async function joinRoom(e, E = null, t = null, customization = null) {
   (clearPending(), navigate("room/" + a));
 }
 async function checkPin(e) {
-  if (
-    (session ||
-      ({ session: session } = await unwrap(supabase?.auth.signInAnonymously())),
-    !(await rpc("pin", {
-      room_pin: e,
-    })))
-  ) {
+  if (!session) {
+    try {
+      ({ session: session } = await unwrap(supabase?.auth.signInAnonymously()));
+    } catch (error) {
+      if (isGuestSignInRateLimited(error)) {
+        notifyUser("guestRateLimit");
+        return;
+      }
+      throw error;
+    }
+  }
+  if (!(await rpc("pin", { room_pin: e }))) {
     notifyUser("pinError");
     return;
   }
@@ -3031,7 +3057,7 @@ const actions = {
       room: routeId,
       expected: roomState.position,
     }),
-      await syncRoom());
+      await syncRoom(revision, true));
   },
   "close-room": async (e) => {
     const E = routeId;
@@ -3041,7 +3067,7 @@ const actions = {
       (await rpc("close", {
         room: E,
       }),
-      await syncRoom());
+      await syncRoom(revision, true));
   },
   answer: async (e) => {
     const E = roomState.position,
@@ -3057,7 +3083,7 @@ const actions = {
         roomState.phase === "question" &&
         (roomState.choice = n);
     }),
-      t === revision && (await syncRoom()));
+      t === revision && (await syncRoom(t, true)));
   },
   moderate: async (e) => {
     (await rpc("review", {
@@ -3444,7 +3470,7 @@ addEventListener("pageshow", (e) => {
     notifyUser("oauthError"));
 });
 addEventListener("online", () => {
-  ["host", "room"].includes(page) && syncRoom();
+  ["host", "room"].includes(page) && syncRoom(revision, true);
 });
 addEventListener("visibilitychange", () => {
   if (document.hidden) playMusic(!1);
@@ -3452,7 +3478,7 @@ addEventListener("visibilitychange", () => {
     const e = timerState(roomState, clockOffset);
     playMusic(!e.countdown && !e.expired);
   }
-  !document.hidden && ["host", "room"].includes(page) && syncRoom();
+  !document.hidden && ["host", "room"].includes(page) && syncRoom(revision, true);
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   preferences.theme || renderNav();
