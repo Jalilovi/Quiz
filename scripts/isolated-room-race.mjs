@@ -70,7 +70,7 @@ async function scenario(mode) {
       assert.equal(Number(host.roster.find(row=>row.name==='Race student').score),1);
     }
     assert.equal(await rpc(student,'answer',{room,question_position:1,selected:0}),2,'retry must return persisted choice');
-    await assert.rejects(()=>rpc(otherStudent,'answer',{room,question_position:1,selected:2}),/answer_closed/);
+    await assert.rejects(()=>rpc(otherStudent,'answer',{room,question_position:1,selected:2}),error=>error?.code==='P0001' && error?.message==='answer_closed');
     console.log(JSON.stringify({mode,pass:true,phase:host.phase,stableAnswer:2}));
   } finally{
     if(a&&!a.done){a.child.stdin.end('rollback;\n\\q\n'); await a.ended;}
