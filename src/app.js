@@ -6,6 +6,8 @@ import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
 import { legacy, decorate } from "./profile-compat.js";
 const emailOtpEnabled = import.meta.env.VITE_ENABLE_EMAIL_OTP === "true";
+// Enable only after the custom domain has a verified TLS certificate.
+const secureSezAcEnabled = import.meta.env.VITE_SEZAC_SECURE === "true";
 import { c as createClient } from "./supabase-DGlJwokM.js";
 import { k as katex } from "./math-uLN8M5ZI.js";
 import {
@@ -424,6 +426,11 @@ const avatarKeys = Object.keys(cast),
       "SezAc-da dərsə bax",
       "SezAc’ta dersi aç",
       "გაკვეთილის გახსნა SezAc-ში",
+    ],
+    sezAcPending: [
+      "SezAc-ın təhlükəsiz bağlantısı hazırlanır. Dərs keçidi müvəqqəti bağlıdır.",
+      "SezAc'ın güvenli bağlantısı hazırlanıyor. Ders bağlantısı geçici olarak kapalı.",
+      "SezAc-ის უსაფრთხო კავშირი მზადდება. გაკვეთილის ბმული დროებით მიუწვდომელია.",
     ],
     practiceHint: [
       "Öz sürətinlə sualları həll et.",
@@ -1375,9 +1382,12 @@ function practiceView(e, E, t) {
       ),
       r = o.map((y) => findLesson(y.question.source?.id)).find(Boolean),
       l = lessonUrl(r, preferences.language),
-      d = l
-        ? `<a class="button secondary" href="${escapeHtml(l)}" referrerpolicy="no-referrer">${label("sezAcLesson")}</a>`
-        : "";
+      secureLesson = l && secureSezAcEnabled
+        ? new URL(new URL(l).search + new URL(l).hash, "https://sezac.sezarlabs.com/public/").href
+        : null,
+      d = secureLesson
+        ? `<a class="button secondary" href="${escapeHtml(secureLesson)}" referrerpolicy="no-referrer">${label("sezAcLesson")}</a>`
+        : l ? `<p class="muted" role="status">${label("sezAcPending")}</p>` : "";
     return (
       heading("results") +
       summaryView(

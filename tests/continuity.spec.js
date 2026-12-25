@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-const lessonBase = 'https://jalilovi.github.io/SezAc/public/';
+const lessonBase = 'https://sezac.sezarlabs.com/public/';
 const preview = process.env.SEZAC_PREVIEW_URL;
 
-test.skip(!preview, 'Requires an isolated SezAc static preview.');
+test.skip(!preview || process.env.VITE_SEZAC_SECURE !== 'true', 'Requires an isolated SezAc static preview and explicit secure handoff build.');
 
 async function finishFractionPractice(page, answer, language) {
   await page.goto('/Quiz/#/practice');
