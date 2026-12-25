@@ -25,11 +25,17 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - name: Verify secure SezAc handoff in local mocked browser build
+        run: npm run test:browser -- tests/sezac-secure.spec.js
+        env:
+          VITE_SEZAC_SECURE: "true"
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || (github.repository == 'Jalilovi/Quiz' && 'https://eagpicxvkedplvypkpli.supabase.co') || '' }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || (github.repository == 'Jalilovi/Quiz' && 'sb_publishable_gRdiG30oWlkrP53_LmT8iw_MpY07Hu6') || '' }}
           VITE_ENABLE_EMAIL_OTP: ${{ vars.VITE_ENABLE_EMAIL_OTP }}
+          # Enabled after the verified certificate and HTTPS enforcement on 2026-12-25.
+          VITE_SEZAC_SECURE: "true"
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && (github.repository == 'Jalilovi/Quiz' || (vars.VITE_SUPABASE_URL != '' && vars.VITE_SUPABASE_PUBLISHABLE_KEY != ''))
         with:
