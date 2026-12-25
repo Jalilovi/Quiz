@@ -47,7 +47,7 @@ $$;
 
 -- Early requests must not wait for a room lock while the answer window remains open.
 create or replace function public.quiz_advance(room uuid, expected integer) returns void
-language plpgsql security definer set search_path = '' as $
+language plpgsql security definer set search_path = '' as $$
 declare r quiz_private.rooms;
 declare start_time timestamptz;
 begin
@@ -69,7 +69,7 @@ begin
   end if;
   update public.quiz_room_feed set revision = revision + 1 where room_id = room;
 end
-$;
+$$;
 
 -- 2) quiz_student_room: refresh presence at most once per 15 seconds instead of
 --    every 8 seconds. Polling clients that stay in lobby/question still produce
