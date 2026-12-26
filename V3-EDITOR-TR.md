@@ -4,14 +4,22 @@
 
 Soru sayısı arttıkça yalnızca numara listesi uzar. Ekranda tek sorunun giriş alanları oluşturulur. Masaüstünde soru başları ve durum işaretleri soldadır. Telefonda numaralar yatay kayar. Tüm soruların doğrulaması kayıt öncesi tekrarlanır. Eksik soruya ve ilgili alana otomatik dönülür. Renk dışında A–D harfleri ve işaretli radyo düğmesi doğru seçeneği belirtir.
 
-Üstteki kalemli tilki satır içi dekoratif SVG'dir. Animasyon, ağ isteği, 3D sahne veya ek paket gerektirmez. V3 adayı VITE_ARENA_C=true ile test edildi. Oyun sahnesi, puanlama, izinler, taslak veri biçimi ve SQL değiştirilmedi. Etkin soru numarası hesap ve taslak anahtarıyla sekmede saklanır. Yerel taslaklar tarayıcı profiline bağlı kalır.
+Başlıktaki tilki kaldırıldı. Ekleme, çoğaltma, sıralama ve silme işlemlerinde satır içi SVG simgeleri kullanılır. V3 soru bankası bağlantısı ve doğrudan yolu geçici olarak kapalıdır. Klasik sürüm ve kayıtlar korunur. V3 adayı VITE_ARENA_C=true ile test edildi. Oyun sahnesi, puanlama, izinler, taslak veri biçimi ve SQL değiştirilmedi. Etkin soru numarası hesap ve taslak anahtarıyla sekmede saklanır. Yerel taslaklar tarayıcı profiline bağlı kalır.
 
 - Ctrl veya Cmd + Enter yeni soru ekler.
 - Alt + yukarı/aşağı komşu soruyu açar. Alt + Shift + yukarı/aşağı seçili soruyu taşır.
 - Dolu soruyu silmek onay gerektirir. Son silme aynı editör oturumunda yeni bir silme veya başarılı kayıt öncesine kadar geri alınabilir. Yenileme geri alma bilgisini temizler. Tek kalan soru silinemez.
 - Süre soruya aittir. Zamanlı mod aralığı bilgilendirme amaçlıdır. Puan modu oda açılırken belirlenir.
 
-## Yerel doğrulama
+## Güncel görsel kontrol
+
+Temel f36c184. V3 ve C fonu derlemesi başarılı. Birim testleri 25/25, V3 tarayıcı testleri 15/15 geçti. Önceki 12 senaryoya 360, 390 ve 1366 piksel kontrolleri eklendi. Birinci ve beşinci soru iki temada, 23. soru kaydırılabilir listede incelendi. Görsel adresi ve bonus etiketinin dokunma alanları ilk ölçümden sonra büyütüldü. Açık gelişmiş alanlarla yapılan son kontrolde hedefler en az 44×44 CSS pikseliydi. Yeni sorular 20 saniye. Kopya ve yenilemede 35 saniye korundu. Son sorunun silinmesi engellendi.
+
+A kırmızı, B mavi, C yeşil, D sarı. Seçim mor çerçeve ve onay işaretiyle gösterilir. Ölçülen en düşük cevap metni kontrastı açık temada 12,84:1 ve koyu temada 10,91:1, harflerde 5,54:1 oldu. Tüm arayüz için erişilebilirlik sertifikası değildir.
+
+4× CPU altında 11 tıklamalı beş soru doldurma otomasyonu 390 pikselde 2077 ms, 1366 pikselde 2432 ms sürdü. Girişten sonraki kare geri çağrısına p95 sırasıyla 13 ve 15 ms, tıklamada 47 ve 42 ms. En büyük kare aralığı ikisinde de 67 ms, birer uzun görev 53 ve 60 ms. Fiziksel cihaz performansı ölçülmedi. Günlükler .test-output/polish-unit.log, polish-build.log ve polish-full.log içinde. Görüntüler polish-*.png.
+
+## Önceki yerel doğrulama • f36c184
 
 Giriş yolu /Quiz/#/create-room üzerinden yeni quiz açıldı. Playwright Chromium ile 390×844 koyu tema ve azaltılmış hareket, 1366×860 açık tema kullanıldı. Aynı anda tek soru, kopyalama, yeni soru, seçenekler, süre, doğru şık, görüntü adresi ve açıklama, önizleme, klavyeyle taşıma, onay/iptal/geri alma, yanlış giriş, yenileme, hesap ve sekme ayrımı, başarısız kayıt ve yeniden deneme kontrol edildi. RPC cevapları yerel test verileridir.
 

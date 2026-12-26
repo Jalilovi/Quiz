@@ -1477,7 +1477,7 @@ function editorView(e, E, bodyOnly=false) {
     activeQuestion=Math.min(activeQuestion,e.questions.length-1);
     if(!bodyOnly)queueMicrotask(()=>{ if(page==="editor")focusQuestion(); });
     return workbench(e,activeQuestion,E,draftNotice,{bodyOnly,undo:!!removedQuestion,label,escapeHtml,button,link,sourceMarkup,promptMarkup,
-      choices,mathText,input,textarea,letters,library:teacherRole(),bonus:!legacy,timed:timedEnabled});
+      choices,mathText,input,textarea,letters,bonus:!legacy,timed:timedEnabled});
   }
   return (
     heading(e.id ? "edit" : "newQuiz") +
@@ -2764,7 +2764,7 @@ async function route() {
   manual=false;
   if(v3 && page==="host") try { manual=sessionStorage.getItem("quiz-manual:"+routeId)==="true"; } catch {}
   if (page === "practice" && !practiceEnabled) return navigate("");
-  if (page === "library" && !teacherRole()) return navigate("editor");
+  if (page === "library" && (v3 || !teacherRole())) return navigate("editor");
   if (["editor", "library"].includes(page) && !canHost()) {
     navigate("panel");
     return;
