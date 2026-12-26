@@ -220,9 +220,10 @@ const avatarKeys = Object.keys(cast),
     verifyAccount: ["Hesabınızı təsdiqləyin", "Hesabınızı doğrulayın", "დაადასტურეთ ანგარიში"],
     recoverDraft: ["Qaralamaya qayıt", "Taslağı aç", "მონახაზის გახსნა"],
     localDraft: ["Bu cihazda saxlanıldı", "Bu cihazda kaydedildi", "შენახულია ამ მოწყობილობაზე"],
+    removeQuestion: ["Bu sualı silmək istəyirsiniz?", "Bu soru silinsin mi?", "წავშალოთ ეს კითხვა?"],
     discardDraft: ["Qaralamanı sil", "Taslağı sil", "მონახაზის წაშლა"],
     draftError: ["Qaralama saxlanmadı", "Taslak kaydedilemedi", "მონახაზი ვერ შეინახა"],
-    steps: ["1 · Suallar → 2 · Otaq → 3 · PIN", "1 · Sorular → 2 · Oda → 3 · PIN", "1 · კითხვები → 2 · ოთახი → 3 · PIN"],
+    steps: ["1 · Suallar  2 · Otaq  3 · PIN", "1 · Sorular  2 · Oda  3 · PIN", "1 · კითხვები  2 · ოთახი  3 · PIN"],
     streakLabel: ["Ən uzun düzgün cavab seriyası", "En uzun doğru serisi", "სწორი პასუხების სერია"],
     gapLabel: ["Növbəti yüksək nəticəyə fərq", "Bir üst skora fark", "სხვაობა მომდევნო ქულამდე"],
     questionCount: ["Sual sayı", "Soru sayısı", "კითხვების რაოდენობა"],
@@ -1148,7 +1149,7 @@ function homeView(e) {
    </div>
    <form data-form="pin"><label for="room-pin">${label("join")}</label>
    <div class="pin-box"><input id="room-pin" name="pin" aria-label="${label("enterPin")}" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000">
-   <button type="submit">${label("continue")} <span aria-hidden="true">→</span></button></div></form>
+   <button type="submit">${label("continue")}</button></div></form>
   </section>
   <div class="paths">
   ${[
@@ -1238,7 +1239,7 @@ function createRoomView(e) {
     <div class="actions">${link("rooms","host-tools","button secondary")}${button("newQuiz","new-quiz","secondary")}</div>
     ${draftsMenu()}
     ${E}
-    ${teacherRole()?`<details><summary>${label("demoRoom")}</summary><form data-form="room-demo">${input("title","title",label("demoRoom"),'maxlength="100" required')}${scorePicker()}${submit("openDemo")}</form></details>`:""}</div>`;
+    </div>`;
   return (
     heading("openRoom") +
     (v3 ? `<p>${label("steps")}</p><div class="actions draft-actions">${link("rooms","host-tools","button secondary")}</div>` : "") +
@@ -1420,7 +1421,7 @@ function editorView(e, E) {
   return (
     heading(e.id ? "edit" : "newQuiz") +
     (v3 ? `<div class="actions draft-actions">${link("openRoom","create-room","button secondary")}<small role="status" data-autosave></small></div>` : "") +
-    `<form data-form="editor">
+    `<form data-form="editor">${v3?'<p role="alert" class="editor-warning" hidden></p>':""}
     ${card(
       input("title", "title", e.title, 'required maxlength="100"') +
         `<div class="actions">
@@ -2072,7 +2073,7 @@ function languageMenu(e) {
 }
 function soundMenu(e) {
   const E = !e.music && !e.effects;
-  return `<details name="quizoo-preferences" class="preferences-menu sound-menu" data-muted="${E}"><summary aria-label="${escapeHtml(label("sound"))}"><span>${label("sound")}</span></summary>
+  return `<details name="quizoo-preferences" class="preferences-menu sound-menu" data-muted="${E}"><summary aria-label="${escapeHtml(label("sound"))}"><span>${label("sound")}</span><span class="menu-chevron" aria-hidden="true"></span></summary>
     <div class="preferences-panel sound-options">
       ${["music", "effects"]
         .map((t) => {
@@ -3005,11 +3006,25 @@ const forms = {
         : notifyUser("invalidQuiz");
     },
     "editor-remove": (e) => {
+      const q=draft.questions[e];
+      if(v3 && (q.text || q.options.some(Boolean) || q.image || q.explanation || q.source ||
+        q.seconds!==20 || q.correct || q.bonus) && !confirm(label("removeQuestion")))return;
       draft.questions.splice(e, 1);
     },
     "editor-up": (e) => S8(e, e - 1),
     "editor-down": (e) => S8(e, e + 1),
   };
+function editQuestion(action,index){
+  const before=draft.questions.length;
+  editorActions[action](index);
+  if(v3 && action==="editor-remove" && before===draft.questions.length)return;
+  render();
+  saveDraft();
+  if(v3 && before<draft.questions.length){
+    const next=action==="editor-add"?before:index+1;
+    view.querySelector(`[data-question="${next}"] [name=text]`)?.focus();
+  }
+}
 function S8(e, E) {
   [draft.questions[e], draft.questions[E]] = [
     draft.questions[E],
@@ -3428,10 +3443,34 @@ async function changeFilter(e, E) {
     });
   }
 }
+function editorWarning(field){
+  const form=field.closest('[data-form="editor"]');
+  if(!v3 || !form)return;
+  const message=form.querySelector(".editor-warning");
+  const section=field.closest("[data-question]");
+  const prefix=section?label("question")+" "+(Number(section.dataset.question)+1):label("title");
+  message.hidden=false;
+  message.textContent=prefix+" · "+(field.validationMessage || label("invalidQuiz"));
+  field.setAttribute("aria-invalid","true");
+}
+app.addEventListener("invalid",e=>{
+  if(e.target===e.target.form?.querySelector(":invalid"))editorWarning(e.target);
+},true);
+app.addEventListener("keydown",e=>{
+  if(v3 && !previewing && !busy && !e.repeat && (e.ctrlKey||e.metaKey) && e.key==="Enter"
+    && e.target.closest('[data-form="editor"]')){
+    e.preventDefault();
+    view.querySelector('[data-action="editor-add"]')?.click();
+  }
+});
 app.addEventListener("submit", (e) => {
   e.preventDefault();
   const { form: E } = e.target.dataset;
   if (!forms[E]) return;
+  if(v3 && E==="editor"){
+    const blank=[...e.target.querySelectorAll("[required]")].find(f=>!f.value.trim());
+    if(blank){blank.setCustomValidity(label("invalidQuiz"));blank.reportValidity();return;}
+  }
   const t = Object.fromEntries(new FormData(e.target));
   t.email &&
     ["login", "signup", "resend", "recovery", "otp-send"].includes(E) &&
@@ -3471,7 +3510,7 @@ app.addEventListener("click", (e) => {
           },
         ))
     : Object.hasOwn(editorActions, t)
-      ? (editorActions[t](Number(E.dataset.id)), render(), saveDraft())
+      ? editQuestion(t,Number(E.dataset.id))
       : Object.hasOwn(actions, t) &&
         runAction(
           () => actions[t](E),
@@ -3578,6 +3617,12 @@ app.addEventListener("input", (e) => {
     return;
   }
   if (page !== "editor" || !draft) return;
+  if(v3){
+    E.setCustomValidity?.("");
+    E.removeAttribute("aria-invalid");
+    const msg=view.querySelector(".editor-warning");
+    if(msg)msg.hidden=true;
+  }
   if (E.name === "title") {
     draft.title = E.value; saveDraft();
     return;

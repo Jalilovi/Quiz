@@ -1,5 +1,24 @@
 # 28 Aralık yarışması • 26 Aralık yerel prova
 
+## Güncel ek • 450–1000 puanlı yerel aday
+
+Bu ek önceki prova verilerinin yerini alan yeni koşuyu açıklar. Önceki ölçümler karşılaştırma için aşağıda tutuldu.
+
+- c28de59 ile yeni zamanlı odalar score_revision=2 kullanır. Doğru ve ilk 500 ms içindeyse 1000, ardından round(1000 − 550 × geçen süre / soru süresi). 20 saniyede 10. saniye 725, 19,8 saniye 456, bitişten bir milisaniye önce 450. Bitişte ve sonrasında yeni cevap reddedilir. Geçersiz, yanlış veya cevapsız yanıta puan yok. Önceden kaydedilmiş yanıtın tekrarı puanı değiştirmez. Revizyon 1 eski eğriyi korur, klasik modda doğru başına 1 puan sürer.
+- SQL yalnız boş geçici test kümesi için başlangıç adayıdır. Kurulu eski pilotun üzerine doğrudan çalıştırmayın. Mevcut şema için ayrı artımlı geçiş, eski odalara revizyon 1 ve önceden kaydedilmiş award değerlerinin korunması gerekir. Bu yükseltme canlı veride denenmedi.
+- Sunucu tarafında quiz_private.host_pilot.enabled kapalı başlar. Öğretmen ve yönetici mevcut yetkisini korur. Diğer hesaplarda açık pilot, doğrulanmış e-posta, misafir olmama ve iptal edilmemiş yetki gerekir. İstemci anahtarı tek başına yetki vermez. Özel soru bankası öğretmen denetimini korur. Kapatma aktif pilot sahiplerinin erişimini de keser. Önce odaları bitirin. İlk testte yöneticinin öğretmen yetkisi olmadığı varsayımı düzeltildi.
+- 25/50/75 katılımcı için sırasıyla 137/270/407 özgün yanıt, 143/276/413 tekrar, 14/31/44 erken veya geç ret. Toplam puan 65190/129890/197995. Yanıt p95 süreleri 26,6/27,3/16,7 ms. Süreler hızlandırılmış altı turda ilk an, yarı süre ve sona yakın doğru yanıtlar içerdi. Sabit zamanlar bağımsız formül testiyle, eşzamanlı yanıtlardaki ödüller sunucu zaman aralığıyla, tüm toplamlar kayıtlı puanlarla karşılaştırıldı. 21 ilerleme, 21 eski konum reddi, kilit yarışı ve geçici kümenin kapanışı doğrulandı.
+- Docker Desktop başlatıldı. 54321 üzerindeki çalışan yığın quizoo-v2-windows projesine ait. Bu yığına V3 verisi yazılmadı. V3 için ayrı, izinli, geçici Supabase ortamı olmadan HTTP, özel Broadcast ve gerçek Google girişi doğrulanmadı. Üretim limiti değiştirilmedi.
+- A varsayılan. VITE_ARENA_C=true seyrek deseni seçer. VITE_SIMPLE_ARENA=true desensiz B'ye öncelik verir. C için 4 kat CPU yavaşlatmada iki turda en yüksek mobil kare aralığı 500/17 ms, masaüstü 17/17 ms. Mobil yükleme uzun görevleri 254/219 ms, masaüstü 173/132 ms. Ölçülen sahnede 50 ms üzeri görev kaydı yok. Hız kazanımı kanıtlanmadı.
+- P1 sınav ve ayrıcalıklı hesaplar kapalı kaldı. İleride uygulama ayrıcalıkları yalnız sunucuda doğrulanan kullanıcı UUID'si ile verilmeli. İstemci metadatası veya e-posta dizgesiyle rol verilmeyecek.
+
+Birim 25/25, V3 10/10, varsayılan 12 geçti ve 23 koşullu atlandı. Son düz ok temizliği sonrası iki derleme geçti, giriş testlerinde 9 geçti ve e-posta kodu senaryosu atlandı. İlk masaüstü testinde kesirli piksel ölçüm farkı vardı. Animasyondan bağımsız yerleşim ölçülerinde hızlı seçim ve tekrar seçim geçti. Beş soru için bir şablon ve dört kopyanın otomatik doldurulması 390 px için 489 ms, 1366 px için 679 ms sürdü. İnsan hazırlama süresi ya da gerçek ağda kayıt süresi ölçülmedi. Yapay demo oda eylemi V3'te gizli. Kullanıcı listesinde başlığa göre filtre yok, soru bankası ve kayıtlar korunur. Ctrl veya Cmd + Enter yeni soru ekler.
+
+Günlükler .test-output/curve-*.log içinde. Son aday geri alma kontrolü bb83c61 tabanına göre yapıldı. Yerel kaynak yaması veritabanı değişikliği yapmaz.
+
+
+## Tarihsel kayıt • bb83c61
+
 Test kaydı 49358a3, temel 7963fe5. Karar: ağ ve gerçek oturum provası tamamlanana kadar V3'ü yarışmada açmayın. Uygulama, sunucu SQL'i, limitler ve main değiştirilmedi.
 
 ## Kanıt

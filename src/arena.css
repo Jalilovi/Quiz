@@ -84,3 +84,5 @@
  .game-scene .arena-core h1{font-size:clamp(1.75rem,6vh,3.5rem)}
  .arena-mark{height:min(33vw,18vh)}
 }
+
+.arena-pattern.sparse{background-image:url('./arena-sparse.svg');opacity:.72}

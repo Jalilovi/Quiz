@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test'
 test.skip(process.env.QUIZ_ARENA_PROFILE!=='true'||process.env.VITE_QUIZ_V3!=='true'||!!(process.env.VITE_SUPABASE_URL||process.env.QUIZOO_URL),'opt-in local Chromium profile')
 for(const width of [390,1366]) test('arena background frame sample '+width,async({page})=>{
- const variant=process.env.VITE_SIMPLE_ARENA==='true'?'B':'A'
+ const variant=process.env.VITE_SIMPLE_ARENA==='true'?'B':process.env.VITE_ARENA_C==='true'?'C':'A'
  const id='00000000-0000-4000-8000-000000000010'
  await page.setViewportSize({width,height:840})
  await page.emulateMedia({reducedMotion:'no-preference'})
@@ -21,7 +21,8 @@ for(const width of [390,1366]) test('arena background frame sample '+width,async
  await cdp.send('Emulation.setCPUThrottlingRate',{rate:4})
  await page.goto('/Quiz/#/room/'+id)
  await expect(page.locator('.scene-correct')).toBeVisible()
- await expect(page.locator('.arena-pattern')).toHaveCount(variant==='A'?1:0)
+ await expect(page.locator('.arena-pattern')).toHaveCount(variant==='B'?0:1)
+ await expect(page.locator('.arena-pattern.sparse')).toHaveCount(variant==='C'?1:0)
  const metrics=await page.evaluate(async()=>{
   const start=performance.now(),frames=[]
   let prev=start

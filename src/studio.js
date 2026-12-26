@@ -130,7 +130,7 @@ export function mountStudio(form, label) {
     slot.dataset.yaw = (yaw * Math.PI) / 180;
     slot.dispatchEvent(new Event("rotate"));
   }
-  function update(changed = false) {
+  function update(changed = false, selected = false) {
     field("avatar").value = key;
     field("look").value = JSON.stringify(look);
     if (changed) {
@@ -172,7 +172,7 @@ export function mountStudio(form, label) {
       refreshCast(form);
       return;
     }
-    pad.innerHTML = `<span class="avatar" data-character="${key}" data-cue="idle" data-look='${JSON.stringify(look)}'>${artwork(key, true)}</span>`;
+    pad.innerHTML = `<span class="avatar" data-character="${key}" data-cue="${selected && ["calculator","lamp","eraser"].includes(key)?"select":"idle"}" data-look='${JSON.stringify(look)}'>${artwork(key, true)}</span>`;
     rotate(yaw);
     refreshCast(form);
   }
@@ -195,7 +195,7 @@ export function mountStudio(form, label) {
       key = id;
       look = drafts.get(key) || {};
       yaw = 0;
-      update(true);
+      update(true,true);
     } else if (part) {
       if (value && !(part === "gear" && look.gear === value))
         look[part] = value;
