@@ -1,12 +1,17 @@
--- Only in the disposable V3 cluster. The application still uses postgres_changes.
+-- Only in the disposable V3 cluster. No production migration.
 begin;
 alter table realtime.messages enable row level security;
 grant select on realtime.messages to authenticated;
 create function quiz_private.v3_revision() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
- perform realtime.send(jsonb_build_object('room_id',new.room_id,'revision',new.revision),
-   'UPDATE','room:'||new.room_id::text,true);
+ -- Notification is a hint: a failed send must not roll back the room revision.
+ begin
+  perform realtime.send(jsonb_build_object('room_id',new.room_id,'revision',new.revision),
+    'UPDATE','room:'||new.room_id::text,true);
+ exception when others then
+  raise warning 'V3 rehearsal notification failed (SQLSTATE %)', SQLSTATE;
+ end;
  return null;
 end
 $$;
