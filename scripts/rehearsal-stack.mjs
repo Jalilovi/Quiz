@@ -98,11 +98,12 @@ async function start(){
   if(await fetch('http://127.0.0.1:56324/health',{signal:AbortSignal.timeout(1200)}).then(x=>x.ok).catch(()=>false))break
  }
  assert.equal(sql("select to_regclass('auth.users') is not null and to_regclass('quiz_private.rooms') is null;"),'t')
- sql(base+'\n'+pilot+'\n'+timed)
+ sql(process.argv.includes('--base-only') ? base : base+'\n'+pilot+'\n'+timed)
  launch('rest',{PGRST_DB_URI:dburl('authenticator'),PGRST_DB_SCHEMAS:'public',PGRST_DB_ANON_ROLE:'anon',PGRST_JWT_SECRET:jwt,
   PGRST_DB_POOL:'20',PGRST_SERVER_PORT:'3000',PGRST_DB_EXTRA_SEARCH_PATH:'public,extensions'})
  await sleep(3000)
  r.ready=true;save(r);verify()
+ if(process.argv.includes('--base-only'))return console.log('Disposable baseline ready',project)
  console.log('Disposable stack started',project,'gate',sql('select enabled from quiz_private.host_pilot;'))
 }
 if(process.argv[1]?.endsWith('rehearsal-stack.mjs')){

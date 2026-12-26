@@ -63,9 +63,23 @@ async function until(fn,label,ms=12000){const end=Date.now()+ms;do{if(await fn()
 await new Promise((ok,bad)=>gateway.once('error',bad).listen(port,host,ok))
 let browser,outsiderRt,renamed=false
 try{
- if(sql("select count(*) from pg_trigger where tgname='v3_revision'")==='0')sql(readFileSync(new URL('./local-sql/rehearsal-broadcast.sql',import.meta.url),'utf8'))
- sql('update quiz_private.host_pilot set enabled=true where singleton')
+ const release=process.argv.includes('--release')
+ if(!release && sql("select count(*) from pg_trigger where tgname='v3_revision'")==='0')sql(readFileSync(new URL('./local-sql/rehearsal-broadcast.sql',import.meta.url),'utf8'))
+ if(!release)sql('update quiz_private.host_pilot set enabled=true where singleton')
  const owner=await signup(true), outsider=await signup();const h=(name,args)=>post(name,args,owner.access_token)
+ if(release){
+  assert.match(owner.user.id,/^[a-f0-9-]{36}$/)
+  assert.equal(sql("select not (google_hosts or timed or rival or broadcast) from quiz_private.rollout_v3"),'t')
+  assert.equal((await h('me',{})).canHost,false)
+  sql('update quiz_private.rollout_v3 set google_hosts=true,timed=true,rival=true,broadcast=true')
+  assert.equal((await h('me',{})).canHost,false)
+  // Synthetic provider record in the label-checked disposable cluster only. No OAuth call.
+  sql(`insert into auth.identities(user_id,provider_id,provider,identity_data)
+    select id,id::text,'google',jsonb_build_object('sub',id::text,'email',email,'email_verified',true)
+    from auth.users where id='${owner.user.id}'`)
+  assert.equal((await h('me',{})).canHost,true)
+  console.log('Release gates default off; email-only denied; synthetic Google identity allowed')
+ }
  const quiz_id=await h('save',{quiz_id:null,quiz_title:'Browser synthetic',items:[{text:'2 + 2?',seconds:12,options:['1','2','4','5'],correct:2},{text:'3 + 3?',seconds:12,options:['1','2','6','5'],correct:2}]})
  const room=await h('open_timed',{quiz_id,room_title:null,lang:'az'}),lobby=await h('host_room',{room})
  await assert.rejects(post('student_room',{room},outsider.access_token),/forbidden/)
