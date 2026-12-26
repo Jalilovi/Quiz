@@ -25,17 +25,21 @@
 .wb-fields>textarea{width:100%;resize:vertical;padding:1.1rem;font-size:1.24rem;font-weight:650;line-height:1.42;background:var(--wash);border-radius:1rem}
 .wb-tip{margin:1.2rem 0 .7rem;font-size:.94rem;flex-wrap:wrap}
 .wb-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem}
-.wb-option{--tone:#c91d39;--tint:#ffd8dd;display:flex;align-items:center;gap:.55rem;padding:.72rem;border:1.5px solid color-mix(in srgb,var(--tone) 33%,var(--edge));border-radius:1rem;background:var(--tint)}
-.wb-option:nth-child(2){--tone:#0962be;--tint:#cbe6ff}
-.wb-option:nth-child(3){--tone:#057849;--tint:#c6f4d9}
-.wb-option:nth-child(4){--tone:#ffd234;--tint:#fff0ae}
-.wb-option:has(:checked){border-color:#5423b6;box-shadow:inset 0 0 0 2px #5423b6}
-[data-theme=dark] .wb-option{background:color-mix(in srgb,var(--tint) 89%,var(--tone))}
+.wb-option{--tone:#d31d40;--badge:#a5132d;--option-ink:#fff;display:flex;align-items:center;gap:.55rem;padding:.72rem;border:1.5px solid color-mix(in srgb,var(--tone) 88%,#000);border-radius:1rem;background:var(--tone)}
+.wb-option:nth-child(2){--tone:#0769c9;--badge:#074e9c}
+.wb-option:nth-child(3){--tone:#07834a;--badge:#055c34}
+.wb-option:nth-child(4){--tone:#f3c51e;--badge:#d7a500;--option-ink:#251800}
+[data-theme=dark] .wb-option{--tone:#9f203b;--badge:#75162a}
+[data-theme=dark] .wb-option:nth-child(2){--tone:#174f9d;--badge:#113975}
+[data-theme=dark] .wb-option:nth-child(3){--tone:#12663d;--badge:#0c472b}
+[data-theme=dark] .wb-option:nth-child(4){--tone:#ba8a09;--badge:#8f6700}
+.wb-option:has(:checked){border-color:#5423b6;box-shadow:inset 0 0 0 2px #fff,0 0 0 2px #5423b6}
 [data-theme=dark] .wb-option:has(:checked){outline:2px solid #c2a8ff;outline-offset:1px}
-.wb-option:nth-child(4) .wb-letter{color:#392500;border:1px solid #c19100}
-.workbench .wb-option textarea{color:#201937;caret-color:#371295}
-.workbench .wb-option textarea::placeholder{color:#50445f;opacity:1}
-.workbench .wb-option textarea:focus-visible{outline:2px solid #5524b0;outline-offset:1px;background:#ffffff70}
+.wb-option:nth-child(4) .wb-letter{color:#251800;border:1px solid #c19100}
+[data-theme=dark] .wb-option:nth-child(4) .wb-letter{color:#fff;border-color:#b98a09}
+.workbench .wb-option textarea{color:var(--option-ink);caret-color:var(--option-ink)}
+.workbench .wb-option textarea::placeholder{color:var(--option-ink);opacity:1;font-style:italic}
+.workbench .wb-option textarea:focus-visible{outline:2px solid var(--option-ink);outline-offset:1px}
 .workbench :is(button,.button,summary):focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .workbench [data-action=editor-remove]{color:#b31736;background:#ffe4ea;min-width:44px}
 [data-theme=dark] .workbench [data-action=editor-remove]{color:#ffb8c5;background:#522236}
@@ -44,13 +48,13 @@
 .workbench button svg,.wb-tools svg{flex:none}
 .wb-more summary{min-height:44px}
 
-.wb-option .wb-letter{display:grid;place-items:center;flex:none;background:var(--tone);color:white;border-radius:.7rem;width:2rem;height:2rem;margin:0;cursor:text;font-weight:800}
+.wb-option .wb-letter{display:grid;place-items:center;flex:none;background:var(--badge);color:white;border-radius:.7rem;width:2rem;height:2rem;margin:0;cursor:text;font-weight:800}
 .wb-option textarea{width:100%;padding:.5rem .25rem;line-height:1.4;min-height:4rem;resize:vertical;border:0;background:transparent;font-size:1rem;box-shadow:none}
 .wb-option .wb-check{display:grid;place-items:center;position:relative;width:44px;height:44px;flex:none;margin:0;cursor:pointer}
 .wb-check input[type=radio]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .wb-check span{display:grid;place-items:center;width:1.7rem;height:1.7rem;background:#ffffffcb;color:transparent;border:2px solid #615878;border-radius:50%}
 .wb-check :checked+span{color:white;background:#5021ab;border-color:#5021ab}
-.wb-check :focus-visible+span{outline:3px solid #25164c;outline-offset:3px}
+.wb-check :focus-visible+span{outline:3px solid var(--option-ink);outline-offset:3px}
 .wb-more{margin-top:1.1rem;border:0;background:transparent;padding:0}
 .wb-more summary{color:var(--accent);font-weight:650;padding:.6rem 0;font-size:.94rem}
 .wb-more .wb-plus:before{content:'+';padding-inline-end:.5rem}
