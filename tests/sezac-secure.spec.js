@@ -14,6 +14,12 @@ test('verified SezAc handoff goes only to HTTPS with no referrer',async({page})=
   });
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto('/Quiz/#/practice');
+  if (process.env.VITE_QUIZ_V3 === 'true' && process.env.VITE_PRACTICE !== 'true') {
+    await expect(page.locator('[name=pin]')).toBeVisible();
+    await expect(page.locator('a[href="#/practice"]')).toHaveCount(0);
+    await expect(page.locator('a[href*="sezac.sezarlabs.com/public/"]')).toHaveCount(0);
+    return;
+  }
   await page.locator('.language-menu summary').click();
   await page.locator('[data-language="tr"]').click();
   await page.locator('[name=subject]').selectOption('math');

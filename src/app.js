@@ -5,6 +5,10 @@ import { guestProfile, guestKey, resolveKey, clean } from "./avatars.js";
 import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1/continuity.js"
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
 import { legacy, decorate } from "./profile-compat.js";
+const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
+const practiceEnabled = !v3 || import.meta.env.VITE_PRACTICE === "true";
+const verifiedHosts = v3 && import.meta.env.VITE_VERIFIED_HOSTS === "true";
+const teacherRole = () => ["admin", "teacher"].includes(account.role);
 const emailOtpEnabled = import.meta.env.VITE_ENABLE_EMAIL_OTP === "true";
 // Enable only after the custom domain has a verified TLS certificate.
 const secureSezAcEnabled = import.meta.env.VITE_SEZAC_SECURE === "true";
@@ -190,6 +194,18 @@ const avatarKeys = Object.keys(cast),
   },
   dictionary = {
     ...studioWords,
+    autoMode: ["Avtomatik keçid ✓", "Otomatik geçiş ✓", "ავტომატური გადასვლა ✓"],
+    manualMode: ["Əl ilə keçid", "Manuel geçiş", "ხელით გადასვლა"],
+    copyPin: ["PIN-i kopyala", "PIN’i kopyala", "PIN-ის კოპირება"],
+    copiedPin: ["PIN kopyalandı", "PIN kopyalandı", "PIN დაკოპირდა"],
+    copyHelp: ["PIN-i seçib kopyalayın", "PIN’i seçip kopyalayın", "მონიშნეთ და დააკოპირეთ PIN"],
+    verifyAccount: ["Hesabınızı təsdiqləyin", "Hesabınızı doğrulayın", "დაადასტურეთ ანგარიში"],
+    recoverDraft: ["Qaralamaya qayıt", "Taslağı aç", "მონახაზის გახსნა"],
+    localDraft: ["Bu vərəqdə saxlanıldı", "Bu sekmede kaydedildi", "შენახულია ამ ჩანართში"],
+    draftError: ["Qaralama saxlanmadı", "Taslak kaydedilemedi", "მონახაზი ვერ შეინახა"],
+    steps: ["1 · Suallar → 2 · Otaq → 3 · PIN", "1 · Sorular → 2 · Oda → 3 · PIN", "1 · კითხვები → 2 · ოთახი → 3 · PIN"],
+    streakLabel: ["Ardıcıl düzgün cavablar", "En uzun doğru serisi", "სწორი პასუხების სერია"],
+    gapLabel: ["Növbəti xala fərq", "Bir üst skora fark", "სხვაობა მომდევნო ქულამდე"],
     questionCount: ["Sual sayı", "Soru sayısı", "კითხვების რაოდენობა"],
     customCount: ["Fərdi seçim", "Özel seçim", "ინდივიდუალური არჩევანი"],
     practiceFinished: [
@@ -716,7 +732,8 @@ function secureLink(e) {
   }
 }
 function button(e, E, t = "", a = "") {
-  return `<button type="button" class="${t}" data-action="${E}" ${a}>${escapeHtml(label(e))}</button>`;
+  const symbol = v3 ? ({"editor-add":"+ ","editor-remove":"− "}[E] ?? "") : "";
+  return `<button type="button" class="${t}" data-action="${E}" ${a}>${symbol}${escapeHtml(label(e))}</button>`;
 }
 const link = (e, E, t = "") =>
     `<a class="${t}" href="#/${E}">${escapeHtml(label(e))}</a>`,
@@ -791,7 +808,7 @@ function sourceMarkup(e) {
 }
 function promptMarkup(e) {
   const E = secureLink(e?.image);
-  return `${e?.bonus ? `<span class="bonus-sticker" aria-label="${label("bonus")}">2×</span>` : ""}${sourceMarkup(e)}<div class="prompt">${mathText(e?.text)}</div>
+  return `${e?.bonus && !(v3 && legacy) ? `<span class="bonus-sticker" aria-label="${label("bonus")}">2×</span>` : ""}${sourceMarkup(e)}<div class="prompt">${mathText(e?.text)}</div>
     ${E ? `<img class="question-image" src="${E}" alt="${label("question")}" referrerpolicy="no-referrer">` : ""}`;
 }
 function choices(e, E, t, a) {
@@ -1116,7 +1133,7 @@ function homeView(e) {
   </section>
   <div class="paths">
   ${[
-    ["practice", "practice", "practice", "practiceHint"],
+    ...(practiceEnabled ? [["practice", "practice", "practice", "practiceHint"]] : []),
     ["host", "create-room", "openRoom", "hostHint"],
   ]
     .map(
@@ -1186,10 +1203,11 @@ function createRoomView(e) {
     : placeholder("noQuizzes");
   return (
     heading("openRoom") +
+    (v3 ? `<p>${label("steps")}</p><div class="actions">${link("quizzes","host-tools","button secondary")}${readDraft() ? button("recoverDraft","recover-draft") : ""}</div>` : "") +
     `<div class="host-grid">
     ${card(`<h2>${label("quizzes")}</h2>${E}${button("newQuiz", "new-quiz", "secondary")}`, "menu-card")}
-    ${card(`<h2>${label("demoRoom")}</h2><p>${label("demoRoomHint")}</p>
-      <form data-form="room-demo">${input("title", "title", label("demoRoom"), 'maxlength="100" required')}${submit("openDemo")}</form>`)}
+    ${teacherRole() ? card(`<h2>${label("demoRoom")}</h2><p>${label("demoRoomHint")}</p>
+      <form data-form="room-demo">${input("title", "title", label("demoRoom"), 'maxlength="100" required')}${submit("openDemo")}</form>`) : ""}
   </div>`
   );
 }
@@ -1216,14 +1234,18 @@ function historyView(e) {
       )
       .join("")}</ul>`
         : `<div class="history-empty"><div aria-hidden="true">${pathIcons.practice}</div>
-      <p>${label("historyEmpty")}</p>${link("practice", "practice", "button subtle")}</div>`
+      <p>${label("historyEmpty")}</p>${practiceEnabled ? link("practice", "practice", "button subtle") : ""}</div>`
     }`,
     "history-card",
   );
 }
 function studentDashboard(e) {
+  if (verifiedHosts) return card(heading("panel") + (canHost()
+    ? link("openRoom","create-room","button primary") + link("quizzes","host-tools","button secondary")
+    : placeholder("verifyAccount")) + link("profile","profile","button secondary") +
+    (practiceEnabled ? link("practice","practice","button") : "")) + button("logout","logout");
   return (
-    `<section class="desk"><a class="desk-portrait" href="#/profile/avatar" aria-label="${label("studio")}">${avatarMarkup(e.profile.avatar, e.profile.frame)}</a><div><h1>${escapeHtml(e.profile.name)}</h1><div class="actions">${link("practice", "practice", "button primary")}${link("profile", "profile", "button secondary")}</div></div></section>` +
+    `<section class="desk"><a class="desk-portrait" href="#/profile/avatar" aria-label="${label("studio")}">${avatarMarkup(e.profile.avatar, e.profile.frame)}</a><div><h1>${escapeHtml(e.profile.name)}</h1><div class="actions">${practiceEnabled ? link("practice", "practice", "button primary") : ""}${link("profile", "profile", "button secondary")}</div></div></section>` +
     card(
       heading("teacherApply") +
         (e.application ? `<p class="pill">${label(e.application)}</p>` : "") +
@@ -1321,14 +1343,31 @@ function adminDashboard(e) {
     button("logout", "logout")
   );
 }
+const draftKey = () => "quiz-v3-draft:" + session.user.id;
+function readDraft() {
+  if (!v3 || !canHost()) return null;
+  try {
+    const value=JSON.parse(sessionStorage.getItem(draftKey()));
+    return Array.isArray(value?.questions) && typeof value.title==="string" ? value : null;
+  } catch { return null; }
+}
+function saveDraft(){
+  if(!v3 || !["library","editor"].includes(page) || !draft || !signedIn() || !canHost()) return;
+  const note=view.querySelector("[data-autosave]");
+  try {
+    sessionStorage.setItem(draftKey(),JSON.stringify(draft));
+    if(note) note.textContent=label("localDraft");
+  } catch { if(note) note.textContent=label("draftError"); }
+}
 function editorView(e, E) {
   return (
     heading(e.id ? "edit" : "newQuiz") +
+    (v3 ? `<div class="actions">${link("openRoom","create-room","button secondary")}<small role="status" data-autosave></small></div>` : "") +
     `<form data-form="editor">
     ${card(
       input("title", "title", e.title, 'required maxlength="100"') +
         `<div class="actions">
-      ${button("library", "editor-library")}${button("add", "editor-add")}${button(E ? "edit" : "preview", "editor-preview")}
+      ${teacherRole()?button("library", "editor-library"):""}${button("add", "editor-add")}${button(E ? "edit" : "preview", "editor-preview")}
       ${E ? "" : submit("save")}</div>`,
     )}
     ${e.questions
@@ -1359,7 +1398,7 @@ function editorView(e, E) {
           letters.map((n, o) => option(String(o), n, String(t.correct))),
         )}
           ${input("seconds", "seconds", t.seconds, 'required type="number" min="5" max="600"')}</div>
-        <label class="bonus-toggle"><input name="bonus" type="checkbox" ${t.bonus ? "checked" : ""}> ${label("bonus")}</label>
+        ${v3 && legacy ? "" : `<label class="bonus-toggle"><input name="bonus" type="checkbox" ${t.bonus ? "checked" : ""}> ${label("bonus")}</label>`}
         ${input("image", "image", t.image ?? "", 'type="url" pattern="https://.+" maxlength="2000"')}
         ${textarea("explanation", "explanation", t.explanation ?? "", 'maxlength="2000"')}</div>`
       }
@@ -1492,6 +1531,21 @@ function summaryView(e, E, t, a, n, o, r, l = !1) {
       .join("")}</dl>
   </section>`;
 }
+function resultExtras(result) {
+  if (!v3 || result.phase !== "finished") return "";
+  const stats = [];
+  if (import.meta.env.VITE_STREAK === "true") {
+    let best = 0, current = 0;
+    for (const item of result.review) {
+      current = Number.isInteger(item.choice) && item.choice === item.correct ? current + 1 : 0;
+      best = Math.max(best, current);
+    }
+    stats.push(label("streakLabel") + " · " + best);
+  }
+  if (import.meta.env.VITE_RIVAL === "true" && Number.isInteger(result.nextGap) && result.nextGap > 0)
+    stats.push(label("gapLabel") + " · " + result.nextGap);
+  return stats.length ? `<p class="muted">${stats.join(" / ")}</p>` : "";
+}
 function studentRoom(e, E, t) {
   return e.phase === "lobby"
     ? card(
@@ -1512,7 +1566,7 @@ function studentRoom(e, E, t) {
             e.frame,
             e.name,
           ) +
-          reviewMarkup(e.review)
+          resultExtras(e) + reviewMarkup(e.review)
         : E.countdown
           ? card(
               `${avatarMarkup(e.avatar, e.frame, "idle")}<h1>${label("starting")}</h1>${countdown(E.count)}`,
@@ -1630,6 +1684,7 @@ function hostRoom(e, E, t, a = "") {
         ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div></div>
       ${e.phase === "question" ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
       <div class="actions">${button(e1, "advance", "primary", e.phase === "lobby" || E.expired ? "" : "disabled")}
+      ${v3 ? button(manual?"manualMode":"autoMode","auto-mode",manual?"subtle":"secondary",`aria-pressed="${!manual}"`) + (e.phase==="lobby"?button("copyPin","copy-pin"):"") : ""}
       ${button("cancelRoom", "close-room", "subtle")}</div>`
         : `<p>${label(o ? "results" : "closed")}</p>`
     }
@@ -2079,7 +2134,7 @@ let session,
   pollTimer,
   pendingPin = sessionStorage.getItem("quiz-pending-pin");
 const signedIn = () => session?.user && !session.user.is_anonymous,
-  canHost = () => ["admin", "teacher"].includes(account.role),
+  canHost = () => teacherRole() || (verifiedHosts && signedIn() && account.canHost === true),
   navigate = (e) => {
     location.hash = "#/" + e;
   },
@@ -2338,8 +2393,8 @@ function render() {
                 )
             : card(
                 heading("openRoom") +
-                  placeholder("hostPermission") +
-                  link("teacherApply", "panel", "button primary"),
+                  (verifiedHosts ? placeholder("verifyAccount") : placeholder("hostPermission") +
+                  link("teacherApply", "panel", "button primary")),
                 "narrow",
               )
           : profileView()
@@ -2415,7 +2470,7 @@ function render() {
         roomState?.phase === "question" && roomState.question && !n.countdown)
       ) {
         const r = routeId + ":" + roomState.position;
-        r !== X1 && ((X1 = r), roomState.question.bonus && playEffect("bonus"));
+        r !== X1 && ((X1 = r), !(v3 && legacy) && roomState.question.bonus && playEffect("bonus"));
       }
       if (
         (playMusic(
@@ -2573,6 +2628,10 @@ async function route() {
     navigate("");
     return;
   }
+  manual=false;
+  if(v3 && page==="host") try { manual=sessionStorage.getItem("quiz-manual:"+routeId)==="true"; } catch {}
+  if (page === "practice" && !practiceEnabled) return navigate("");
+  if (page === "library" && !teacherRole()) return navigate("editor");
   if (["editor", "library"].includes(page) && !canHost()) {
     navigate("panel");
     return;
@@ -2826,11 +2885,13 @@ const forms = {
         notifyUser("saved"));
     },
     editor: async () => {
+      const savedDraft = v3 ? draftKey() : null;
       const e = await rpc("save", {
         quiz_id: draft.id ?? null,
         quiz_title: draft.title,
         items: draft.questions,
       });
+      if(savedDraft) try {sessionStorage.removeItem(savedDraft);} catch {}
       ((draft = (await rpc("teacher")).quizzes.find((t) => t.id === e)),
         render(),
         notifyUser("saved"));
@@ -2960,6 +3021,7 @@ const actions = {
     (sessionStorage.setItem("quiz-google-pending", "1"), location.assign(e));
   },
   logout: async () => {
+    if(v3 && signedIn()) try {sessionStorage.removeItem(draftKey());} catch {}
     (await unwrap(
       supabase?.auth.signOut({
         scope: "local",
@@ -2973,6 +3035,10 @@ const actions = {
       sessionStorage.removeItem("quiz-create-after-login"),
       clearPending(),
       navigate(""));
+  },
+  "recover-draft": () => {
+    const stored=readDraft();
+    if(stored){draft=stored;previewing=false;navigate("editor");}
   },
   "new-quiz": () => {
     ((draft = {
@@ -3014,7 +3080,7 @@ const actions = {
         notifyUser("invalidQuiz");
         return;
       }
-      (draft.questions.push(...e), (previewing = !1), navigate("editor"));
+      (draft.questions.push(...e), (previewing = !1), navigate("editor"), saveDraft());
     } else
       ((practice = {
         position: 0,
@@ -3052,7 +3118,18 @@ const actions = {
   "practice-reset": () => {
     ((practice = null), render());
   },
+  "copy-pin": async () => {
+    try {await navigator.clipboard.writeText(roomState.pin); notifyUser("copiedPin");}
+    catch {notifyUser("copyHelp");}
+  },
+  "auto-mode": () => {
+    manual = !manual;
+    try { sessionStorage.setItem("quiz-manual:"+routeId,String(manual)); } catch {}
+    render();
+    view.querySelector('[data-action="auto-mode"]')?.focus();
+  },
   advance: async () => {
+    if (advancing) return;
     (await rpc("advance", {
       room: routeId,
       expected: roomState.position,
@@ -3295,7 +3372,7 @@ app.addEventListener("click", (e) => {
           },
         ))
     : Object.hasOwn(editorActions, t)
-      ? (editorActions[t](Number(E.dataset.id)), render())
+      ? (editorActions[t](Number(E.dataset.id)), render(), saveDraft())
       : Object.hasOwn(actions, t) &&
         runAction(
           () => actions[t](E),
@@ -3384,7 +3461,7 @@ app.addEventListener("drop", (e) => {
   const [t] = draft.questions.splice(a1, 1);
   (draft.questions.splice(Number(E.dataset.question), 0, t),
     (a1 = null),
-    render());
+    render(), saveDraft());
 });
 app.addEventListener("dragend", () => {
   a1 = null;
@@ -3403,7 +3480,7 @@ app.addEventListener("input", (e) => {
   }
   if (page !== "editor" || !draft) return;
   if (E.name === "title") {
-    draft.title = E.value;
+    draft.title = E.value; saveDraft();
     return;
   }
   const t = E.closest("[data-question]");
@@ -3416,10 +3493,27 @@ app.addEventListener("input", (e) => {
       : (a[E.name] = ["correct", "seconds"].includes(E.name)
           ? Number(E.value)
           : E.value);
+  saveDraft();
 });
+let manual=false, advancing=false, retryAt=0;
+async function autoAdvance(){
+  const rev=revision;
+  advancing=true;
+  try {
+    await rpc("advance",{room:routeId,expected:roomState.position});
+  } catch(err) {
+    if(rev===revision && err.message!=="room_changed") notifyUser(errorKey(err));
+  } finally {
+    retryAt=Date.now()+2000;
+    advancing=false;
+    if(rev===revision) syncRoom(rev,true).catch(()=>{});
+  }
+}
 setInterval(() => {
   if (roomState?.phase !== "question") return;
   const e = timerState(roomState, clockOffset);
+  if(v3 && page==="host" && e.expired && !manual && !advancing && !busy &&
+      Date.now()>=retryAt && !app.querySelector("dialog[open]")) void autoAdvance();
   timerKey !== [e.countdown, e.expired].join(":") &&
     (page === "room" &&
       !e.countdown &&
