@@ -1,26 +1,10 @@
 import {PGlite} from '@electric-sql/pglite'
-import {readFileSync} from 'node:fs'
+import {release,disable,infra} from './release-fixture.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {base,pilot,timed} from '../scripts/host-pilot.mjs'
 import {fixture,roles,uid,id,question,enableHosts} from './host-fixture.mjs'
 
-const read=name=>readFileSync(new URL('../scripts/release-sql/'+name+'.sql',import.meta.url),'utf8')
-const release=read('20261226000100_competition_v3')
-const disable=read('disable-new')
-const infra=`
-create role service_role;
-alter table auth.users add column deleted_at timestamptz, add column banned_until timestamptz, add column email text;
-update auth.users set email=id::text||'@example.invalid';
-create table auth.identities(user_id uuid,provider text,identity_data jsonb);
-insert into auth.identities select id,'google',jsonb_build_object('email',email,'email_verified',true)
- from auth.users where id in ('${id(1)}','${id(3)}','${id(5)}');
-create schema realtime;
-create table realtime.messages(topic text,extension text);
-alter table realtime.messages enable row level security;
-create function realtime.topic() returns text language sql as $$select current_setting('test.topic',true)$$;
-create function realtime.send(jsonb,text,text,boolean) returns void language plpgsql as $$begin raise exception 'offline';end$$;
-`
 for(const prior of [false,true])test('release upgrade: '+(prior?'revision 1 pilot':'active V2'),async()=>{
  const db=new PGlite()
  const admin=s=>db.exec('reset role;'+s)

@@ -13,6 +13,9 @@ import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
 import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
+import {examMonitor,examWords,examStatus} from "./exam.js";
+import "./exam.css";
+const examEnabled = v3 && import.meta.env.VITE_EXAM === "true";
 const timedEnabled = v3 && import.meta.env.VITE_TIMED_ROOMS === "true";
 const privateFeedEnabled = v3 && import.meta.env.VITE_PRIVATE_ROOM_FEED === "true";
 const practiceEnabled = !v3 || import.meta.env.VITE_PRACTICE === "true";
@@ -204,6 +207,7 @@ const avatarKeys = Object.keys(cast),
     ka: "ქართული",
   },
   dictionary = {
+    ...examWords,
     ...studioWords,
     leading: ["Lidersən!", "Lidersin!", "ლიდერი ხარ!"],
     podiumFinish: ["İlk üçlükdəsən!", "İlk üçtesin!", "სამეულში ხარ!"],
@@ -1228,7 +1232,8 @@ let previousRound=null;
 const scorePicker=()=>timedEnabled ? select("scoreSystem","mode",[
   option("timed",label("timedMode"),"timed"),option("legacy",label("classicMode"))
 ]) : "";
-function openRoom(quiz_id,room_title,mode){
+function openRoom(quiz_id,room_title,mode,exam){
+  if(examEnabled && exam==="on")return rpc("open_exam",{quiz_id,timed_mode:timedEnabled && mode==="timed"});
   const lang=preferences.language;
   if(timedEnabled && mode==="timed")return rpc("open_timed",{quiz_id,room_title,lang});
   return quiz_id ? rpc("open",{quiz_id}) : rpc("open_demo",{room_title,lang});
@@ -1244,7 +1249,9 @@ function createRoomView(e) {
       "quiz",
       e.quizzes.map((t) => option(t.id, t.title)),
     )}
-    ${scorePicker()}${submit("openRoom")}
+    ${scorePicker()}
+    ${examEnabled?'<label class="exam-choice"><input type="checkbox" name="exam" aria-describedby="exam-note">'+label("examTitle")+'</label><small id="exam-note">'+label("examNote")+'</small>':""}
+    ${submit("openRoom")}
   </form>`
     : placeholder("noQuizzes");
   if(v3) return `<div class="launch-room"><div class="launch-banner"><div>${heading("openRoom")}<p>${label("steps")}</p></div>${avatarMarkup(selected().avatar,"plain","",selected().look,true)}</div>
@@ -1681,6 +1688,7 @@ function gameScreen(state,kind) {
     kind,{label,escapeHtml,avatarMarkup,rival:v3 && import.meta.env.VITE_RIVAL==="true"});
 }
 function studentRoom(e, E, t) {
+  if(e.exam && e.locked && e.phase==="question" && e.choice==null)return card(heading("examLocked"));
   if (e.phase==="intermission") return gameScreen(e,"result");
   if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return gameScreen(e,"waiting");
   const review = Array.isArray(e.review) && e.review.length === e.total &&
@@ -2589,7 +2597,7 @@ function render() {
                 button("retry", "retry"),
             )),
         setView(
-          e,
+          (examEnabled ? examStatus(roomState,page==="host",label,escapeHtml) : "")+e,
           roomState
             ? [
                 roomState.phase,
@@ -2694,7 +2702,8 @@ async function syncRoom(e = revision, urgent = false) {
   lastSync = Date.now();
   const E = lastSync;
   try {
-    const t = await rpc(page === "room" ? "student_room" : "host_room", {
+    const t = examEnabled ? await rpc("exam_snapshot",{room:routeId,as_host:page==="host"}) :
+      await rpc(page === "room" ? "student_room" : "host_room", {
       room: routeId,
     });
     if (e !== revision) return;
@@ -2733,6 +2742,7 @@ async function syncRoom(e = revision, urgent = false) {
   }
 }
 async function route() {
+  examWatch?.reset();
   const e = ++revision;
   if (
     (app.querySelector("dialog[open]")?.close(),
@@ -3010,7 +3020,7 @@ const forms = {
       const rows=await rpc("question_results",{room:routeId,question_position:Number(position)});
       if(rev===revision){previousRound={position:Number(position),rows};render();}
     },
-    "room-saved": async ({quiz,mode})=>navigate("host/"+await openRoom(quiz,null,mode)),
+    "room-saved": async ({quiz,mode,exam})=>navigate("host/"+await openRoom(quiz,null,mode,exam)),
     "room-demo": async ({title,mode})=>navigate("host/"+await openRoom(null,title,mode)),
     apply: async (e) => {
       (await rpc("apply", {
@@ -3338,11 +3348,13 @@ const actions = {
     const E = roomState.position,
       t = revision;
     (await sendAnswer(Number(e.dataset.id), async (a) => {
-      const n = await rpc("answer", {
-        room: routeId,
-        question_position: E,
-        selected: a,
-      });
+      let n;
+      try { n=await rpc("answer",{room:routeId,question_position:E,selected:a}); }
+      catch(error){
+        if(error.message!=="exam_question_locked")throw error;
+        await syncRoom(t,true);
+        return;
+      }
       t === revision &&
         roomState?.position === E &&
         roomState.phase === "question" &&
@@ -3834,6 +3846,21 @@ addEventListener("pageshow", (e) => {
 });
 addEventListener("online", () => {
   ["host", "room"].includes(page) && syncRoom(revision, true);
+});
+const examWatch=examEnabled ? examMonitor({
+  send:args=>rpc("exam_event",args), refresh:token=>syncRoom(token,true),
+  context:()=>{
+    if(!navigator.onLine || page!=="room" || !roomState?.exam || roomState.phase!=="question" || roomState.strikes>=3)return;
+    const timer=timerState(roomState,clockOffset);
+    if(!timer.countdown && !timer.expired)return {room:routeId,position:roomState.position,revision};
+  }
+}) : null;
+if(examWatch){
+  addEventListener("offline",examWatch.reset);
+  addEventListener("pagehide",examWatch.reset);
+}
+document.addEventListener("visibilitychange", () => {
+  examWatch?.visibility(document.hidden);
 });
 addEventListener("visibilitychange", () => {
   if (document.hidden) playMusic(!1);
