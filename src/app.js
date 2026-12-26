@@ -13,7 +13,7 @@ import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
 import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
-import {examMonitor,examWords,examStatus} from "./exam.js";
+import {examMonitor,examWords,examStatus,isExamLock,lockedScene} from "./exam.js";
 import "./exam.css";
 import {managementView,managementWords} from "./management.js";
 import "./management.css";
@@ -1693,7 +1693,7 @@ function gameScreen(state,kind) {
     kind,{label,escapeHtml,avatarMarkup,rival:v3 && import.meta.env.VITE_RIVAL==="true"});
 }
 function studentRoom(e, E, t) {
-  if(e.exam && e.locked && e.phase==="question" && e.choice==null)return card(heading("examLocked"));
+  if(isExamLock(e))return lockedScene(e,label,escapeHtml,avatarMarkup);
   if (e.phase==="intermission") return gameScreen(e,"result");
   if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return gameScreen(e,"waiting");
   const review = Array.isArray(e.review) && e.review.length === e.total &&

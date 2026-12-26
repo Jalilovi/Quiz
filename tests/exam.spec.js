@@ -58,3 +58,30 @@ test('exam opt-in, lobby, hidden events, lock, reload and owner incident',async(
  expect([...errors,...ownerErrors]).toEqual([])
  await owner.close();await player.close()
 })
+for(const width of [360,390,1366])for(const theme of ['light','dark'])test('lock scene '+width+' '+theme,async({browser})=>{
+ const page=await browser.newPage({viewport:{width,height:width===360?690:844},colorScheme:theme,reducedMotion:theme==='dark'?'reduce':'no-preference'})
+ const lang=width===360?'ka':width===390?'tr':'az'
+ let locked=true
+ const errors=await mockSession(page,10,(name,body)=>{
+   if(name==='exam_snapshot'&&!body.as_host)return {exam:true,locked,phase:'question',choice:null,position:locked?2:3,total:8,avatar:'lamp',name:'Ada',strikes:2,
+     question:{text:'Hidden prompt',options:['Alpha','Beta','Gamma','Delta']},personal:{points:999,streak:6},totalPoints:1234,
+     starts:new Date(Date.now()-1000),ends:new Date(Date.now()+30000),serverTime:new Date()}
+ },lang)
+ await page.goto('/Quiz/#/room/'+id(9))
+ const scene=page.locator('.scene-locked')
+ await expect(scene.getByRole('heading')).toBeVisible()
+ await expect(scene.locator('[role=status] p')).toBeVisible()
+ await expect(scene.locator('.lock-sticker')).toHaveAttribute('aria-hidden','true')
+ await expect(scene.locator('.lock-sticker')).toHaveCSS('animation-name',theme==='dark'?'none':'token-arrive')
+ await expect(page.locator('.choice,.prompt,.earned,.live-streak,.standings,.exam-note,.scene-locked button')).toHaveCount(0)
+ await expect(scene).not.toContainText(/Hidden prompt|Alpha|1234|999/)
+ await page.waitForTimeout(500)
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth && document.documentElement.scrollHeight<=innerHeight+1)).toBe(true)
+ await page.screenshot({path:'.test-output/locked-'+width+'-'+theme+'.png'})
+ locked=false
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+ await expect(page.locator('.choice')).toHaveCount(4)
+ await expect(scene).toHaveCount(0)
+ expect(errors).toEqual([])
+ await page.close()
+})

@@ -3,3 +3,10 @@
 .exam-note,.exam-choice+small{display:block;line-height:1.5;overflow-wrap:anywhere}
 .exam-note{margin:.6rem auto;padding:.5rem .85rem;max-width:50rem;border-inline-start:3px solid var(--accent);font-size:.93rem}
 .exam-note p{margin:.25rem 0}
+.scene-locked .lock-sticker{display:block;width:clamp(8rem,min(60vw,32vh),18rem);height:auto;filter:drop-shadow(0 .55rem 0 #2c116455) drop-shadow(0 1rem 1.2rem #25074540)}
+.scene-locked .arena-core{min-width:0}
+.scene-locked .arena-core p{max-width:26em;text-wrap:balance}
+.scene-locked .arena-core small{font-weight:650;color:white}
+@media(prefers-reduced-motion:no-preference){
+ .scene-locked .lock-sticker{animation:token-arrive .38s ease-out}
+}
