@@ -15,6 +15,10 @@ import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
 import {examMonitor,examWords,examStatus} from "./exam.js";
 import "./exam.css";
+import {managementView,managementWords} from "./management.js";
+import "./management.css";
+const developerEnabled = v3 && import.meta.env.VITE_DEVELOPER === "true";
+const canManage=()=>developerEnabled && signedIn() && account.canDevelop===true;
 const examEnabled = v3 && import.meta.env.VITE_EXAM === "true";
 const timedEnabled = v3 && import.meta.env.VITE_TIMED_ROOMS === "true";
 const privateFeedEnabled = v3 && import.meta.env.VITE_PRIVATE_ROOM_FEED === "true";
@@ -208,6 +212,7 @@ const avatarKeys = Object.keys(cast),
   },
   dictionary = {
     ...examWords,
+    ...managementWords,
     ...studioWords,
     leading: ["Lidersən!", "Lidersin!", "ლიდერი ხარ!"],
     podiumFinish: ["İlk üçlükdəsən!", "İlk üçtesin!", "სამეულში ხარ!"],
@@ -2506,6 +2511,11 @@ function render() {
     case "join":
       e = profileView({}, !0);
       break;
+    case "management":
+      e = !canManage() ? placeholder("forbidden") : dashboard ?
+        managementView(dashboard,{label,link,button,escapeHtml,language:preferences.language}) :
+        message ? button("retry","retry") : placeholder("loading");
+      break;
     case "panel":
       e = signedIn()
         ? account.profile
@@ -2518,6 +2528,7 @@ function render() {
                 : studentDashboard(account)
           : profileView()
         : authView(authMode, authEmail);
+      if(canManage())e='<div class="actions">'+link("management","management/rooms-0","button secondary")+'</div>'+e;
       break;
     case "create-room":
     case "host-tools":
@@ -2813,6 +2824,14 @@ async function route() {
     if (((C8 = t), await t.updateCallbackDone, e !== revision)) return;
   } else render();
   try {
+    if(page==="management"){
+      if(!canManage())return;
+      const [,section,index]=/^(rooms|quizzes)-(\d{1,5})$/.exec(routeId)||[];
+      if(!section || Number(index)>10000)return navigate("management/rooms-0");
+      const data=await rpc("management_v1",{section,page_index:Number(index)});
+      if(e===revision && canManage()){dashboard=data;render()}
+      return;
+    }
     if (!legacy && page === "profile" && signedIn()) {
       const t = await rpc("my_history");
       if (e === revision) {
@@ -2883,7 +2902,8 @@ async function route() {
   } catch (t) {
     e === revision &&
       (notifyUser(errorKey(t)),
-      ["create-room", "host-tools"].includes(page) && render());
+      page==="management" && t.message==="forbidden" && (account.canDevelop=false),
+      ["create-room", "host-tools","management"].includes(page) && render());
   }
 }
 function clearPending() {
@@ -3115,6 +3135,15 @@ function S8(e, E) {
   ];
 }
 const actions = {
+  "management-close":async element=>{
+    const room=element.dataset.id;
+    if(page!=="management" || !canManage() ||
+      !dashboard?.items.some(item=>item.id===room && item.phase==="lobby") ||
+      !confirm(label("manageConfirm")+" #"+room.slice(-8)))return;
+    const token=revision;
+    try{await rpc("management_close_v1",{room,confirmation:"close_lobby:"+room})}
+    finally{if(token===revision)await route()}
+  },
   retry: () => route(),
   "export-results": () => {
     const e = (o) => {
