@@ -14,3 +14,5 @@ function candidate(name){
 }
 export const pilot=candidate('pilot')
 export const rollback=candidate('rollback')
+export const timed=read(new URL('./local-sql/timed.sql',import.meta.url))
+export const timedRollback=read(new URL('./local-sql/timed-rollback.sql',import.meta.url))
