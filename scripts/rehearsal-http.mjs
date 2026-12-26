@@ -8,7 +8,14 @@ import {randomBytes} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {verify,sql} from './rehearsal-stack.mjs'
 verify()
-assert.equal(sql("select to_regclass('quiz_private.host_pilot') is not null and to_regclass('realtime.messages') is not null"),'t')
+const p1=process.argv.includes('--p1')
+if(p1){
+ assert.equal(sql("select to_regclass('quiz_private.rollout_v3') is null and to_regclass('quiz_private.host_pilot') is null and not exists(select 1 from quiz_private.rooms)"),'t')
+ for(const name of ['20261226000100_competition_v3','20261226000200_exam','20261226000300_developer'])
+   sql(readFileSync(new URL('./release-sql/'+name+'.sql',import.meta.url),'utf8'))
+ sql("notify pgrst,'reload schema'")
+ await new Promise(resolve=>setTimeout(resolve,1200))
+}else assert.equal(sql("select to_regclass('quiz_private.host_pilot') is not null and to_regclass('realtime.messages') is not null"),'t')
 const host='127.0.0.1', workers=[], errors=[]
 const relay=createServer((_,res)=>res.writeHead(404).end())
 relay.on('upgrade',(req,socket,head)=>{
@@ -37,7 +44,7 @@ async function signup(email=false){
  const data=await post('signup',email?{email:'v3-'+randomBytes(8).toString('hex')+'@example.com',password:randomBytes(18).toString('hex')}:{data:{}})
  assert.ok(data.access_token,'No synthetic auth session')
  assert.equal(data.user.is_anonymous,!email)
- const p={token:data.access_token}
+ const p={token:data.access_token,id:data.user.id}
  p.rpc=(name,args={})=>post(name,args,p.token)
  return p
 }
@@ -78,15 +85,24 @@ async function disconnect(p){
 const sample=a=>{a.sort((a,b)=>a-b);return [.5,.95,1].map(q=>Math.round(a[Math.ceil(q*a.length)-1]))}
 async function run(){
  const host=await signup(true),outsider=await signup()
- sql("update quiz_private.host_pilot set enabled=false where singleton")
+ if(p1)assert.equal(sql("select not (google_hosts or timed or broadcast or rival or exam or developer) from quiz_private.rollout_v3"),'t')
+ else sql("update quiz_private.host_pilot set enabled=false where singleton")
  assert.equal((await host.rpc('me')).canHost,false)
  await assert.rejects(host.rpc('teacher'),/forbidden/)
- sql("update quiz_private.host_pilot set enabled=true where singleton")
+ if(p1){
+  assert.match(host.id,/^[a-f0-9-]{36}$/)
+  sql(`insert into auth.identities(user_id,provider_id,provider,identity_data)
+    select id,id::text,'google',jsonb_build_object('sub',id::text,'email',email,'email_verified',true)
+    from auth.users where id='${host.id}';
+    update quiz_private.rollout_v3 set google_hosts=true,timed=true,rival=true,broadcast=true;`)
+  assert.equal((await host.rpc('me')).canDevelop,false)
+  await assert.rejects(host.rpc('management_v1',{section:'rooms',page_index:0}),/forbidden/)
+ }else sql("update quiz_private.host_pilot set enabled=true where singleton")
  assert.equal((await host.rpc('me')).canHost,true)
  assert.equal((await outsider.rpc('me')).canHost,false)
  await assert.rejects(outsider.rpc('teacher'),/forbidden/)
  console.log('GoTrue verified and anonymous, gate off/on and guest denial OK')
- if(sql("select count(*) from pg_trigger where tgname='v3_revision'")==='0')
+ if(!p1 && sql("select count(*) from pg_trigger where tgname='v3_revision'")==='0')
   sql(readFileSync(new URL('./local-sql/rehearsal-broadcast.sql',import.meta.url),'utf8'))
  const players=[]
  for(const n of (process.argv.includes("--remaining")?[50,75]:[25,50,75])){
