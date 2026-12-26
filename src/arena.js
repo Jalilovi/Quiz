@@ -30,7 +30,7 @@ export function arena(s,kind,{label:L,escapeHtml:esc,avatarMarkup:art,rival}){
  return `<section class="game-scene scene-${key}" data-game="${key}">
    <div class="arena-top"><b>Quizoo</b><div class="arena-track"><i style="width:${Math.min(100,100*progress/s.total)||0}%"></i></div><strong>${Number(progress)} / ${Number(s.total)}</strong></div>
    <div class="arena-field">
-    <div class="arena-pattern" aria-hidden="true"></div>
+    ${import.meta.env.VITE_SIMPLE_ARENA==="true"?"":'<div class="arena-pattern" aria-hidden="true"></div>'}
     ${end&&win?`<div class="arena-sparks" aria-hidden="true">${sparks}</div>`:''}
     <div class="arena-core ${waiting?'answer-receipt':''}" role="status">
      <h1>${title}</h1>${hero}
