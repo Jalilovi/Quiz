@@ -1,3 +1,4 @@
+import { finishedStats } from "./result-stats.js";
 import { createRoomSyncGate, roomPollDelay, shouldPollRoom } from "./room-sync.js";
 import { isGuestSignInRateLimited } from "./guest-sign-in.js";
 import { studioWords, studioForm, mountStudio } from "./studio.js";
@@ -194,7 +195,7 @@ const avatarKeys = Object.keys(cast),
   },
   dictionary = {
     ...studioWords,
-    autoMode: ["Avtomatik keçid ✓", "Otomatik geçiş ✓", "ავტომატური გადასვლა ✓"],
+    autoMode: ["Avtomatik keçid", "Otomatik geçiş", "ავტომატური გადასვლა"],
     manualMode: ["Əl ilə keçid", "Manuel geçiş", "ხელით გადასვლა"],
     copyPin: ["PIN-i kopyala", "PIN’i kopyala", "PIN-ის კოპირება"],
     copiedPin: ["PIN kopyalandı", "PIN kopyalandı", "PIN დაკოპირდა"],
@@ -204,8 +205,8 @@ const avatarKeys = Object.keys(cast),
     localDraft: ["Bu vərəqdə saxlanıldı", "Bu sekmede kaydedildi", "შენახულია ამ ჩანართში"],
     draftError: ["Qaralama saxlanmadı", "Taslak kaydedilemedi", "მონახაზი ვერ შეინახა"],
     steps: ["1 · Suallar → 2 · Otaq → 3 · PIN", "1 · Sorular → 2 · Oda → 3 · PIN", "1 · კითხვები → 2 · ოთახი → 3 · PIN"],
-    streakLabel: ["Ardıcıl düzgün cavablar", "En uzun doğru serisi", "სწორი პასუხების სერია"],
-    gapLabel: ["Növbəti xala fərq", "Bir üst skora fark", "სხვაობა მომდევნო ქულამდე"],
+    streakLabel: ["Ən uzun düzgün cavab seriyası", "En uzun doğru serisi", "სწორი პასუხების სერია"],
+    gapLabel: ["Növbəti yüksək nəticəyə fərq", "Bir üst skora fark", "სხვაობა მომდევნო ქულამდე"],
     questionCount: ["Sual sayı", "Soru sayısı", "კითხვების რაოდენობა"],
     customCount: ["Fərdi seçim", "Özel seçim", "ინდივიდუალური არჩევანი"],
     practiceFinished: [
@@ -1203,9 +1204,9 @@ function createRoomView(e) {
     : placeholder("noQuizzes");
   return (
     heading("openRoom") +
-    (v3 ? `<p>${label("steps")}</p><div class="actions">${link("quizzes","host-tools","button secondary")}${readDraft() ? button("recoverDraft","recover-draft") : ""}</div>` : "") +
+    (v3 ? `<p>${label("steps")}</p><div class="actions draft-actions">${link("rooms","host-tools","button secondary")}${readDraft() ? button("recoverDraft","recover-draft") : ""}</div>` : "") +
     `<div class="host-grid">
-    ${card(`<h2>${label("quizzes")}</h2>${E}${button("newQuiz", "new-quiz", "secondary")}`, "menu-card")}
+    ${card(`<h2>${label("quizzes")}</h2>${E}${button("newQuiz", "new-quiz", v3 && !e.quizzes.length ? "primary" : "secondary")}`, "menu-card")}
     ${teacherRole() ? card(`<h2>${label("demoRoom")}</h2><p>${label("demoRoomHint")}</p>
       <form data-form="room-demo">${input("title", "title", label("demoRoom"), 'maxlength="100" required')}${submit("openDemo")}</form>`) : ""}
   </div>`
@@ -1240,10 +1241,16 @@ function historyView(e) {
   );
 }
 function studentDashboard(e) {
-  if (verifiedHosts) return card(heading("panel") + (canHost()
-    ? link("openRoom","create-room","button primary") + link("quizzes","host-tools","button secondary")
-    : placeholder("verifyAccount")) + link("profile","profile","button secondary") +
-    (practiceEnabled ? link("practice","practice","button") : "")) + button("logout","logout");
+  if (verifiedHosts) {
+    const controls = canHost()
+      ? link("openRoom","create-room","button primary") + link("quizzes","host-tools","button secondary")
+      : placeholder("verifyAccount");
+    return `<section class="desk host-desk">
+      <a class="desk-portrait" href="#/profile/avatar" aria-label="${label("studio")}">${avatarMarkup(e.profile.avatar,e.profile.frame)}</a>
+      <div><h1>${escapeHtml(e.profile.name)}</h1><div class="actions">${controls}
+      ${practiceEnabled ? link("practice","practice","button") : ""}</div></div></section>
+      <div class="actions">${link("profile","profile","button secondary")}${button("logout","logout","subtle")}</div>`;
+  }
   return (
     `<section class="desk"><a class="desk-portrait" href="#/profile/avatar" aria-label="${label("studio")}">${avatarMarkup(e.profile.avatar, e.profile.frame)}</a><div><h1>${escapeHtml(e.profile.name)}</h1><div class="actions">${practiceEnabled ? link("practice", "practice", "button primary") : ""}${link("profile", "profile", "button secondary")}</div></div></section>` +
     card(
@@ -1362,7 +1369,7 @@ function saveDraft(){
 function editorView(e, E) {
   return (
     heading(e.id ? "edit" : "newQuiz") +
-    (v3 ? `<div class="actions">${link("openRoom","create-room","button secondary")}<small role="status" data-autosave></small></div>` : "") +
+    (v3 ? `<div class="actions draft-actions">${link("openRoom","create-room","button secondary")}<small role="status" data-autosave></small></div>` : "") +
     `<form data-form="editor">
     ${card(
       input("title", "title", e.title, 'required maxlength="100"') +
@@ -1519,7 +1526,7 @@ function summaryView(e, E, t, a, n, o, r, l = !1) {
       </div>
       <div class="result-character">${avatarMarkup(n, o, d > 0 ? "win" : "reflect")} <strong>${r ? escapeHtml(r) : label(l ? "practiceFinished" : "results")}</strong></div>
     </div>
-    <dl class="result-counts">${[
+    ${t.length ? `<dl class="result-counts">${[
       ["correct", d],
       ["wrong", y - d],
       ["blank", a - y],
@@ -1528,25 +1535,23 @@ function summaryView(e, E, t, a, n, o, r, l = !1) {
         ([b, B]) =>
           `<div data-result-count="${b}"><dt>${label(b)}</dt><dd>${B}</dd></div>`,
       )
-      .join("")}</dl>
+      .join("")}</dl>` : ""}
   </section>`;
 }
 function resultExtras(result) {
-  if (!v3 || result.phase !== "finished") return "";
-  const stats = [];
-  if (import.meta.env.VITE_STREAK === "true") {
-    let best = 0, current = 0;
-    for (const item of result.review) {
-      current = Number.isInteger(item.choice) && item.choice === item.correct ? current + 1 : 0;
-      best = Math.max(best, current);
-    }
-    stats.push(label("streakLabel") + " · " + best);
-  }
-  if (import.meta.env.VITE_RIVAL === "true" && Number.isInteger(result.nextGap) && result.nextGap > 0)
-    stats.push(label("gapLabel") + " · " + result.nextGap);
-  return stats.length ? `<p class="muted">${stats.join(" / ")}</p>` : "";
+  if (!v3) return "";
+  const { streak, gap } = finishedStats(result, {
+    streak: import.meta.env.VITE_STREAK === "true",
+    rival: import.meta.env.VITE_RIVAL === "true",
+  });
+  const stat = (key, value) => value == null ? "" :
+    `<div data-stat="${key}"><dt>${label(key)}</dt><dd>${value}</dd></div>`;
+  const items = stat("streakLabel", streak) + stat("gapLabel", gap);
+  return items ? `<dl class="final-stats">${items}</dl>` : "";
 }
 function studentRoom(e, E, t) {
+  const review = Array.isArray(e.review) && e.review.length === e.total &&
+    e.review.every(item => Array.isArray(item?.question?.options)) ? e.review : [];
   return e.phase === "lobby"
     ? card(
         `<div class="identity">${avatarMarkup(e.avatar, e.frame, "hello")}
@@ -1560,13 +1565,13 @@ function studentRoom(e, E, t) {
           summaryView(
             e.score,
             e.scoreVersion === 2 ? 100 : e.total,
-            e.review,
+            review,
             e.total,
             e.avatar,
             e.frame,
             e.name,
           ) +
-          resultExtras(e) + reviewMarkup(e.review)
+          resultExtras(e) + reviewMarkup(review)
         : E.countdown
           ? card(
               `${avatarMarkup(e.avatar, e.frame, "idle")}<h1>${label("starting")}</h1>${countdown(E.count)}`,
@@ -1593,7 +1598,7 @@ function podium(e, E) {
     <ol class="podium">${e
       .slice(0, 3)
       .map(
-        (t) => `<li>
+        (t) => `<li data-place="${Number(t.rank)}">
       ${avatarMarkup(t.avatar, t.frame, "win", t.look || {})}<div class="step"><span class="podium-rank">${label("rank")} ${t.rank}</span>
       <strong>${escapeHtml(t.name)}</strong><span>${label("score")} ${scoreText(t.score, E)}</span></div>
     </li>`,
@@ -1683,12 +1688,14 @@ function hostRoom(e, E, t, a = "") {
       n
         ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div></div>
       ${e.phase === "question" ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
+      ${v3 && e.phase==="question" ? `<div class="host-progress"><strong>${label("question")} ${e.position} / ${e.total}</strong><progress max="${e.total}" value="${e.position}" aria-label="${label("question")}"></progress></div>` : ""}
+      ${v3 && e.phase==="question" && !E.countdown && e.question ? `<div class="question-stage">${promptMarkup(e.question)}</div>` : ""}
       <div class="actions">${button(e1, "advance", "primary", e.phase === "lobby" || E.expired ? "" : "disabled")}
       ${v3 ? button(manual?"manualMode":"autoMode","auto-mode",manual?"subtle":"secondary",`aria-pressed="${!manual}"`) + (e.phase==="lobby"?button("copyPin","copy-pin"):"") : ""}
       ${button("cancelRoom", "close-room", "subtle")}</div>`
         : `<p>${label(o ? "results" : "closed")}</p>`
     }
-    ${e.phase === "question" && !E.countdown && e.question ? promptMarkup(e.question) + B : ""}`,
+    ${e.phase === "question" && !E.countdown && e.question ? (v3 ? "" : promptMarkup(e.question)) + B : ""}`,
       "host-controls",
     ) +
     card(
@@ -2206,6 +2213,7 @@ function setView(e, E = "") {
     ),
     n = view.querySelector('.question-card .choice[aria-pressed="true"]')
       ?.dataset.id;
+  view.toggleAttribute("data-competition", v3);
   ((view.dataset.page = page || "home"), renderProfileLink());
   const o = header.querySelector(".brand");
   (page

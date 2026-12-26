@@ -27,7 +27,7 @@ export async function playFinal() {
     await as(1)
     const lobby=await rpc('host_room',room)
     await rpc('advance',room,0)
-    await db.exec("reset role; set quiz.rival='on'; update quiz_private.rooms set starts_at=clock_timestamp()-interval '1 second'")
+    await db.exec("reset role; set quiz.rival='on'; update quiz_private.rooms set starts_at=clock_timestamp()-interval '1 second', ends_at=clock_timestamp()+interval '59 seconds'")
     let active,submitted,host
     for(let pos=1;pos<=6;pos++){
       for(let i=0;i<4;i++){
