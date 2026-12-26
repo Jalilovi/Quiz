@@ -605,3 +605,26 @@ select, #app select {
   .live-streak span { animation: quiz-series .46s ease-out; }
   #app select { transition: border-color .15s, box-shadow .15s; }
 }
+.saved-row,.owner-totals {display:grid;gap:.7rem;align-items:center;margin-block:1rem}
+.saved-row {grid-template-columns:minmax(0,1fr) auto auto;border-bottom:1px solid var(--lavender);padding-bottom:.8rem}
+.saved-row strong,.saved-row small {display:block;overflow-wrap:anywhere}
+.owner-totals {grid-template-columns:repeat(3,minmax(0,1fr))}
+.owner-totals div {display:grid;gap:.25rem;overflow-wrap:anywhere;font-size:.88rem}
+.owner-totals strong {font-size:1.6rem;line-height:1.1}
+.owner-totals progress {width:100%;height:.55rem;accent-color:var(--accent)}
+.owner-totals div:first-child progress {accent-color:#16875d}
+.owner-totals div:nth-child(2) progress {accent-color:#d44c69}
+[data-competition] .host-progress {display:grid;grid-template-columns:auto 1fr;gap:.5rem}
+[data-competition] .host-progress progress {width:100%;grid-column:1/-1;grid-row:2;accent-color:var(--accent)}
+.host-progress .reply-total {text-align:end;font-weight:750;font-variant-numeric:tabular-nums}
+[data-competition] .host-controls .pin-display {line-height:1.12;margin-bottom:.4rem}
+[data-competition] .host-controls [data-action=copy-pin] {min-height:2.5rem;padding:.4rem .85rem}
+.language-menu .lang-tick {margin-inline-start:auto}
+@media(max-width:600px){
+  .saved-row {grid-template-columns:1fr 1fr}
+  .saved-row>div {grid-column:1/-1}
+  .saved-row button {padding-inline:.4rem}
+  .language-menu summary {gap:.35rem}
+}
+@media(prefers-reduced-motion:reduce){.language-menu::details-content,.language-menu .menu-chevron,.language-menu .language-globe{transition:none}}
+[data-competition] .host-controls .question-stage :is(.source,.source a) {color:#f0eaff}

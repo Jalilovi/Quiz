@@ -1,3 +1,4 @@
+import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
 import "./arena.css";
 import { competitionViews } from "./competition.js";
@@ -218,7 +219,8 @@ const avatarKeys = Object.keys(cast),
     copyHelp: ["PIN-i seçib kopyalayın", "PIN’i seçip kopyalayın", "მონიშნეთ და დააკოპირეთ PIN"],
     verifyAccount: ["Hesabınızı təsdiqləyin", "Hesabınızı doğrulayın", "დაადასტურეთ ანგარიში"],
     recoverDraft: ["Qaralamaya qayıt", "Taslağı aç", "მონახაზის გახსნა"],
-    localDraft: ["Bu vərəqdə saxlanıldı", "Bu sekmede kaydedildi", "შენახულია ამ ჩანართში"],
+    localDraft: ["Bu cihazda saxlanıldı", "Bu cihazda kaydedildi", "შენახულია ამ მოწყობილობაზე"],
+    discardDraft: ["Qaralamanı sil", "Taslağı sil", "მონახაზის წაშლა"],
     draftError: ["Qaralama saxlanmadı", "Taslak kaydedilemedi", "მონახაზი ვერ შეინახა"],
     steps: ["1 · Suallar → 2 · Otaq → 3 · PIN", "1 · Sorular → 2 · Oda → 3 · PIN", "1 · კითხვები → 2 · ოთახი → 3 · PIN"],
     streakLabel: ["Ən uzun düzgün cavab seriyası", "En uzun doğru serisi", "სწორი პასუხების სერია"],
@@ -1233,12 +1235,13 @@ function createRoomView(e) {
   </form>`
     : placeholder("noQuizzes");
   if(v3) return `<div class="launch-room"><div class="launch-banner"><div>${heading("openRoom")}<p>${label("steps")}</p></div>${avatarMarkup(selected().avatar,"plain","",selected().look,true)}</div>
-    <div class="actions">${link("rooms","host-tools","button secondary")}${button("newQuiz","new-quiz","secondary")}${readDraft()?button("recoverDraft","recover-draft"):""}</div>
+    <div class="actions">${link("rooms","host-tools","button secondary")}${button("newQuiz","new-quiz","secondary")}</div>
+    ${draftsMenu()}
     ${E}
     ${teacherRole()?`<details><summary>${label("demoRoom")}</summary><form data-form="room-demo">${input("title","title",label("demoRoom"),'maxlength="100" required')}${scorePicker()}${submit("openDemo")}</form></details>`:""}</div>`;
   return (
     heading("openRoom") +
-    (v3 ? `<p>${label("steps")}</p><div class="actions draft-actions">${link("rooms","host-tools","button secondary")}${readDraft() ? button("recoverDraft","recover-draft") : ""}</div>` : "") +
+    (v3 ? `<p>${label("steps")}</p><div class="actions draft-actions">${link("rooms","host-tools","button secondary")}</div>` : "") +
     `<div class="host-grid">
     ${card(`<h2>${label("quizzes")}</h2>${E}${button("newQuiz", "new-quiz", v3 && !e.quizzes.length ? "primary" : "secondary")}`, "menu-card")}
     ${teacherRole() ? card(`<h2>${label("demoRoom")}</h2><p>${label("demoRoomHint")}</p>
@@ -1305,6 +1308,7 @@ function studentDashboard(e) {
 function teacherDashboard(e) {
   return (
     `<section class="desk"><a class="desk-portrait" href="#/profile/avatar" aria-label="${label("studio")}">${avatarMarkup(account.profile.avatar, account.profile.frame)}</a><div><h1>${label("quizzes")}</h1><p>${escapeHtml(account.profile.name)}</p></div></section>` +
+    draftsMenu() +
     card(`<div class="actions">${button("newQuiz", "new-quiz", "primary")}${link("openRoom", "create-room", "button secondary")}</div>
     ${
       e.quizzes.length
@@ -1384,21 +1388,33 @@ function adminDashboard(e) {
     button("logout", "logout")
   );
 }
-const draftKey = () => "quiz-v3-draft:" + session.user.id;
-function readDraft() {
-  if (!v3 || !canHost()) return null;
-  try {
-    const value=JSON.parse(sessionStorage.getItem(draftKey()));
-    return Array.isArray(value?.questions) && typeof value.title==="string" ? value : null;
-  } catch { return null; }
+let draftRef, draftOwner;
+function rememberEditor(){
+  try {sessionStorage.setItem("quiz-editor:"+draftOwner,draftRef.id);} catch {}
+}
+function beginDraft(value,ref){
+  draft=value;
+  draftOwner=session.user.id;
+  draftRef=ref ?? draftShelf(draftOwner).fresh();
+  rememberEditor();
+}
+function draftsMenu(){
+  if(!v3 || !canHost()) return "";
+  const {entries,error}=draftShelf(session.user.id).list();
+  return (error ? `<p role="alert">${label("draftError")}</p>` : "") + entries.map(({id,data,time}) =>
+    `<div class="saved-row"><div><strong>${escapeHtml(data.title || label("newQuiz"))}</strong>
+    <small>${escapeHtml(new Date(time).toLocaleString())} · ${data.questions.length} ${label("question")}</small></div>
+    ${button("recoverDraft","recover-draft","secondary",`data-id="${escapeHtml(id)}"`)}
+    ${button("discardDraft","discard-draft","subtle",`data-id="${escapeHtml(id)}"`)}</div>`).join("");
 }
 function saveDraft(){
-  if(!v3 || !["library","editor"].includes(page) || !draft || !signedIn() || !canHost()) return;
+  if(!v3 || !["library","editor"].includes(page) || !draft || !signedIn() || !canHost() || draftOwner!==session.user.id) return;
   const note=view.querySelector("[data-autosave]");
   try {
-    sessionStorage.setItem(draftKey(),JSON.stringify(draft));
+    draftRef=draftShelf(draftOwner).write(draftRef,draft);
+    rememberEditor();
     if(note) note.textContent=label("localDraft");
-  } catch { if(note) note.textContent=label("draftError"); }
+  } catch { if(note) note.textContent=label("draftError"); else notifyUser("draftError"); }
 }
 function editorView(e, E) {
   return (
@@ -1715,7 +1731,7 @@ function hostRoom(e, E, t, a = "") {
     l = e.roster.filter((f) => f.connected).length,
     // A projected teacher screen must not give away the current answer.
     B =
-      e.phase === "question" && !E.countdown && e.scoreVersion === 2
+      !v3 && e.phase === "question" && !E.countdown && e.scoreVersion === 2
         ? `<div class="distribution">${letters
             .map((letter, index) => {
               const count = e.roster.filter(
@@ -1739,12 +1755,12 @@ function hostRoom(e, E, t, a = "") {
       `${n && (e.phase === "lobby" || E.countdown) ? avatarMarkup(selected().avatar, "plain", "idle") : ""}<h1>${escapeHtml(e.title)}</h1>
     ${
       n
-        ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div></div>
+        ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div>${v3?button("copyPin","copy-pin","secondary"):""}</div>
       ${e.phase === "question" ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
-      ${v3 && e.phase==="question" ? `<div class="host-progress"><strong>${label("question")} ${e.position} / ${e.total}</strong><progress max="${e.total}" value="${e.position}" aria-label="${label("question")}"></progress></div>` : ""}
+      ${v3 && e.phase==="question" ? `<div class="host-progress"><strong>${label("question")} ${e.position} / ${e.total}</strong><progress max="${e.total}" value="${e.position}" aria-label="${label("question")}"></progress><span class="reply-total">${label("answered")} · ${e.answeredCount ?? e.roster.filter(f=>f.answered).length} / ${e.roster.length}</span></div>` : ""}
       ${v3 && e.phase==="question" && !E.countdown && e.question ? `<div class="question-stage">${promptMarkup(e.question)}</div>` : ""}
       <div class="actions">${button(e1, "advance", "primary", e.phase === "lobby" || (E.expired && e.scoreVersion!==3) ? "" : "disabled")}
-      ${v3 ? modeButton() + (e.phase==="lobby"?button("copyPin","copy-pin"):"") : ""}
+      ${v3 ? modeButton() : ""}
       ${button("cancelRoom", "close-room", "subtle")}</div>`
         : `<p>${label(o ? "results" : "closed")}</p>`
     }
@@ -1755,7 +1771,7 @@ function hostRoom(e, E, t, a = "") {
       `<div class="split"><h2 data-rankings tabindex="-1">${label("participants")} · ${e.roster.length}</h2>
       ${o && e.roster.length ? button("exportResults", "export-results", "secondary") : ""}
       ${n && e.scoreVersion === 2 ? `<span>${label("connected")} · ${l} / ${label("disconnected")} · ${e.roster.length - l}</span>` : ""}
-      ${e.phase === "question" ? `<span>${label("answered")} · ${e.answeredCount ?? e.roster.filter((f) => f.answered).length}</span>` : ""}</div>
+      ${!v3 && e.phase === "question" ? `<span>${label("answered")} · ${e.answeredCount ?? e.roster.filter((f) => f.answered).length}</span>` : ""}</div>
       ${
         e.roster.length
           ? input(
@@ -1771,7 +1787,7 @@ function hostRoom(e, E, t, a = "") {
                 ) => `<li data-player="${escapeHtml(f.id)}" data-name="${escapeHtml(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${avatarMarkup(f.avatar, f.frame, "", f.look || {})}
         <div><strong>${escapeHtml(f.name)}</strong>${f.guest ? `<small>${label("guest")}</small>` : ""}</div></div>
         ${
-          e.phase === "lobby" || (!o && e.answeredCount!=null)
+          e.phase === "lobby" || (!o && (v3 || e.answeredCount!=null))
             ? ""
             : `<div class="player-status">${o ? label("rank") + " " + f.rank + " · " + label("score") + " " + scoreText(f.score, e.scoreVersion) : ""}
           ${
@@ -2040,7 +2056,8 @@ function X8(e) {
 }
 function languageMenu(e) {
   return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${escapeHtml(label("language"))} · ${escapeHtml(languages[e])}">
-    <span class="language-label">${escapeHtml(languages[e])}</span><span class="short-lang">${escapeHtml(e.toUpperCase())}</span></summary>
+    <svg class="language-globe" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.2"/><path d="M3 12h18"/></svg>
+    <span class="language-label">${escapeHtml(languages[e])}</span><span class="short-lang">${escapeHtml(e.toUpperCase())}</span><span class="menu-chevron" aria-hidden="true"></span></summary>
     <div class="preferences-panel language-options" role="menu" aria-label="${escapeHtml(label("language"))}">${Object.entries(
       languages,
     )
@@ -2049,7 +2066,7 @@ function languageMenu(e) {
           E,
           t,
         ]) => `<button role="menuitemradio" type="button" aria-checked="${E === e}" data-language="${E}">
-        <span lang="${E}">${escapeHtml(t)}</span></button>`,
+        <span lang="${E}">${escapeHtml(t)}</span>${E===e?'<svg class="lang-tick" aria-hidden="true" width="18" height="18" viewBox="0 0 20 20"><path d="M3 10l5 5 9-10" stroke="currentColor" stroke-width="2" fill="none"/></svg>':""}</button>`,
       )
       .join("")}</div></details>`;
 }
@@ -2457,7 +2474,7 @@ function render() {
           );
       break;
     case "editor":
-      e = draft
+      e = draft && (!v3 || draftOwner===session?.user?.id)
         ? editorView(draft, previewing)
         : link("panel", "panel", "button");
       break;
@@ -2690,6 +2707,15 @@ async function route() {
   if (["editor", "library"].includes(page) && !canHost()) {
     navigate("panel");
     return;
+  }
+  if(v3 && ["editor","library"].includes(page) && (!draft || draftOwner!==session.user.id)){
+    draft=null;
+    try {
+      const id=sessionStorage.getItem("quiz-editor:"+session.user.id);
+      const ref=id && draftShelf(session.user.id).read(id);
+      if(ref) beginDraft(ref.data,ref);
+    } catch {notifyUser("draftError");}
+    if(!draft) return navigate("create-room");
   }
   if (page === "library" && !draft) {
     navigate("panel");
@@ -2932,13 +2958,25 @@ const forms = {
         notifyUser("saved"));
     },
     editor: async () => {
-      const savedDraft = v3 ? draftKey() : null;
+      if(v3 && draftOwner!==session?.user?.id) return;
+      const savedDraft = v3 ? draftRef : null;
+      const owner = draftOwner;
+      const sent = JSON.stringify(draft);
       const e = await rpc("save", {
         quiz_id: draft.id ?? null,
         quiz_title: draft.title,
         items: draft.questions,
       });
-      if(savedDraft) try {sessionStorage.removeItem(savedDraft);} catch {}
+      if(savedDraft) {
+        if(owner!==session?.user?.id || draftRef!==savedDraft || JSON.stringify(draft)!==sent) return;
+        draft.id=e;
+        try {draftShelf(owner).remove(savedDraft);} catch {notifyUser("draftError");}
+        draftRef=draftShelf(owner).fresh();
+        rememberEditor();
+        render();
+        notifyUser("saved");
+        return;
+      }
       ((draft = (await rpc("teacher")).quizzes.find((t) => t.id === e)),
         render(),
         notifyUser("saved"));
@@ -3068,7 +3106,7 @@ const actions = {
     (sessionStorage.setItem("quiz-google-pending", "1"), location.assign(e));
   },
   logout: async () => {
-    if(v3 && signedIn()) try {sessionStorage.removeItem(draftKey());} catch {}
+    draftRef=draftOwner=undefined;
     (await unwrap(
       supabase?.auth.signOut({
         scope: "local",
@@ -3083,24 +3121,35 @@ const actions = {
       clearPending(),
       navigate(""));
   },
-  "recover-draft": () => {
-    const stored=readDraft();
-    if(stored){draft=stored;previewing=false;navigate("editor");}
+  "recover-draft": (el) => {
+    if(!v3 || !canHost()) return;
+    try {
+      const ref=draftShelf(session.user.id).read(el.dataset.id);
+      if(!ref) return render();
+      beginDraft(ref.data,ref); previewing=false; navigate("editor");
+    } catch {notifyUser("draftError");}
+  },
+  "discard-draft": (el) => {
+    if(!v3 || !canHost() || !confirm(label("discardDraft")+"?")) return;
+    try {
+      const shelf=draftShelf(session.user.id);
+      const ref=shelf.read(el.dataset.id);
+      if(ref) shelf.remove(ref);
+      if(draftRef?.id===el.dataset.id) draft=null;
+      render();
+    } catch {notifyUser("draftError");}
   },
   "new-quiz": () => {
-    ((draft = {
-      title: "",
-      questions: [emptyQuestion()],
-    }),
-      (previewing = !1),
-      navigate("editor"));
+    draft={title:"",questions:[emptyQuestion()]};
+    if(v3) beginDraft(draft);
+    previewing=false;
+    navigate("editor");
   },
   "edit-quiz": (e) => {
-    ((draft = structuredClone(
-      dashboard.quizzes.find((E) => E.id === e.dataset.id),
-    )),
-      (previewing = !1),
-      navigate("editor"));
+    draft=structuredClone(dashboard.quizzes.find(q=>q.id===e.dataset.id));
+    if(v3) beginDraft(draft);
+    previewing=false;
+    navigate("editor");
   },
   "open-room": async (e) =>
     navigate(
@@ -3541,7 +3590,7 @@ app.addEventListener("input", (e) => {
     : E.name.startsWith("option-")
       ? (a.options[Number(E.name.at(-1))] = E.value)
       : (a[E.name] = ["correct", "seconds"].includes(E.name)
-          ? Number(E.value)
+          ? (v3 && E.value==="" ? "" : Number(E.value))
           : E.value);
   saveDraft();
 });

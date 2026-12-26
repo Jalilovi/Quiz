@@ -15,7 +15,11 @@ export function competitionViews({label, escapeHtml, button, select, option, car
     </dl>`
   }
   function report(rows) {
-    return `<ul class="round-report">${rows.map(row=>`<li><strong>${escapeHtml(row.name)}</strong><span>${status(row.status)}</span><b>${points(row.points)}</b></li>`).join('')}</ul>`
+    const totals=['correct','wrong','blank'].map(key=>{
+      const count=rows.filter(row=>row.status===key).length
+      return `<div><span>${status(key)}</span><strong>${count}</strong><progress aria-label="${status(key)}" max="${Math.max(1,rows.length)}" value="${count}"></progress></div>`
+    }).join('')
+    return `<div class="owner-totals">${totals}</div><ul class="round-report">${rows.map(row=>`<li><strong>${escapeHtml(row.name)}</strong><span>${status(row.status)}</span><b>${points(row.points)}</b></li>`).join('')}</ul>`
   }
   function pause(state,manual,expired,mode){
     return card(`<h1>${label('question')} ${number(state.position)} / ${number(state.total)}</h1>
