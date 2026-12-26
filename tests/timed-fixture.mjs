@@ -1,7 +1,7 @@
 import {PGlite} from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
 import {base,pilot,timed,timedRollback,rollback} from '../scripts/host-pilot.mjs'
-import {fixture,roles,uid,question} from './host-fixture.mjs'
+import {enableHosts,fixture,roles,uid,question} from './host-fixture.mjs'
 
 export async function timedGame(){
  const db=new PGlite()
@@ -9,7 +9,7 @@ export async function timedGame(){
  const rpc=async(name,...args)=>(await db.query('select quiz_'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as x',args)).rows[0].x
  const turns=[]
  try{
-  await db.exec(fixture+base+roles+pilot)
+  await db.exec(fixture+base+roles+pilot+enableHosts)
   await as(1)
   const items=[10,20,15,30].map((seconds,i)=>({...question,seconds,text:(i+2)+' + 2 = ?',options:[2,3,4,5].map(x=>String(x+i)),correct:2}))
   const quiz=await rpc('save',null,'Riyaziyyat',JSON.stringify(items))

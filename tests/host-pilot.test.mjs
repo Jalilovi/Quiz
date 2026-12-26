@@ -2,7 +2,7 @@ import {PGlite} from '@electric-sql/pglite'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {base,pilot,rollback,targets} from '../scripts/host-pilot.mjs'
-import {fixture,roles,uid,question} from './host-fixture.mjs'
+import {enableHosts,fixture,roles,uid,question} from './host-fixture.mjs'
 
 test('isolated verified owner, feed, revocation and rollback',async()=>{
  const db=new PGlite()
@@ -35,6 +35,18 @@ test('isolated verified owner, feed, revocation and rollback',async()=>{
   await assert.rejects(call('teacher'),/forbidden/)
   await db.exec('reset role; set role anon')
   await assert.rejects(call('teacher'),/permission denied/)
+  for(const [n,g] of [[1,false],[3,true]]){
+   await as(n,g)
+   assert.equal((await call('me')).canHost,false)
+   await assert.rejects(call('teacher'),/forbidden/)
+   await assert.rejects(db.exec(enableHosts),/permission denied/)
+  }
+  await as(6)
+  assert.equal((await call('me')).canHost,true)
+  await call('teacher')
+  await as(7)
+  assert.equal((await call('me')).canHost,true)
+  await db.exec('reset role;'+enableHosts)
   await as(7)
   assert.equal((await call('me')).role,'admin')
   assert.equal((await call('me')).canHost,true)
@@ -74,6 +86,15 @@ test('isolated verified owner, feed, revocation and rollback',async()=>{
   for(const args of [['host_room',r],['open',q],['advance',r,0],['close',r],['save',q,'Other',JSON.stringify([question])]])
     await assert.rejects(call(...args),args[0]==='close'?/room_changed/:/forbidden/)
   await as(1)
+  await db.exec('reset role; update quiz_private.host_pilot set enabled=false')
+  await as(1)
+  await assert.rejects(call('open',q),/forbidden/)
+  await assert.rejects(call('host_room',r),/forbidden/)
+  await as(7)
+  assert.equal((await call('me')).canHost,true)
+  await db.exec('reset role;'+enableHosts)
+  await as(1)
+  assert.equal((await call('teacher')).quizzes[0].id,q)
   await call('advance',r,0)
   await call('close',r)
   await db.exec('reset role;'+rollback)

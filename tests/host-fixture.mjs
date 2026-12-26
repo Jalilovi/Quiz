@@ -11,6 +11,7 @@ create function auth.jwt() returns jsonb language sql as $$select jsonb_build_ob
 insert into auth.users select ('00000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,
  i=3 or i>9,case when i<>2 then now() end,null from generate_series(1,100)i;
 `
+export const enableHosts="update quiz_private.host_pilot set enabled=true;"
 export const roles=`
 insert into quiz_private.roles values ('${id(6)}','teacher'),('${id(7)}','admin');
 update auth.users set phone_confirmed_at=now() where id='${id(2)}';

@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import assert from 'node:assert/strict'
 import { base, pilot } from '../scripts/host-pilot.mjs'
-import { fixture, roles, uid, question } from './host-fixture.mjs'
+import {enableHosts,fixture,roles, uid, question } from './host-fixture.mjs'
 
 // Produce real RPC responses for the browser without using a remote project.
 export async function playFinal() {
@@ -11,7 +11,7 @@ export async function playFinal() {
     'select quiz_'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') as result',args
   )).rows[0].result
   try {
-    await db.exec(fixture+base+roles+pilot)
+    await db.exec(fixture+base+roles+pilot+enableHosts)
     await as(1)
     const items=Array.from({length:6},(_,i)=>({...question,text:(i+2)+' + 2 = ?',options:[4,5,6,7].map(n=>String(n+i))}))
     const saved=await rpc('save',null,'Riyaziyyat',JSON.stringify(items))

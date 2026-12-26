@@ -8,7 +8,9 @@ test('1000-point server formula boundaries and duration',async()=>{
  const db=new PGlite()
  try{
   await db.exec(fixture+base+pilot+timed)
-  for(const [ms,duration,right,expected] of [[-1,10,true,0],[0,10,true,1000],[499,10,true,1000],[500,10,true,975],[500,20,true,988],[5000,10,true,750],[9999,10,true,500],[10000,10,true,0],[10001,10,true,0],[2,10,false,0]]){
+  const prior=await db.query("select quiz_private.timed_award_v1(true,now(),now()+interval '20 seconds',now()+interval '10 seconds') as score")
+  assert.equal(prior.rows[0].score,750)
+  for(const [ms,duration,right,expected] of [[-1,10,true,0],[0,10,true,1000],[499,10,true,1000],[500,10,true,973],[500,20,true,986],[5000,10,true,725],[10000,20,true,725],[19800,20,true,456],[9999,10,true,450],[19999,20,true,450],[20000,20,true,0],[10000,10,true,0],[10001,10,true,0],[2,10,false,0]]){
    const r=await db.query("select quiz_private.timed_award($1,now(),now()+$2*interval '1 second',now()+$3*interval '1 millisecond') as score",[right,duration,ms])
    assert.equal(r.rows[0].score,expected)
   }

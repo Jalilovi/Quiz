@@ -2,15 +2,29 @@
 begin;
 alter table quiz_private.rooms add column score_mode text not null default 'legacy'
   check (score_mode in ('legacy','timed'));
+-- Existing rooms keep revision 1. Only open_timed opts a new room into revision 2.
+alter table quiz_private.rooms add column score_revision smallint not null default 1
+  check (score_revision in (1,2));
 alter table quiz_private.answers add column award integer check(award between 0 and 1000);
 
-create function quiz_private.timed_award(is_right boolean, starts timestamptz, ends timestamptz, received timestamptz)
+create function quiz_private.timed_award_v1(is_right boolean, starts timestamptz, ends timestamptz, received timestamptz)
 returns integer language sql immutable strict set search_path='' as $$
   select case
     when not is_right or received < starts or received >= ends then 0
     when received - starts < interval '500 milliseconds' then 1000
     else round(1000 * (1 - extract(epoch from received-starts) /
       (2 * extract(epoch from ends-starts))))::integer
+  end
+$$;
+revoke all on function quiz_private.timed_award_v1(boolean,timestamptz,timestamptz,timestamptz) from public,anon,authenticated;
+
+create function quiz_private.timed_award(is_right boolean, starts timestamptz, ends timestamptz, received timestamptz)
+returns integer language sql immutable strict set search_path='' as $$
+  select case
+    when not is_right or received < starts or received >= ends then 0
+    when received - starts < interval '500 milliseconds' then 1000
+    else round(1000 - 550 * extract(epoch from received-starts) /
+      extract(epoch from ends-starts))::integer
   end
 $$;
 revoke all on function quiz_private.timed_award(boolean,timestamptz,timestamptz,timestamptz) from public,anon,authenticated;
@@ -27,7 +41,7 @@ begin
   else
     opened := public.quiz_open(quiz_id);
   end if;
-  update quiz_private.rooms set score_mode='timed'
+  update quiz_private.rooms set score_mode='timed',score_revision=2
     where id=opened and teacher_id=auth.uid() and phase='lobby' and position=0;
   if not found then raise exception 'forbidden'; end if;
   return opened;
@@ -56,7 +70,8 @@ begin
   right_answer := selected=(r.questions->(r.position-1)->>'correct')::integer;
   insert into quiz_private.answers(participant_id,position,choice,correct,award)
     values(participant,question_position,selected,right_answer,
-      case when r.score_mode='timed' then quiz_private.timed_award(right_answer,r.starts_at,r.ends_at,received) end)
+      case when r.score_mode='timed' and r.score_revision=1 then quiz_private.timed_award_v1(right_answer,r.starts_at,r.ends_at,received)
+           when r.score_mode='timed' then quiz_private.timed_award(right_answer,r.starts_at,r.ends_at,received) end)
     on conflict(participant_id,position) do nothing;
   select choice into saved from quiz_private.answers where participant_id=participant and position=question_position;
   return saved;

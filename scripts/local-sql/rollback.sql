@@ -176,4 +176,5 @@ begin
 end
 $$;
 drop function quiz_private.can_host();
+drop table quiz_private.host_pilot;
 commit;

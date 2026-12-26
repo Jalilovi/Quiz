@@ -1,10 +1,18 @@
 begin;
+-- Only an operator in the isolated database may grant the pilot capability.
+create table quiz_private.host_pilot (
+  singleton boolean primary key default true check(singleton),
+  enabled boolean not null default false
+);
+revoke all on quiz_private.host_pilot from public, anon, authenticated;
+insert into quiz_private.host_pilot default values;
 create function quiz_private.can_host() returns boolean
 language sql stable security invoker set search_path='' as $$
  select auth.uid() is not null and not quiz_private.guest() and exists (
    select 1 from auth.users u where u.id=auth.uid() and u.is_anonymous is false
    and (quiz_private.has_role('teacher') or (
-     u.email_confirmed_at is not null
+     exists (select 1 from quiz_private.host_pilot where enabled)
+     and u.email_confirmed_at is not null
      and not exists (select 1 from quiz_private.applications a where a.user_id=u.id and a.status='revoked')
    ))
  )

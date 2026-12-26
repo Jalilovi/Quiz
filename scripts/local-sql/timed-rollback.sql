@@ -131,6 +131,8 @@ end
 $$;
 drop function quiz_private.rival_delta(uuid,uuid,integer);
 drop function quiz_private.closed_through(quiz_private.rooms,timestamptz);
+drop function quiz_private.timed_award_v1(boolean,timestamptz,timestamptz,timestamptz);
+alter table quiz_private.rooms drop column score_revision;
 drop function quiz_private.timed_award(boolean,timestamptz,timestamptz,timestamptz);
 alter table quiz_private.answers drop column award;
 alter table quiz_private.rooms drop column score_mode;

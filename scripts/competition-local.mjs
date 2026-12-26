@@ -7,7 +7,7 @@ import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
 import pg from '../.test-output/db/node_modules/pg/lib/index.js'
 import {base,pilot,rollback,timed,timedRollback} from './host-pilot.mjs'
-import {fixture,roles,uid,question} from '../tests/host-fixture.mjs'
+import {enableHosts,fixture,roles,uid,question} from '../tests/host-fixture.mjs'
 const dir=mkdtempSync(resolve('.test-output/db/run-')),data=dir+'/data'
 const run=(cmd,...args)=>execFileSync(resolve('.test-output/db/node_modules/@embedded-postgres/windows-x64/native/bin/'+cmd+'.exe'),args,{windowsHide:true,stdio:'inherit'})
 const password=randomBytes(24).toString('hex'),port=await new Promise((resolve,reject)=>{
@@ -35,7 +35,7 @@ async function rpc(c,name,...args){
 }
 try{
  const db=await connect(), hostId=1
- await db.query(fixture+base+roles+pilot+(speed?timed:""))
+ await db.query(fixture+base+roles+pilot+enableHosts+(speed?timed:""))
  const host=await connect(hostId),second=await connect(hostId)
  const quiz=await rpc(host,'save',null,'Local',JSON.stringify([question,question,question]))
  const rehearse=speed && process.argv.includes('--rehearse')
@@ -86,7 +86,7 @@ try{
   }
   const result=await rpc(host,'host_room',room)
   assert.equal(result.phase,'finished')
-  assert.equal(result.roster.filter(x=>speed?x.score>=1500&&x.score<=3000:x.score===3&&x.rank===1).length,Math.ceil(n/2))
+  assert.equal(result.roster.filter(x=>speed?x.score>=1350&&x.score<=3000:x.score===3&&x.rank===1).length,Math.ceil(n/2))
   const scores=result.roster.map(x=>x.score)
   for(const row of result.roster)assert.equal(row.rank,1+scores.filter(s=>s>row.score).length)
   assert.equal(result.roster.filter(x=>x.score===0).length,Math.floor(n/2))
