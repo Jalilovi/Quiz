@@ -18,7 +18,7 @@ async function connect(n){
  const c=new pg.Client({host:'127.0.0.1',port,user:'postgres',password,database:'postgres',ssl:false,connectionTimeoutMillis:20000})
  await c.connect()
  clients.push(c)
- if(n)await c.query(uid(n,n>=10))
+ if(n)await c.query("set quiz.rival='on';"+uid(n,n>=10))
  return c
 }
 async function rpc(c,name,...args){
