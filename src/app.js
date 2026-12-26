@@ -142,7 +142,8 @@ function subscribeToRoom(e, E, t) {
   if (!supabase) return () => {};
   if (privateRoomSubscriber) return privateRoomSubscriber(e, E, t);
   const a = supabase
-    .channel("room-" + e)
+    // Keep polling while CDC starts. SUBSCRIBED then triggers a fresh snapshot.
+    .channel("room-" + e, {config:{postgres_changes_options:{wait:true,timeout:5000}}})
     .on(
       "postgres_changes",
       {

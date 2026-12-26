@@ -6,9 +6,13 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import {readFileSync} from 'node:fs'
 import {randomBytes} from 'node:crypto'
 import assert from 'node:assert/strict'
+import {roomPollDelay,shouldPollRoom} from '../src/room-sync.js'
 import {verify,sql} from './rehearsal-stack.mjs'
 verify()
+const diagnose=process.argv.includes('--diagnose')
+const waitCDC=process.argv.includes('--wait-cdc')
 const p1=process.argv.includes('--p1')
+if(diagnose)assert.ok(p1,'diagnostics require fresh P1 isolation')
 if(p1){
  assert.equal(sql("select to_regclass('quiz_private.rollout_v3') is null and to_regclass('quiz_private.host_pilot') is null and not exists(select 1 from quiz_private.rooms)"),'t')
  for(const name of ['20261226000100_competition_v3','20261226000200_exam','20261226000300_developer'])
@@ -74,8 +78,14 @@ async function subscribe(p,room,negative=false){
  const priv=rt.channel('room:'+room,{config:{private:true}}).on('broadcast',{event:'UPDATE'},msg=>record('broadcast',msg.payload))
  const b=observe(priv,'private')
  if(negative)return await b
- const c=observe(rt.channel('room-'+room).on('postgres_changes',{event:'UPDATE',schema:'public',table:'quiz_room_feed',filter:'room_id=eq.'+room},msg=>record('changes',msg.new)),'changes')
- return await Promise.all([b,c])
+ const legacy=rt.channel('room-'+room,waitCDC?{config:{postgres_changes_options:{wait:true,timeout:5000}}}:undefined)
+ if(diagnose && !p.ready)legacy.on('system',{},msg=>{
+  if(msg.extension==='postgres_changes')p.system.push({at:performance.now(),ok:msg.status==='ok'})
+ })
+ const c=observe(legacy.on('postgres_changes',{event:'UPDATE',schema:'public',table:'quiz_room_feed',filter:'room_id=eq.'+room},msg=>record('changes',msg.new)),'changes')
+ const joined=await Promise.all([b,c])
+ if(diagnose && !p.ready)p.ready=performance.now()
+ return joined
 }
 async function disconnect(p){
  if(!p.rt)return
@@ -83,6 +93,30 @@ async function disconnect(p){
  p.rt.disconnect()
 }
 const sample=a=>{a.sort((a,b)=>a-b);return [.5,.95,1].map(q=>Math.round(a[Math.ceil(q*a.length)-1]))}
+// Keep both wire counters strict. The shadow readers receive neither notification.
+// Model a refresh immediately before a phase transition, with a full fallback interval.
+async function recover(players,room,final){
+ const start=Date.now()
+ const measurements=await Promise.all(players.map(async(p,i)=>{
+   const phase=final?'intermission':'lobby',jitter=Math.floor(999*i/(players.length-1))
+   const delay=roomPollDelay({host:false,phase,connected:true,hasQuestion:false,jitter})
+   while(Date.now()-start<8000){
+     await sleep(250)
+     if(!shouldPollRoom({now:Date.now(),lastSync:start,delay,host:false,phase,jitter}))continue
+     const state=await p.rpc('student_room',{room})
+     if(final){
+       assert.equal(state.phase,'finished');assert.equal(state.score,p.points)
+     }else{
+       assert.equal(state.phase,'question');assert.equal(state.position,1)
+       assert.ok(state.question || state.choice!=null)
+       assert.ok(!('personal' in state || 'score' in state))
+     }
+     return Date.now()-start
+   }
+   throw Error('fallback timeout')
+ }))
+ console.log(JSON.stringify({suppressed:final?'finish':'start',clients:measurements.length,convergenceMs:sample(measurements)}))
+}
 async function run(){
  const host=await signup(true),outsider=await signup()
  if(p1)assert.equal(sql("select not (google_hosts or timed or broadcast or rival or exam or developer) from quiz_private.rollout_v3"),'t')
@@ -128,14 +162,15 @@ async function run(){
   }
   const all=fn=>Promise.all(players.map(fn))
   await all(async(p,i)=>{
-   p.broadcast=[];p.changes=[];p.points=0
+   p.broadcast=[];p.changes=[];p.points=0;p.system=[];p.ready=null
    assert.equal(await p.rpc('join',{room_pin:lobby.pin,display_name:'Guest '+i,icon:'book'}),room)
   })
   assert.equal((await host.rpc('host_room',{room})).roster.length,n)
   console.log('HTTP joined',n)
-  const subscriptions=[]
+  const subscriptions=[],joinStart=performance.now()
   for(let i=0;i<n;i+=5)subscriptions.push(...await Promise.all(players.slice(i,i+5).map(p=>subscribe(p,room))))
   console.log('subscription results',JSON.stringify(Object.entries(Object.groupBy(subscriptions,a=>a.join('/'))).map(([k,v])=>[k,v.length])),errors.slice(0,2))
+  if(diagnose)console.log(JSON.stringify({n,waitCDC,allSubscribedMs:Math.round(performance.now()-joinStart)}))
   await sleep(750)
   const advance=async expected=>{
    const go=()=>host.rpc('advance',{room,expected})
@@ -143,7 +178,9 @@ async function run(){
    assert.equal(race.filter(x=>x.status==='fulfilled').length,1)
    assert.match(race.find(x=>x.status==='rejected').reason.message,/room_changed/)
   }
+  const start=performance.now()
   await advance(0)
+  const convergence=diagnose?recover(players,room,false).then(()=>null,e=>e):null
   const latencies=[],reads=[]
   for(let pos=1;pos<=2;pos++){
    const active=await host.rpc('host_room',{room})
@@ -168,6 +205,20 @@ async function run(){
    }
    const clock=await host.rpc('host_room',{room})
    await sleep(Math.max(0,Date.parse(clock.ends)-Date.parse(clock.serverTime)+60))
+   if(diagnose && pos===1){
+     const failed=await convergence
+     if(failed)throw failed
+     const groups=[]
+     for(let i=0;i<n;i+=5){
+       const group=players.slice(i,i+5)
+       groups.push({firstIndex:i,joinedBeforeMs:Math.round(start-Math.max(...group.map(p=>p.ready))),
+         firstSystemMs:group.map(p=>p.system.length?Math.round(p.system[0].at-start):null),
+         systemBefore:group.filter(p=>p.system.some(s=>s.ok&&s.at<=start)).length,
+         systemAfter:group.filter(p=>p.system.some(s=>s.ok&&s.at>start)).length,
+         missing:group.flatMap((p,j)=>p.changes.includes(1)?[]:[i+j])})
+     }
+     console.log(JSON.stringify({n,firstRevision:groups}))
+   }
    const pause=await host.rpc('host_room',{room})
    assert.equal(pause.phase,'intermission')
    await all(async(p,i)=>{
@@ -183,6 +234,7 @@ async function run(){
    await sleep(Math.max(0,Date.parse(pause.ends)-Date.now()+100))
    await advance(pos)
   }
+  if(diagnose)await recover(players,room,true)
   const final=await host.rpc('host_room',{room})
   assert.equal(final.phase,'finished')
   await all(async(p,i)=>{
