@@ -53,11 +53,11 @@ for(const width of [390,1366]) test('five questions, menus and avatar reselectio
  }
  const prepared=Date.now()-start
  await page.keyboard.press('Control+Enter')
- await expect(at('[data-question]')).toHaveCount(6)
+ await expect(at('.wb-index')).toHaveCount(6)
  await action('editor-remove').last().click()
  page.once('dialog',d=>d.dismiss())
  await action('editor-remove').last().click()
- await expect(at('[data-question]')).toHaveCount(5)
+ await expect(at('.wb-index')).toHaveCount(5)
  await page.reload()
  await expect(at('[name=text]').last()).toHaveValue('5 + 1?')
  await shot('editor')

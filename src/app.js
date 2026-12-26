@@ -1,3 +1,4 @@
+import {workbench,issue} from "./workbench.js";
 import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
 import "./arena.css";
@@ -220,6 +221,13 @@ const avatarKeys = Object.keys(cast),
     verifyAccount: ["Hesabınızı təsdiqləyin", "Hesabınızı doğrulayın", "დაადასტურეთ ანგარიში"],
     recoverDraft: ["Qaralamaya qayıt", "Taslağı aç", "მონახაზის გახსნა"],
     localDraft: ["Bu cihazda saxlanıldı", "Bu cihazda kaydedildi", "შენახულია ამ მოწყობილობაზე"],
+    completeItem: ["Hazır","Hazır","მზადაა"],
+    missingItem: ["Natamam","Eksik","არასრული"],
+    writeQuestion: ["Sualı buraya yazın…","Soruyu buraya yazın…","დაწერეთ კითხვა…"],
+    optionHint: ["Cavab","Cevap","პასუხი"],
+    pickTick: ["Dairəni seçin","Daireyi seçin","მონიშნეთ წრე"],
+    moreQuestion: ["Şəkil və izah","Görsel ve açıklama","სურათი და განმარტება"],
+    undoRemove: ["Silinməni geri al","Silmeyi geri al","წაშლის გაუქმება"],
     removeQuestion: ["Bu sualı silmək istəyirsiniz?", "Bu soru silinsin mi?", "წავშალოთ ეს კითხვა?"],
     discardDraft: ["Qaralamanı sil", "Taslağı sil", "მონახაზის წაშლა"],
     draftError: ["Qaralama saxlanmadı", "Taslak kaydedilemedi", "მონახაზი ვერ შეინახა"],
@@ -1389,14 +1397,58 @@ function adminDashboard(e) {
     button("logout", "logout")
   );
 }
-let draftRef, draftOwner;
+let draftRef, draftOwner, removedQuestion, activeQuestion=0, draftNotice="";
+function rememberIndex(){
+  try {sessionStorage.setItem("quiz-active:"+draftOwner+":"+draftRef.id,String(activeQuestion));}catch{}
+}
+function focusQuestion(focus){
+  const item=view.querySelector('.wb-index[aria-current=step]');
+  if(!item)return;
+  const rail=item.parentElement;
+  if(rail.scrollWidth>rail.clientWidth)rail.scrollLeft=item.offsetLeft-(rail.clientWidth-item.offsetWidth)/2;
+  if(rail.scrollHeight>rail.clientHeight)rail.scrollTop=item.offsetTop-(rail.clientHeight-item.offsetHeight)/2;
+  if(!focus)return;
+  const target=focus==="nav"?item:view.querySelector(focus);
+  target?.focus({preventScroll:true});
+  if(target && target.getBoundingClientRect().top<0)target.scrollIntoView({block:"center"});
+}
+// Navigation and list edits have no effect on profile, header or mascot rendering.
+function redrawQuestions(){
+  const body=view.querySelector(".wb-body");
+  if(!v3 || !body || !signedIn() || !canHost() || draftOwner!==session.user.id)return render();
+  body.outerHTML=editorView(draft,previewing,true);
+  view.querySelector(".editor-warning").hidden=true;
+}
+function jumpQuestion(index,focus="nav"){
+  if(!draft?.questions[index])return;
+  activeQuestion=index;
+  rememberIndex();
+  redrawQuestions();
+  focusQuestion(focus);
+}
+function syncItem(q){
+  const item=view.querySelector('.wb-index[aria-current=step]');
+  if(!item)return;
+  const done=!issue(q);
+  item.querySelector("span").textContent=q.text.trim().slice(0,65)||label("question")+" "+(activeQuestion+1);
+  item.querySelector("i").textContent=done?"✓":"…";
+  item.setAttribute("aria-label",label("question")+" "+(activeQuestion+1)+" · "+label(done?"completeItem":"missingItem")+" · "+q.text.trim().slice(0,65));
+}
 function rememberEditor(){
   try {sessionStorage.setItem("quiz-editor:"+draftOwner,draftRef.id);} catch {}
 }
 function beginDraft(value,ref){
+  removedQuestion=null;
   draft=value;
   draftOwner=session.user.id;
   draftRef=ref ?? draftShelf(draftOwner).fresh();
+  activeQuestion=0;
+  previewing=false;
+  draftNotice=ref?"localDraft":"";
+  if(ref)try{
+    const index=Number(sessionStorage.getItem("quiz-active:"+draftOwner+":"+ref.id));
+    if(draft.questions[index])activeQuestion=index;
+  }catch{}
   rememberEditor();
 }
 function draftsMenu(){
@@ -1414,14 +1466,22 @@ function saveDraft(){
   try {
     draftRef=draftShelf(draftOwner).write(draftRef,draft);
     rememberEditor();
-    if(note) note.textContent=label("localDraft");
-  } catch { if(note) note.textContent=label("draftError"); else notifyUser("draftError"); }
+    rememberIndex();
+    draftNotice="localDraft";
+    if(note && note.textContent!==label(draftNotice))note.textContent=label(draftNotice);
+  } catch { draftNotice="draftError"; if(note) note.textContent=label("draftError"); else notifyUser("draftError"); }
 }
-function editorView(e, E) {
+function editorView(e, E, bodyOnly=false) {
+  if(v3){
+    if(!e.questions.length)e.questions.push(emptyQuestion());
+    activeQuestion=Math.min(activeQuestion,e.questions.length-1);
+    if(!bodyOnly)queueMicrotask(()=>{ if(page==="editor")focusQuestion(); });
+    return workbench(e,activeQuestion,E,draftNotice,{bodyOnly,undo:!!removedQuestion,label,escapeHtml,button,link,sourceMarkup,promptMarkup,
+      choices,mathText,input,textarea,letters,library:teacherRole(),bonus:!legacy,timed:timedEnabled});
+  }
   return (
     heading(e.id ? "edit" : "newQuiz") +
-    (v3 ? `<div class="actions draft-actions">${link("openRoom","create-room","button secondary")}<small role="status" data-autosave></small></div>` : "") +
-    `<form data-form="editor">${v3?'<p role="alert" class="editor-warning" hidden></p>':""}
+    `<form data-form="editor">
     ${card(
       input("title", "title", e.title, 'required maxlength="100"') +
         `<div class="actions">
@@ -2973,6 +3033,8 @@ const forms = {
         draft.id=e;
         try {draftShelf(owner).remove(savedDraft);} catch {notifyUser("draftError");}
         draftRef=draftShelf(owner).fresh();
+        removedQuestion=null;
+        draftNotice="saved";
         rememberEditor();
         render();
         notifyUser("saved");
@@ -3009,21 +3071,28 @@ const forms = {
       const q=draft.questions[e];
       if(v3 && (q.text || q.options.some(Boolean) || q.image || q.explanation || q.source ||
         q.seconds!==20 || q.correct || q.bonus) && !confirm(label("removeQuestion")))return;
+      if(v3)removedQuestion={index:e,value:q};
       draft.questions.splice(e, 1);
     },
     "editor-up": (e) => S8(e, e - 1),
     "editor-down": (e) => S8(e, e + 1),
   };
 function editQuestion(action,index){
+  const wasPreview=previewing;
   const before=draft.questions.length;
   editorActions[action](index);
-  if(v3 && action==="editor-remove" && before===draft.questions.length)return;
-  render();
-  saveDraft();
-  if(v3 && before<draft.questions.length){
-    const next=action==="editor-add"?before:index+1;
-    view.querySelector(`[data-question="${next}"] [name=text]`)?.focus();
+  if(v3){
+    if(action==="editor-remove" && before===draft.questions.length)return;
+    if(action==="editor-preview"){render();focusQuestion('[data-action=editor-preview]');return;}
+    if(action==="editor-add"){previewing=false;activeQuestion=draft.questions.length-1;}
+    if(action==="editor-duplicate" && before<draft.questions.length)activeQuestion=index+1;
+    if(action==="editor-up")activeQuestion=index-1;
+    if(action==="editor-down")activeQuestion=index+1;
+    if(action==="editor-remove")activeQuestion=Math.min(index,draft.questions.length-1);
   }
+  if(wasPreview)render();else redrawQuestions();
+  saveDraft();
+  if(v3)focusQuestion(before<draft.questions.length?"[name=text]":"nav");
 }
 function S8(e, E) {
   [draft.questions[e], draft.questions[E]] = [
@@ -3121,7 +3190,7 @@ const actions = {
     (sessionStorage.setItem("quiz-google-pending", "1"), location.assign(e));
   },
   logout: async () => {
-    draftRef=draftOwner=undefined;
+    draftRef=draftOwner=removedQuestion=undefined;
     (await unwrap(
       supabase?.auth.signOut({
         scope: "local",
@@ -3189,6 +3258,7 @@ const actions = {
         notifyUser("invalidQuiz");
         return;
       }
+      if(v3 && e.length)activeQuestion=draft.questions.length;
       (draft.questions.push(...e), (previewing = !1), navigate("editor"), saveDraft());
     } else
       ((practice = {
@@ -3446,6 +3516,8 @@ async function changeFilter(e, E) {
 function editorWarning(field){
   const form=field.closest('[data-form="editor"]');
   if(!v3 || !form)return;
+  const details=field.closest("details");
+  if(details)details.open=true;
   const message=form.querySelector(".editor-warning");
   const section=field.closest("[data-question]");
   const prefix=section?label("question")+" "+(Number(section.dataset.question)+1):label("title");
@@ -3456,7 +3528,27 @@ function editorWarning(field){
 app.addEventListener("invalid",e=>{
   if(e.target===e.target.form?.querySelector(":invalid"))editorWarning(e.target);
 },true);
+app.addEventListener("click",e=>{
+  if(v3 && !busy && removedQuestion && e.target.closest("[data-undo-remove]") && draft.questions.length<100){
+    const index=Math.min(removedQuestion.index,draft.questions.length);
+    draft.questions.splice(index,0,removedQuestion.value);
+    removedQuestion=null;
+    jumpQuestion(index,"[name=text]");
+    saveDraft();
+    return;
+  }
+  const item=e.target.closest(".wb-index");
+  if(v3 && item && !busy)jumpQuestion(Number(item.dataset.index));
+});
 app.addEventListener("keydown",e=>{
+  if(v3 && !busy && e.target.closest(".workbench") && e.altKey && ["ArrowUp","ArrowDown"].includes(e.key)){
+    e.preventDefault();
+    const step=e.key==="ArrowUp"?-1:1;
+    if(e.shiftKey && !previewing && draft.questions[activeQuestion+step]){
+      editQuestion(step===1?"editor-down":"editor-up",activeQuestion);
+    }else if(!e.shiftKey)jumpQuestion(activeQuestion+step);
+    return;
+  }
   if(v3 && !previewing && !busy && !e.repeat && (e.ctrlKey||e.metaKey) && e.key==="Enter"
     && e.target.closest('[data-form="editor"]')){
     e.preventDefault();
@@ -3468,7 +3560,17 @@ app.addEventListener("submit", (e) => {
   const { form: E } = e.target.dataset;
   if (!forms[E]) return;
   if(v3 && E==="editor"){
-    const blank=[...e.target.querySelectorAll("[required]")].find(f=>!f.value.trim());
+    const blank=e.target.elements.title.value.trim()?null:e.target.elements.title;
+    const index=draft.questions.findIndex(q=>issue(q));
+    if(!blank && index>=0){
+      const name=issue(draft.questions[index]);
+      jumpQuestion(index);
+      const field=view.querySelector(`[name="${name}"]`);
+      field.setCustomValidity(label("invalidQuiz"));
+      editorWarning(field);
+      field.focus();
+      return;
+    }
     if(blank){blank.setCustomValidity(label("invalidQuiz"));blank.reportValidity();return;}
   }
   const t = Object.fromEntries(new FormData(e.target));
@@ -3590,16 +3692,18 @@ app.addEventListener("dragstart", (e) => {
     e.dataTransfer.setData("text/plain", String(a1)));
 });
 app.addEventListener("dragover", (e) => {
-  a1 != null && e.target.closest("[data-question]") && e.preventDefault();
+  a1 != null && e.target.closest(v3?".wb-index":"[data-question]") && e.preventDefault();
 });
 app.addEventListener("drop", (e) => {
-  const E = e.target.closest("[data-question]");
+  const E = e.target.closest(v3?".wb-index":"[data-question]");
   if (!E || page !== "editor" || a1 == null) return;
   e.preventDefault();
   const [t] = draft.questions.splice(a1, 1);
-  (draft.questions.splice(Number(E.dataset.question), 0, t),
+  if(v3)activeQuestion=Number(E.dataset.index);
+  (draft.questions.splice(v3?activeQuestion:Number(E.dataset.question), 0, t),
     (a1 = null),
-    render(), saveDraft());
+    redrawQuestions(), saveDraft());
+  if(v3)focusQuestion("nav");
 });
 app.addEventListener("dragend", () => {
   a1 = null;
@@ -3637,6 +3741,7 @@ app.addEventListener("input", (e) => {
       : (a[E.name] = ["correct", "seconds"].includes(E.name)
           ? (v3 && E.value==="" ? "" : Number(E.value))
           : E.value);
+  if(v3)syncItem(a);
   saveDraft();
 });
 let manual=false, advancing=false, retryAt=0;

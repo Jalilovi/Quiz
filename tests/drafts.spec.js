@@ -44,8 +44,9 @@ test('drafts survive navigation, closed tab, account change and failed save',asy
  const fields={text:'Capital?',seconds:'35',explanation:'Note',image:'https://example.org/a.png'}
  for(let i=0;i<4;i++)fields['option-'+i]='Answer '+i
  const input=k=>p.locator('[name="'+k+'"]')
+ await p.locator('.wb-more summary').click()
  for(const [key,value] of Object.entries(fields)) await input(key).fill(value)
- await input('correct').selectOption('2')
+ await p.locator('[name=correct][value="2"]').check()
  await p.goBack()
  await create('Beta')
  await p.reload()
@@ -60,7 +61,8 @@ test('drafts survive navigation, closed tab, account change and failed save',asy
  await expect(p.locator('.saved-row')).toHaveCount(2)
  await globe(1366)
  await p.locator('.saved-row').filter({hasText:'Alpha'}).locator('[data-action=recover-draft]').click()
- for(const [key,value] of Object.entries({...fields,correct:'2'})) await expect(input(key)).toHaveValue(value)
+ for(const [key,value] of Object.entries(fields)) await expect(input(key)).toHaveValue(value)
+ await expect(p.locator('[name=correct]:checked')).toHaveValue('2')
  const save=p.locator('[data-form=editor] [type=submit]')
  await save.click()
  await expect.poll(()=>tries).toBe(1)
