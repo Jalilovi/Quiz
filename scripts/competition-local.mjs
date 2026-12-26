@@ -1,6 +1,7 @@
 // Windows, ephemeral local cluster only. No external connection settings.
 import {execFileSync} from 'node:child_process'
-import {randomBytes,randomInt} from 'node:crypto'
+import {randomBytes} from 'node:crypto'
+import {createServer} from 'node:net'
 import {mkdtempSync,writeFileSync,unlinkSync} from 'node:fs'
 import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
@@ -9,7 +10,14 @@ import {base,pilot,rollback,timed,timedRollback} from './host-pilot.mjs'
 import {fixture,roles,uid,question} from '../tests/host-fixture.mjs'
 const dir=mkdtempSync(resolve('.test-output/db/run-')),data=dir+'/data'
 const run=(cmd,...args)=>execFileSync(resolve('.test-output/db/node_modules/@embedded-postgres/windows-x64/native/bin/'+cmd+'.exe'),args,{windowsHide:true,stdio:'inherit'})
-const password=randomBytes(24).toString('hex'),port=randomInt(49000,59000)
+const password=randomBytes(24).toString('hex'),port=await new Promise((resolve,reject)=>{
+ const probe=createServer()
+ probe.once('error',reject)
+ probe.listen(0,'127.0.0.1',()=>{
+  const free=probe.address().port
+  probe.close(err=>err?reject(err):resolve(free))
+ })
+})
 writeFileSync(dir+'/pw',password+'\n')
 try{run('initdb','-D',data,'-U','postgres','-A','scram-sha-256','--pwfile='+dir+'/pw','--locale=C','-E','UTF8')}finally{unlinkSync(dir+'/pw')}
 run('pg_ctl','-D',data,'-l',dir+'/log','-o','-h 127.0.0.1 -p '+port+' -c wal_level=logical -c max_connections=100 -c shared_buffers=32MB','-w','start')
@@ -30,8 +38,11 @@ try{
  await db.query(fixture+base+roles+pilot+(speed?timed:""))
  const host=await connect(hostId),second=await connect(hostId)
  const quiz=await rpc(host,'save',null,'Local',JSON.stringify([question,question,question]))
- const players=[]
- for(const n of [25,50,75]){
+ const rehearse=speed && process.argv.includes('--rehearse')
+ const players=rehearse
+  ? await (await import('./timed-rehearsal.mjs')).rehearsal({db,connect,rpc,host,second,question})
+  : []
+ for(const n of rehearse?[]:[25,50,75]){
   while(players.length<n)players.push(...await Promise.all(Array.from({length:5},(_,i)=>connect(players.length+i+10))))
   const room=await rpc(host,...(speed?['open_timed',quiz,null,null]:['open',quiz])),pin=(await rpc(host,'host_room',room)).pin
   await Promise.all(players.map(async(c,i)=>{
