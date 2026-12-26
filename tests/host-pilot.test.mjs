@@ -47,5 +47,3 @@ test('isolated verified owner, feed, revocation and rollback',async()=>{
   await call('open_demo','Teacher','tr')
  } finally {await db.close()}
 })
-
-

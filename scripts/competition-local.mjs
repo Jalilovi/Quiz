@@ -98,4 +98,3 @@ try{
  await Promise.allSettled(clients.map(c=>c.end()))
  run('pg_ctl','-D',data,'-w','stop')
 }
-
