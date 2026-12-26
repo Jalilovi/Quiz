@@ -5,6 +5,7 @@ import "./arena.css";
 import { competitionViews } from "./competition.js";
 import { finishedStats } from "./result-stats.js";
 import { createRoomSyncGate, roomPollDelay, shouldPollRoom } from "./room-sync.js";
+import {createPrivateRoomSubscriber} from "./private-room-feed.js";
 import { isGuestSignInRateLimited } from "./guest-sign-in.js";
 import { studioWords, studioForm, mountStudio } from "./studio.js";
 import { guestProfile, guestKey, resolveKey, clean } from "./avatars.js";
@@ -13,6 +14,7 @@ import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1
 import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
 const timedEnabled = v3 && import.meta.env.VITE_TIMED_ROOMS === "true";
+const privateFeedEnabled = v3 && import.meta.env.VITE_PRIVATE_ROOM_FEED === "true";
 const practiceEnabled = !v3 || import.meta.env.VITE_PRACTICE === "true";
 const verifiedHosts = v3 && import.meta.env.VITE_VERIFIED_HOSTS === "true";
 const teacherRole = () => ["admin", "teacher"].includes(account.role);
@@ -128,8 +130,10 @@ async function restoreSession() {
     }
   return unwrap(supabase.auth.getSession());
 }
+const privateRoomSubscriber = privateFeedEnabled && supabase ? createPrivateRoomSubscriber(supabase) : null;
 function subscribeToRoom(e, E, t) {
   if (!supabase) return () => {};
+  if (privateRoomSubscriber) return privateRoomSubscriber(e, E, t);
   const a = supabase
     .channel("room-" + e)
     .on(
