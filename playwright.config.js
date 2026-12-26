@@ -8,7 +8,12 @@ export default defineConfig({
   timeout: 90_000,
   use: {
     baseURL: 'http://127.0.0.1:43883',
-    launchOptions: { executablePath: process.env.QUIZ_CHROMIUM || undefined },
+    launchOptions: {
+      executablePath: process.env.QUIZ_CHROMIUM || undefined,
+      // Mock suites serve only the local preview. Unhandled requests cannot hit the V2 stack.
+      args: process.env.QUIZ_MOCK_ONLY==='true'
+        ? ['--proxy-server=http://127.0.0.1:1','--proxy-bypass-list=<-loopback>;127.0.0.1:43883'] : [],
+    },
   },
   webServer: {
     command: 'npm run build -- --outDir ../dist-e2e && node tests/serve-pages.js',
