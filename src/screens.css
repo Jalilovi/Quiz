@@ -555,3 +555,53 @@ button:not(.avatar-card),
 [data-competition] .host-controls [data-action="auto-mode"][aria-pressed="true"] {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+
+/* Text-labelled controls preserve native select and disclosure keyboard semantics. */
+select, #app select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: none !important;
+  padding-inline: .8rem;
+  cursor: pointer;
+}
+#app summary { list-style: none; cursor: pointer; }
+#app summary::-webkit-details-marker { display: none; }
+#app summary::marker, #app summary::before, #app summary::after { content: none; }
+#app :is(select, summary):focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 3px;
+}
+#app .preferences-menu .short-lang { display: none; }
+#app .sound-menu summary > span { display: inline; }
+@media (max-width: 37rem) {
+  #app .preferences-menu .short-lang { display: inline; }
+  #app .preferences-menu summary { padding-inline: .45rem; }
+}
+#view:has(> .round-center) { display: grid; place-items: center; min-height: 72svh; }
+.round-center { width: min(100%,38rem); margin: 1rem auto; text-align: center; }
+.round-center h1 { margin: 1rem 0 .6rem; overflow-wrap: anywhere; }
+.round-center .answer-receipt { display: block; }
+.round-center [data-personal] { padding: 1rem 0; }
+.round-center .earned { display: block; font-size: clamp(1.8rem,6vw,3.5rem); color: var(--accent); }
+.live-streak { margin: 1rem auto 0; font-weight: 800; }
+.live-streak span { display: inline-block; color: #d98b10; font-size: 1.7rem; vertical-align: middle; }
+.standings {
+  display: flex; justify-content: center; flex-wrap: wrap; gap: .7rem 1.5rem;
+  padding: 1rem; border-top: 1px solid var(--border); text-align: center;
+}
+.standings dt { font-size: .88rem; color: var(--muted); }
+.standings dd { margin: 0; font-weight: 800; font-size: 1.2rem; }
+.round-history, .round-owner { margin: 1rem auto; max-width: 52rem; }
+.round-history form { display: flex; align-items: end; flex-wrap: wrap; gap: .7rem; }
+.round-history label { flex: 1 1 12rem; margin: 0; }
+.round-report { padding: 0; list-style: none; }
+.round-report li {
+  display: grid; grid-template-columns: minmax(0,1fr) auto auto;
+  gap: .8rem; align-items: center; border-top: 1px solid var(--border);
+  padding: .8rem 0; overflow-wrap: anywhere;
+}
+.round-report b { color: var(--accent); text-align: end; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes quiz-series { 0% { transform: scale(.7) rotate(-20deg); } 55% { transform: scale(1.25) rotate(8deg); } }
+  .live-streak span { animation: quiz-series .46s ease-out; }
+  #app select { transition: border-color .15s, box-shadow .15s; }
+}

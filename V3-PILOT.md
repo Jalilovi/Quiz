@@ -41,3 +41,27 @@ Başlangıç 7c05808. SQL ve yetki kontrol noktası e6409e9. Otomatik SQL düzen
 - Yerel tarayıcı testi için önceki V3 ayarlarıyla `npm run test:browser -- finished.spec.js competition.spec.js mobile.spec.js guest-rate-limit.spec.js sezac-secure.spec.js` kullanın. VITE_RIVAL ve VITE_STREAK değerlerini yalnız ikinci yerel derlemede true yapıp `npm run test:browser -- finished.spec.js` çalıştırın. Her iki yapılandırmada 390 ve 1366 px, azaltılmış hareket, profil, oda oluşturma, lobi, soru, kürsü ve sonuç ekranları sınanır.
 - Yerel kanıtlar .test-output altında unit2-final.log, load-final2.log, web2-false.log, web2-true.log ve on/off son ekli PNG dosyalarıdır. Bu dosyalar Git geçmişine eklenmedi. Çalışma ağacından ayrılmadan önce test sunucularını kapatın. Geri dönüş için temiz dalda git switch main yeterlidir. Yalnız ikinci aşamayı incelemek için 7c05808 ile son kaydı karşılaştırın.
 - Son tarayıcı koşusunda özellikler kapalıyken 13 test geçti, yerel e-posta hizmeti gerektiren 1 test atlandı. İki özellik açıkken sonuç testleri 2/2 geçti. İki Vite derlemesi de başarılı oldu.
+
+## Üçüncü aşama · Süreli yarışma
+
+Başlangıç a5a81b9. Sunucu ve test kontrol noktası 6efff0b. Ana dal, GitHub Pages, 75/IP/saat limiti, Realtime kanalları ve üretim verileri değiştirilmedi.
+
+### Puan ve sonuç sözleşmesi
+
+- VITE_QUIZ_V3 ve VITE_TIMED_ROOMS varsayılan kapalıdır. Açık olduğunda yeni oda formu 1000 puanlı sistemi önerir. Klasik seçeneği aynı formda kalır. Hızlı açma süreli tercihi kullanır. Var olan odalar ve eski quiz_open çağrısı klasik kalır. Sunucudaki quiz.timed ayarı açık olmadıkça yeni RPC süreli oda açmaz.
+- Her sorunun başlangıcı ve bitişi sunucuda belirlenir. quiz_answer oda kilidinden sonra clock_timestamp() okur. Doğru cevapta ilk 500 ms öncesi tam 1000 puan verilir. Diğer geçerli doğru cevaplar round(1000 × (1 − geçen süre / (2 × soru süresi))) alır. [Formül kaynağı](https://support.kahoot.com/hc/en-us/articles/115002303908-How-points-work). Bitiş anı dahil geç cevap kabul edilmez. Cevapsız ve yanlış yanıt sıfırdır. Tekrar gönderim kaydedilmiş seçimi döndürür. Süre ve puan parametreleri istemciden alınmaz.
+- Kabul edilen seçimde bekleme ekranı görünür. Sunucu sürenin dolduğunu doğrulayınca en az dört saniye geçmeden yeni soruya geçiş izni vermez. V3 öğretmen ekranı varsayılan olarak otomatik geçiş ister. Manuel modda öğretmeni bekler. Öğretmen sekmesi askıdaysa otomatik istek gecikebilir. Dört saniye sunucu süresidir. Ağ gecikmesi ekrandaki görünür süreyi azaltabilir.
+- Öğrenci ara sonuçta yalnız kendi durumunu, puanını ve doğru serisini görür. Sıra, önceki sıraya göre değişim, toplam ve bir üst farklı skora uzaklık yalnız Rival açıksa gösterilir. İlk soruda önceki sıra yoktur. Liderde puan farkı gösterilmez. Sonraki soruda kişisel sonuç ekranı kaldırılır. Bitmiş oyun özeti puan tavanını soru sayısı × 1000 olarak gösterir.
+- Oda sahibi soru açıkken yalnız toplam yanıt sayısını ve katılımcı listesini görür. Kapanmış sorularda ad, durum ve puan döner. Önceki sorular oda sahibinin ekranında tekrar seçilebilir. Ortak projeksiyonda bu özel dökümü göstermemek için öğretmen kendi ekranını kullanmalıdır. Diğer sahipler, yönetici dahil yetkisiz hesaplar ve konuklar bu RPC’ye erişemez.
+- Dil, ses, animasyon ve seçim menüleri metin tabanlıdır. Klavye, odak ve azaltılmış hareket kontrolleri korunur.
+
+### Prova ve geri dönüş
+
+Yalnız boş yerel veritabanında temel migration dosyaları, scripts/local-sql/pilot.sql ve ardından timed.sql sırasıyla kullanılır. tests/timed-fixture.mjs bu işlemi geçici PGlite içinde gerçekleştirir. Standart üretim migration dizinine aday eklenmedi. Ayrı prova sonrası timed-rollback.sql ve ardından rollback.sql uygulanır. Süreli geri alma deneysel puan sütunlarını siler. Gerçek yarışma kayıtlarında kullanmayın. Dalı geri almak için temiz çalışma ağacında git switch main yeterlidir.
+
+- npm test çalıştırmasında 25 test geçti. Örnekler arasında 0, 499, 500 ms ve tam bitiş, farklı soru süreleri, yanlış, boş, geç, tekrar, eşitlik, sıra değişimi, kopma dönüşü, erişim ve klasik oda geri dönüşü var.
+- node scripts/competition-local.mjs --timed komutu 25/50/75 ayrı yerel PostgreSQL bağlantısıyla 450 tekil cevap, 450 tekrar ve 450 kişisel ara sonuç okumasını sınadı. Cevap p95 değerleri 53/72/61 ms, ara sonuç okuma p95 değerleri 162/206/259 ms. Geç cevap ile geçiş kilit yarışı geçti.
+- Tarayıcı provasında VITE_QUIZ_SCHEMA=v1, VITE_QUIZ_V3=true, VITE_TIMED_ROOMS=true, VITE_VERIFIED_HOSTS=true, VITE_RIVAL=true, VITE_STREAK=true ve VITE_SEZAC_SECURE=true kullanıldı. npm run test:browser -- timed.spec.js ile öğretmen ve öğrenci görünümü 390 ve 1366 px boyutlarında denenir. İlk denemede taklit API her yenilemede sabit sunucu saati döndürdü. Prova saati ilerleyecek şekilde düzeltildi.
+- Ekranlar gerçek yerel SQL fonksiyonlarından elde edilen yanıtları Playwright ile yeniden oynatır. Üretim PostgREST ve Realtime kanalı kullanılmadı. Okul ağı, fiziksel cihazlar, Google oturumu, e-posta iletimi ve herkese açık staging doğrulaması eksik. Dağıtım için Sezar ve Serdar incelemesi bekleniyor.
+- Kanıtlar .test-output/test-stage3.log, timed-final-load.log, web3.log, build3.log, default3.log ve timed-*.png dosyalarındadır.
+- Son hedefli Chrome koşusunda 21 test geçti. E-posta kodu için 1 test atlandı. 390 ve 1366 px genişlikte toplam 22 ekran kaydı PNG olarak alındı. Varsayılan ve süreli Vite derlemeleri başarılı.

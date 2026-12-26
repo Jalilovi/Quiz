@@ -1,3 +1,4 @@
+import { competitionViews } from "./competition.js";
 import { finishedStats } from "./result-stats.js";
 import { createRoomSyncGate, roomPollDelay, shouldPollRoom } from "./room-sync.js";
 import { isGuestSignInRateLimited } from "./guest-sign-in.js";
@@ -7,6 +8,7 @@ import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
 import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
+const timedEnabled = v3 && import.meta.env.VITE_TIMED_ROOMS === "true";
 const practiceEnabled = !v3 || import.meta.env.VITE_PRACTICE === "true";
 const verifiedHosts = v3 && import.meta.env.VITE_VERIFIED_HOSTS === "true";
 const teacherRole = () => ["admin", "teacher"].includes(account.role);
@@ -195,6 +197,14 @@ const avatarKeys = Object.keys(cast),
   },
   dictionary = {
     ...studioWords,
+    totalPoints: ["Ümumi xal","Toplam puan","სულ ქულა"],
+    rankChange: ["Yer dəyişikliyi","Sıra değişimi","ადგილის ცვლილება"],
+    waitResult: ["Sualın bitməsini gözlə","Sorunun bitmesini bekle","დაელოდე კითხვის დასრულებას"],
+    currentStreak: ["Düzgün cavab seriyası","Doğru serisi","სწორი პასუხების სერია"],
+    closedQuestion: ["Bitmiş suallar","Kapanan sorular","დასრულებული კითხვები"],
+    showRound: ["Nəticələri göstər","Sonuçları göster","შედეგების ნახვა"],
+    timedMode: ["Vaxta görə · 1000","Süreye göre · 1000","დროის მიხედვით · 1000"],
+    classicMode: ["Hər düzgün cavab · 1","Her doğru cevap · 1","ყოველი სწორი პასუხი · 1"],
     autoMode: ["Avtomatik keçid", "Otomatik geçiş", "ავტომატური გადასვლა"],
     manualMode: ["Əl ilə keçid", "Manuel geçiş", "ხელით გადასვლა"],
     copyPin: ["PIN-i kopyala", "PIN’i kopyala", "PIN-ის კოპირება"],
@@ -1191,6 +1201,20 @@ function passwordView() {
     "narrow auth-card",
   );
 }
+const competition = competitionViews({label,escapeHtml,button,select,option,card,
+  rival:v3 && import.meta.env.VITE_RIVAL==="true"});
+let previousRound=null;
+const scorePicker=()=>timedEnabled ? select("scoreSystem","mode",[
+  option("timed",label("timedMode"),"timed"),option("legacy",label("classicMode"))
+]) : "";
+function openRoom(quiz_id,room_title,mode){
+  const lang=preferences.language;
+  if(timedEnabled && mode==="timed")return rpc("open_timed",{quiz_id,room_title,lang});
+  return quiz_id ? rpc("open",{quiz_id}) : rpc("open_demo",{room_title,lang});
+}
+function modeButton(){
+  return button(manual?"manualMode":"autoMode","auto-mode",manual?"subtle":"secondary",`aria-pressed="${!manual}"`);
+}
 function createRoomView(e) {
   const E = e.quizzes.length
     ? `<form data-form="room-saved">
@@ -1199,7 +1223,7 @@ function createRoomView(e) {
       "quiz",
       e.quizzes.map((t) => option(t.id, t.title)),
     )}
-    ${submit("openRoom")}
+    ${scorePicker()}${submit("openRoom")}
   </form>`
     : placeholder("noQuizzes");
   return (
@@ -1208,7 +1232,7 @@ function createRoomView(e) {
     `<div class="host-grid">
     ${card(`<h2>${label("quizzes")}</h2>${E}${button("newQuiz", "new-quiz", v3 && !e.quizzes.length ? "primary" : "secondary")}`, "menu-card")}
     ${teacherRole() ? card(`<h2>${label("demoRoom")}</h2><p>${label("demoRoomHint")}</p>
-      <form data-form="room-demo">${input("title", "title", label("demoRoom"), 'maxlength="100" required')}${submit("openDemo")}</form>`) : ""}
+      <form data-form="room-demo">${input("title", "title", label("demoRoom"), 'maxlength="100" required')}${scorePicker()}${submit("openDemo")}</form>`) : ""}
   </div>`
   );
 }
@@ -1230,7 +1254,7 @@ function historyView(e) {
       .map(
         (t) => `<li>
       <span><strong>${escapeHtml(t.title)}</strong><small>${E.format(new Date(t.created_at))}</small></span>
-      <strong class="history-score">${scoreText(t.score, t.scoreVersion)} / ${t.scoreVersion === 2 ? 100 : t.total}</strong>
+      <strong class="history-score">${scoreText(t.score, t.scoreVersion)} / ${t.scoreVersion === 3 ? t.total*1000 : t.scoreVersion === 2 ? 100 : t.total}</strong>
     </li>`,
       )
       .join("")}</ul>`
@@ -1550,6 +1574,8 @@ function resultExtras(result) {
   return items ? `<dl class="final-stats">${items}</dl>` : "";
 }
 function studentRoom(e, E, t) {
+  if (e.phase==="intermission") return competition.personal(e);
+  if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return competition.waiting();
   const review = Array.isArray(e.review) && e.review.length === e.total &&
     e.review.every(item => Array.isArray(item?.question?.options)) ? e.review : [];
   return e.phase === "lobby"
@@ -1564,14 +1590,14 @@ function studentRoom(e, E, t) {
         ? heading("results") +
           summaryView(
             e.score,
-            e.scoreVersion === 2 ? 100 : e.total,
+            e.scoreVersion === 3 ? e.total*1000 : e.scoreVersion === 2 ? 100 : e.total,
             review,
             e.total,
             e.avatar,
             e.frame,
             e.name,
           ) +
-          resultExtras(e) + reviewMarkup(review)
+          resultExtras(e) + competition.standings(e) + reviewMarkup(review)
         : E.countdown
           ? card(
               `${avatarMarkup(e.avatar, e.frame, "idle")}<h1>${label("starting")}</h1>${countdown(E.count)}`,
@@ -1643,6 +1669,7 @@ function analysisView(e, E) {
   );
 }
 function hostRoom(e, E, t, a = "") {
+  if(e.phase==="intermission")return competition.pause(e,manual,timerState(e,clockOffset).expired,modeButton());
   const n = ["lobby", "question"].includes(e.phase),
     o = e.phase === "finished",
     r = o
@@ -1690,8 +1717,8 @@ function hostRoom(e, E, t, a = "") {
       ${e.phase === "question" ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
       ${v3 && e.phase==="question" ? `<div class="host-progress"><strong>${label("question")} ${e.position} / ${e.total}</strong><progress max="${e.total}" value="${e.position}" aria-label="${label("question")}"></progress></div>` : ""}
       ${v3 && e.phase==="question" && !E.countdown && e.question ? `<div class="question-stage">${promptMarkup(e.question)}</div>` : ""}
-      <div class="actions">${button(e1, "advance", "primary", e.phase === "lobby" || E.expired ? "" : "disabled")}
-      ${v3 ? button(manual?"manualMode":"autoMode","auto-mode",manual?"subtle":"secondary",`aria-pressed="${!manual}"`) + (e.phase==="lobby"?button("copyPin","copy-pin"):"") : ""}
+      <div class="actions">${button(e1, "advance", "primary", e.phase === "lobby" || (E.expired && e.scoreVersion!==3) ? "" : "disabled")}
+      ${v3 ? modeButton() + (e.phase==="lobby"?button("copyPin","copy-pin"):"") : ""}
       ${button("cancelRoom", "close-room", "subtle")}</div>`
         : `<p>${label(o ? "results" : "closed")}</p>`
     }
@@ -1702,7 +1729,7 @@ function hostRoom(e, E, t, a = "") {
       `<div class="split"><h2 data-rankings tabindex="-1">${label("participants")} · ${e.roster.length}</h2>
       ${o && e.roster.length ? button("exportResults", "export-results", "secondary") : ""}
       ${n && e.scoreVersion === 2 ? `<span>${label("connected")} · ${l} / ${label("disconnected")} · ${e.roster.length - l}</span>` : ""}
-      ${e.phase === "question" ? `<span>${label("answered")} · ${e.roster.filter((f) => f.answered).length}</span>` : ""}</div>
+      ${e.phase === "question" ? `<span>${label("answered")} · ${e.answeredCount ?? e.roster.filter((f) => f.answered).length}</span>` : ""}</div>
       ${
         e.roster.length
           ? input(
@@ -1718,7 +1745,7 @@ function hostRoom(e, E, t, a = "") {
                 ) => `<li data-player="${escapeHtml(f.id)}" data-name="${escapeHtml(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${avatarMarkup(f.avatar, f.frame, "", f.look || {})}
         <div><strong>${escapeHtml(f.name)}</strong>${f.guest ? `<small>${label("guest")}</small>` : ""}</div></div>
         ${
-          e.phase === "lobby"
+          e.phase === "lobby" || (!o && e.answeredCount!=null)
             ? ""
             : `<div class="player-status">${o ? label("rank") + " " + f.rank + " · " + label("score") + " " + scoreText(f.score, e.scoreVersion) : ""}
           ${
@@ -1745,7 +1772,7 @@ function hostRoom(e, E, t, a = "") {
       "host-roster",
     ) +
     "</div>" +
-    (t ? analysisView(e, t) : "")
+    competition.history(e,previousRound) + (t ? analysisView(e, t) : "")
   );
 }
 const volume = (e) => {
@@ -1985,19 +2012,9 @@ function X8(e) {
       },
     );
 }
-const ae = `<svg class="language-globe" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-  <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.45"/>
-  <path d="M12 3.5c2.35 2.3 3.5 5.2 3.5 8.5S14.35 18.2 12 20.5c-2.35-2.3-3.5-5.2-3.5-8.5S9.65 5.8 12 3.5Z" stroke="currentColor" stroke-width="1.25"/>
-  <path d="M4.6 8.5c4.9 1.65 9.9 1.65 14.8 0M4.6 15.5c4.9-1.65 9.9-1.65-14.8 0" stroke="currentColor" stroke-width="1.15"/>
-  <circle cx="17.8" cy="5.6" r="1.75" fill="currentColor"/>
-</svg>`,
-  ne = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 10v4h3l4 4V6l-4 4H4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-  <path class="speaker-waves" d="M14 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
-  <path class="speaker-slash" d="m15 10 5 5m0-5-5 5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>`,
-  e3 = '<span class="menu-chevron" aria-hidden="true"></span>';
 function languageMenu(e) {
   return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${escapeHtml(label("language"))} · ${escapeHtml(languages[e])}">
-    ${ae}<span class="language-label">${escapeHtml(languages[e])}</span>${e3}</summary>
+    <span class="language-label">${escapeHtml(languages[e])}</span><span class="short-lang">${escapeHtml(e.toUpperCase())}</span></summary>
     <div class="preferences-panel language-options" role="menu" aria-label="${escapeHtml(label("language"))}">${Object.entries(
       languages,
     )
@@ -2006,13 +2023,13 @@ function languageMenu(e) {
           E,
           t,
         ]) => `<button role="menuitemradio" type="button" aria-checked="${E === e}" data-language="${E}">
-        <span lang="${E}">${escapeHtml(t)}</span><span class="language-mark" aria-hidden="true"></span></button>`,
+        <span lang="${E}">${escapeHtml(t)}</span></button>`,
       )
       .join("")}</div></details>`;
 }
 function soundMenu(e) {
   const E = !e.music && !e.effects;
-  return `<details name="quizoo-preferences" class="preferences-menu sound-menu" data-muted="${E}"><summary aria-label="${escapeHtml(label("sound"))}">${ne}<span>${label("sound")}</span>${e3}</summary>
+  return `<details name="quizoo-preferences" class="preferences-menu sound-menu" data-muted="${E}"><summary aria-label="${escapeHtml(label("sound"))}"><span>${label("sound")}</span></summary>
     <div class="preferences-panel sound-options">
       ${["music", "effects"]
         .map((t) => {
@@ -2581,11 +2598,12 @@ async function syncRoom(e = revision, urgent = false) {
       roomState.choice != null &&
       (n.choice ??= roomState.choice);
     const o = JSON.stringify(n) !== JSON.stringify(roomState);
+    if(n.phase==="intermission" && roomState?.phase!=="intermission")previousRound=null;
     if (
       ((roomState = n),
       message === "network" && notifyUser(""),
       o && render(),
-      !legacy && page === "host" && roomState.phase === "finished" && !analysis)
+      !legacy && page === "host" && roomState.scoreVersion!==3 && roomState.phase === "finished" && !analysis)
     ) {
       const r = await rpc("room_analysis", {
         room: routeId,
@@ -2636,6 +2654,7 @@ async function route() {
     navigate("");
     return;
   }
+  previousRound=null;
   manual=false;
   if(v3 && page==="host") try { manual=sessionStorage.getItem("quiz-manual:"+routeId)==="true"; } catch {}
   if (page === "practice" && !practiceEnabled) return navigate("");
@@ -2724,7 +2743,7 @@ async function route() {
               return;
             const a = roomPollDelay({
               host: page === "host", phase: roomState?.phase,
-              hasQuestion: !!roomState?.question, connected: t, jitter: pollJitter,
+              hasQuestion: !!roomState?.question || roomState?.choice!=null, connected: t, jitter: pollJitter,
             });
             if (shouldPollRoom({ now: Date.now(), lastSync, delay: a,
               ends: roomState?.ends, offset: clockOffset, jitter: pollJitter,
@@ -2867,21 +2886,13 @@ const forms = {
       ),
         await afterSignIn(session));
     },
-    "room-saved": async ({ quiz: e }) =>
-      navigate(
-        "host/" +
-          (await rpc("open", {
-            quiz_id: e,
-          })),
-      ),
-    "room-demo": async ({ title: e }) =>
-      navigate(
-        "host/" +
-          (await rpc("open_demo", {
-            room_title: e,
-            lang: preferences.language,
-          })),
-      ),
+    "question-results": async ({position})=>{
+      const rev=revision;
+      const rows=await rpc("question_results",{room:routeId,question_position:Number(position)});
+      if(rev===revision){previousRound={position:Number(position),rows};render();}
+    },
+    "room-saved": async ({quiz,mode})=>navigate("host/"+await openRoom(quiz,null,mode)),
+    "room-demo": async ({title,mode})=>navigate("host/"+await openRoom(null,title,mode)),
     apply: async (e) => {
       (await rpc("apply", {
         full_name: e.name,
@@ -3066,9 +3077,7 @@ const actions = {
   "open-room": async (e) =>
     navigate(
       "host/" +
-        (await rpc("open", {
-          quiz_id: e.dataset.id,
-        })),
+        (await openRoom(e.dataset.id,null,timedEnabled?"timed":"legacy")),
     ),
   "editor-library": () => navigate("library"),
   "catalog-level": () => changeFilter("path", "level"),
@@ -3518,10 +3527,26 @@ async function autoAdvance(){
   }
 }
 setInterval(() => {
-  if (roomState?.phase !== "question") return;
+  if (!["question","intermission"].includes(roomState?.phase)) return;
   const e = timerState(roomState, clockOffset);
+  const pause=roomState.phase==="intermission";
+  if (pause) {
+    const output=view.querySelector(".pause-time");
+    if(output)output.textContent=String(e.count);
+    if(e.expired && page==="host"){
+      const next=view.querySelector('[data-action="advance"]');
+      if(next && !busy)next.disabled=false;
+    }
+  }
+  if(roomState.scoreVersion===3 && e.expired && !busy && Date.now()-lastSync>=(pause ? 1400+pollJitter : 500+pollJitter/3) &&
+     ((!pause) || page==="room")) syncRoom();
+  if(!pause && roomState.scoreVersion===3 && e.expired){
+    if(timerKey !== [e.countdown,e.expired].join(":"))render();
+    return;
+  }
   if(v3 && page==="host" && e.expired && !manual && !advancing && !busy &&
       Date.now()>=retryAt && !app.querySelector("dialog[open]")) void autoAdvance();
+  if(pause)return;
   timerKey !== [e.countdown, e.expired].join(":") &&
     (page === "room" &&
       !e.countdown &&

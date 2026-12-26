@@ -83,7 +83,7 @@ export function studioForm(profile, label, mode, identity) {
  <strong aria-live="polite"></strong><button type="button" data-front aria-label="${label("spin")}">${icon("turn")}360°</button>
  <div class="v3-drag" tabindex="0" role="slider" aria-label="${label("spin")}" aria-valuemin="0" aria-valuemax="359"></div>
  <span class="v3-error">${label("no3d")}</span>
- <details class="v3-menu"><summary>${icon("play")}${label("animations")}</summary><div></div></details></div>
+ <details class="v3-menu"><summary>${label("animations")}</summary><div></div></details></div>
  <div class="v3-cast">${Object.entries(registry)
    .map(
      ([id, r]) =>
