@@ -63,6 +63,14 @@ async function until(fn,label,ms=12000){const end=Date.now()+ms;do{if(await fn()
 await new Promise((ok,bad)=>gateway.once('error',bad).listen(port,host,ok))
 let browser,outsiderRt,renamed=false
 try{
+ if(process.argv.includes('--probe')){
+   const {probe}=await import('./rehearsal-fallback.mjs')
+   await probe({signup,post})
+ }else if(process.argv.includes('--p1')){
+   const {proveP1}=await import('./rehearsal-p1.mjs')
+   browser=await chromium.launch({executablePath:process.env.QUIZ_CHROMIUM,headless:true,args:['--proxy-server=http://127.0.0.1:1',`--proxy-bypass-list=<-loopback>;${host}:${port}`]})
+   await proveP1({browser,signup,post,base})
+ }else{
  const release=process.argv.includes('--release')
  if(!release && sql("select count(*) from pg_trigger where tgname='v3_revision'")==='0')sql(readFileSync(new URL('./local-sql/rehearsal-broadcast.sql',import.meta.url),'utf8'))
  if(!release)sql('update quiz_private.host_pilot set enabled=true where singleton')
@@ -125,6 +133,7 @@ try{
  await sleep(Math.max(0,Date.parse(last.ends)-Date.parse(last.serverTime)+100));await h('advance',{room,expected:2})
  await page.locator('.result-summary .score').waitFor({timeout:10000});const final=await h('host_room',{room});assert.equal(final.roster[0].score,points1+points2);await until(async()=> (await page.locator('.result-summary .score').innerText()).includes(String(points1+points2)),'settled final score display');assert.deepEqual(errors,[])
  console.log(JSON.stringify({browserAnswers,rpcReads,upgrades,points1,points2,total:points1+points2,appErrors:errors.length}))
+ }
 }finally{
  if(renamed)sql('alter function realtime.v3_rehearsal_disabled_send(jsonb,text,text,boolean) rename to send')
  outsiderRt?.disconnect();await browser?.close();for(const sock of connections)sock.destroy();for(const s of upstreams)s.destroy();gateway.close();setTimeout(()=>process.exit(process.exitCode||0),200).unref()
