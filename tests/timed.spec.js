@@ -79,7 +79,7 @@ for(const width of [390,1366])test('timed owner and player '+width,async({browse
  await expect(player.locator('.choice')).toHaveCount(4)
  await snap(player,'question')
  await player.locator('[data-action=answer][data-id="2"]').click()
- await expect(player.locator('.round-center .answer-receipt')).toBeVisible()
+ await expect(player.locator('.scene-waiting .answer-receipt')).toBeVisible()
  await snap(player,'wait')
  await player.reload()
  await expect(player.locator('.answer-receipt')).toBeVisible()
@@ -107,7 +107,7 @@ for(const width of [390,1366])test('timed owner and player '+width,async({browse
  await expect(owner.locator('.host-progress')).toContainText('2 / 4')
  student=game.turns[1].active
  await expect(player.locator('.choice')).toHaveCount(4,{timeout:8000})
- await expect(player.locator('.live-streak,.earned,.round-center,.standings')).toHaveCount(0)
+ await expect(player.locator('.live-streak,.earned,.game-scene,.standings')).toHaveCount(0)
  await snap(player,'next')
  for(const i of [1,2,3]){
   student=game.turns[i].resumed

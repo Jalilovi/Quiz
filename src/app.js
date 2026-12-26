@@ -1,3 +1,5 @@
+import {arena} from "./arena.js";
+import "./arena.css";
 import { competitionViews } from "./competition.js";
 import { finishedStats } from "./result-stats.js";
 import { createRoomSyncGate, roomPollDelay, shouldPollRoom } from "./room-sync.js";
@@ -197,6 +199,10 @@ const avatarKeys = Object.keys(cast),
   },
   dictionary = {
     ...studioWords,
+    leading: ["Lidersən!", "Lidersin!", "ლიდერი ხარ!"],
+    podiumFinish: ["İlk üçlükdəsən!", "İlk üçtesin!", "სამეულში ხარ!"],
+    bestScore: ["Ən yüksək xal!", "En yüksek puan!", "უმაღლესი ქულა!"],
+    roundDone: ["Yarış bitdi!", "Yarışma bitti!", "შეჯიბრი დასრულდა!"],
     totalPoints: ["Ümumi xal","Toplam puan","სულ ქულა"],
     rankChange: ["Yer dəyişikliyi","Sıra değişimi","ადგილის ცვლილება"],
     waitResult: ["Sualın bitməsini gözlə","Sorunun bitmesini bekle","დაელოდე კითხვის დასრულებას"],
@@ -1226,6 +1232,10 @@ function createRoomView(e) {
     ${scorePicker()}${submit("openRoom")}
   </form>`
     : placeholder("noQuizzes");
+  if(v3) return `<div class="launch-room"><div class="launch-banner"><div>${heading("openRoom")}<p>${label("steps")}</p></div>${avatarMarkup(selected().avatar,"plain","",selected().look,true)}</div>
+    <div class="actions">${link("rooms","host-tools","button secondary")}${button("newQuiz","new-quiz","secondary")}${readDraft()?button("recoverDraft","recover-draft"):""}</div>
+    ${E}
+    ${teacherRole()?`<details><summary>${label("demoRoom")}</summary><form data-form="room-demo">${input("title","title",label("demoRoom"),'maxlength="100" required')}${scorePicker()}${submit("openDemo")}</form></details>`:""}</div>`;
   return (
     heading("openRoom") +
     (v3 ? `<p>${label("steps")}</p><div class="actions draft-actions">${link("rooms","host-tools","button secondary")}${readDraft() ? button("recoverDraft","recover-draft") : ""}</div>` : "") +
@@ -1573,9 +1583,25 @@ function resultExtras(result) {
   const items = stat("streakLabel", streak) + stat("gapLabel", gap);
   return items ? `<dl class="final-stats">${items}</dl>` : "";
 }
+function gameScreen(state,kind) {
+  const key="quiz-hud:"+session.user.id+":"+routeId;
+  let hud={};
+  try {
+    hud=JSON.parse(sessionStorage.getItem(key))||{};
+    if(state.name)Object.assign(hud,{name:state.name,avatar:state.avatar,look:state.look,frame:state.frame});
+    if(kind==="result" && Number.isInteger(state.totalPoints)){
+      hud.score=state.totalPoints;
+      hud.through=state.position;
+    }
+    if(kind==="final")sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key,JSON.stringify(hud));
+  } catch {}
+  return arena({...selected(),...hud,...state,previousScore:hud.through===state.position-1?hud.score:undefined},
+    kind,{label,escapeHtml,avatarMarkup,rival:v3 && import.meta.env.VITE_RIVAL==="true"});
+}
 function studentRoom(e, E, t) {
-  if (e.phase==="intermission") return competition.personal(e);
-  if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return competition.waiting();
+  if (e.phase==="intermission") return gameScreen(e,"result");
+  if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return gameScreen(e,"waiting");
   const review = Array.isArray(e.review) && e.review.length === e.total &&
     e.review.every(item => Array.isArray(item?.question?.options)) ? e.review : [];
   return e.phase === "lobby"
@@ -1587,7 +1613,7 @@ function studentRoom(e, E, t) {
     : e.phase === "closed"
       ? card(heading("closed"))
       : e.phase === "finished"
-        ? heading("results") +
+        ? ((v3 || e.scoreVersion===3) ? gameScreen(e,"final") : "") + heading("results") +
           summaryView(
             e.score,
             e.scoreVersion === 3 ? e.total*1000 : e.scoreVersion === 2 ? 100 : e.total,
@@ -2597,6 +2623,8 @@ async function syncRoom(e = revision, urgent = false) {
       n.position === roomState?.position &&
       roomState.choice != null &&
       (n.choice ??= roomState.choice);
+    if(page==="room" && n.phase==="intermission" && roomState?.name)
+      Object.assign(n,{name:roomState.name,avatar:roomState.avatar,look:roomState.look,frame:roomState.frame});
     const o = JSON.stringify(n) !== JSON.stringify(roomState);
     if(n.phase==="intermission" && roomState?.phase!=="intermission")previousRound=null;
     if (
@@ -3134,6 +3162,11 @@ const actions = {
   },
   "practice-reset": () => {
     ((practice = null), render());
+  },
+  "game-review": () => {
+    const summary=view.querySelector(".result-summary");
+    summary?.focus({preventScroll:true});
+    summary?.scrollIntoView({block:"start",behavior:motionQuery.matches?"instant":"smooth"});
   },
   "copy-pin": async () => {
     try {await navigator.clipboard.writeText(roomState.pin); notifyUser("copiedPin");}
