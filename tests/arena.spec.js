@@ -34,6 +34,8 @@ for(const width of [390,1366])test('arena and owner '+width,async({page})=>{
  await expect(page.locator('.host-progress')).toBeVisible()
  await snap('host')
  await page.goto('/Quiz/#/room/'+room)
+ await expect(page.locator('.scene-question .arena-top')).toBeVisible()
+ await expect(page.locator('.scene-question .arena-bottom')).toBeVisible()
  await expect(page.locator('.question-head .avatar img.portrait')).toBeVisible()
  await expect(page.locator('.question-head [data-cue], .question-head [data-look]')).toHaveCount(0)
  await page.locator('[data-action=answer][data-id="2"]').click()
@@ -51,7 +53,7 @@ for(const width of [390,1366])test('arena and owner '+width,async({page})=>{
  state={...active,position:7}
  await page.reload()
  await expect(page.locator('.choice')).toHaveCount(4)
- await expect(page.locator('.game-scene')).toHaveCount(0)
+ await expect(page.locator('.scene-question')).toBeVisible()
  for(const place of [1,4,null]){
   state={...common,...profile,phase:'finished',place,score:place===1?8540:5280,review:[]}
   await page.reload()

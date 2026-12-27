@@ -6,7 +6,7 @@ test.skip(process.env.VITE_QUIZ_V3!=='true'||process.env.VITE_TIMED_ROOMS!=='tru
 let game
 test.beforeAll(async()=>{game=await timedGame()})
 
-for(const width of [390,1366])test('timed owner and player '+width,async({browser})=>{
+for(const width of [360,390,1366])test('timed owner and player '+width,async({browser})=>{
  const owner=await browser.newPage({viewport:{width,height:860},reducedMotion:'reduce'})
  const player=await browser.newPage({viewport:{width,height:860},reducedMotion:width===390?'reduce':'no-preference'})
  const errors=[], advances=[]
@@ -52,6 +52,7 @@ for(const width of [390,1366])test('timed owner and player '+width,async({browse
  async function snap(p,title){
   await p.evaluate(()=>scrollTo(0,0))
   expect(await p.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  await p.waitForTimeout(400)
   await p.screenshot({path:'.test-output/timed-'+title+'-'+width+'.png'})
  }
  await owner.goto('/Quiz/#/create-room')
@@ -78,26 +79,33 @@ for(const width of [390,1366])test('timed owner and player '+width,async({browse
  await snap(owner,'active-host')
  await player.goto('/Quiz/#/room/'+game.room)
  await expect(player.locator('.choice')).toHaveCount(4)
+ const shell=()=>player.locator('.arena-top,.arena-bottom b').evaluateAll(els=>els.map(el=>{const {x,y}=el.getBoundingClientRect();return [x,y,el.textContent]}))
+ const before=await shell()
+ expect(before).toHaveLength(2)
  await snap(player,'question')
  await player.locator('[data-action=answer][data-id="2"]').click()
  await expect(player.locator('.scene-waiting .answer-receipt')).toBeVisible()
+ expect(await shell()).toEqual(before)
  await snap(player,'wait')
  await player.reload()
  await expect(player.locator('.answer-receipt')).toBeVisible()
  await expect(player.locator('.choice,.prompt,.live-streak,.earned,.standings,[data-personal]')).toHaveCount(0)
  expect(accepted).toBe(1)
  student=turn.personal
- host=turn.closed
+ host={...turn.closed,title:turn.host.title,pin:turn.host.pin,question:turn.host.question}
  await Promise.all([player.reload(),owner.reload()])
  await expect(player.locator('.earned')).toContainText('1000')
  await expect(player.locator('.live-streak')).toContainText('1')
  await expect(player.locator('.choice,.prompt,.round-report')).toHaveCount(0)
- await expect(owner.locator('.round-report li')).toHaveCount(3)
+ await expect(owner.locator('.host-roster .round-report li')).toHaveCount(3)
+ await expect(owner.locator('.round-history')).toHaveCount(0)
  await expect(owner.locator('.owner-totals strong')).toHaveText(['2','0','1'])
  await expect(player.locator('.owner-totals')).toHaveCount(0)
  await expect(owner.locator('[data-action=advance]')).toBeDisabled()
  if(width!==390)await expect(player.locator('.live-streak span')).toHaveCSS('animation-name','quiz-series')
  await snap(player,'result')
+ await expect(owner.locator('.host-controls .pin-display')).toHaveText(String(turn.host.pin))
+ await expect(owner.locator('.host-controls .prompt')).toBeVisible()
  await snap(owner,'report')
  if(width===390){
   await expect(player.locator('.live-streak span')).toHaveCSS('animation-name','none')
@@ -110,7 +118,8 @@ for(const width of [390,1366])test('timed owner and player '+width,async({browse
  await expect(owner.locator('.host-progress')).toContainText('2 / 4')
  student=game.turns[1].active
  await expect(player.locator('.choice')).toHaveCount(4,{timeout:8000})
- await expect(player.locator('.live-streak,.earned,.game-scene,.standings')).toHaveCount(0)
+ await expect(player.locator('.scene-question')).toBeVisible()
+ await expect(player.locator('.live-streak,.earned,.standings')).toHaveCount(0)
  await snap(player,'next')
  for(const i of [1,2,3]){
   student=game.turns[i].resumed

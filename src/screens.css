@@ -640,3 +640,13 @@ select, #app select {
     animation:cast-select .32s cubic-bezier(.22,.7,.28,1);transform-origin:50% 86%
   }
 }
+
+/* Teacher-only closed-round panel keeps the same two-column layout as live questions. */
+[data-page="host"] .host-closed-roster .round-report { margin: 0; max-height: 55vh; overflow-y: auto; }
+[data-page="host"] .host-closed-roster .host-round-status { font-weight: 700; }
+[data-page="host"] .host-closed-roster [data-status="correct"] { color: light-dark(#06764d,#7ce8b6); }
+[data-page="host"] .host-closed-roster [data-status="wrong"] { color: light-dark(#b52943,#ff9aab); }
+[data-page="host"] .host-closed-roster [data-status="blank"] { color: var(--muted); }
+@media (max-width: 52rem) {
+  [data-page="host"] .host-closed-roster .round-report { max-height: 50vh; }
+}

@@ -3,6 +3,7 @@ import {workbench,issue} from "./workbench.js";
 import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
 import "./arena.css";
+import "./live-player.css";
 import { competitionViews } from "./competition.js";
 import { finishedStats } from "./result-stats.js";
 import { createRoomSyncGate, roomPollDelay, shouldPollRoom } from "./room-sync.js";
@@ -306,6 +307,7 @@ const avatarKeys = Object.keys(cast),
       "Sınıfta canlı quiz, evde kendi hızında pratik.",
       "ცოცხალი ვიქტორინა კლასში, ვარჯიში სახლში შენს ტემპში.",
     ],
+    createQuizHint: ["Suallarını hazırla və sonra oyunda istifadə et.", "Sorularını hazırla ve oyunda kullan.", "მოამზადე კითხვები და გამოიყენე თამაშში."],
     hostHint: [
       "Sualları seç, PIN-i paylaş və quizə başla.",
       "Soruları seç, PIN’i paylaş ve quizi başlat.",
@@ -606,7 +608,7 @@ const avatarKeys = Object.keys(cast),
     ],
     quizzes: ["Quizlərim", "Quizlerim", "ჩემი ვიქტორინები"],
     rooms: ["Otaqlarım", "Odalarım", "ჩემი ოთახები"],
-    newQuiz: ["Quiz yarat", "Yeni quiz", "ახალი ვიქტორინა"],
+    newQuiz: ["Quiz yarat", "Quiz oluştur", "ახალი ვიქტორინა"],
     title: ["Başlıq", "Başlık", "სათაური"],
     openRoom: ["Otaq aç", "Oda aç", "ოთახის გახსნა"],
     cancelRoom: ["Otağı bağla", "Odayı kapat", "ოთახის დახურვა"],
@@ -1177,17 +1179,18 @@ function homeView(e) {
    <div class="pin-box"><input id="room-pin" name="pin" aria-label="${label("enterPin")}" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000">
    <button type="submit">${label("continue")}</button></div></form>
   </section>
-  <div class="paths">
+  <div class="paths${v3 && !practiceEnabled?" quiz-paths":""}">
   ${[
     ...(practiceEnabled ? [["practice", "practice", "practice", "practiceHint"]] : []),
     ["host", "create-room", "openRoom", "hostHint"],
+    ...(v3 ? [["practice","create-quiz","newQuiz","createQuizHint"]] : []),
   ]
     .map(
       ([icon, url, titleKey, hint]) =>
         `<a class="path" href="#/${url}"><span class="path-icon">${pathIcons[icon]}</span><div><h2>${label(titleKey)}</h2><p>${label(hint)}</p></div><span class="go" aria-hidden="true">↗</span></a>`,
     )
     .join("")}
-  </div>${e ? link("panel", "panel", "button secondary panel-link") : ""}`;
+  </div>${e && !v3 ? link("panel", "panel", "button secondary panel-link") : ""}`;
 }
 function authView(e, E = "") {
   if (e === "otp-verify")
@@ -1761,7 +1764,7 @@ function resultExtras(result) {
   const items = stat("streakLabel", streak) + stat("gapLabel", gap);
   return items ? `<dl class="final-stats">${items}</dl>` : "";
 }
-function gameScreen(state,kind) {
+function gameScreen(state,kind,body) {
   const key="quiz-hud:"+session.user.id+":"+routeId;
   let hud={};
   try {
@@ -1775,12 +1778,21 @@ function gameScreen(state,kind) {
     else sessionStorage.setItem(key,JSON.stringify(hud));
   } catch {}
   return arena({...selected(),...hud,...state,previousScore:hud.through===state.position-1?hud.score:undefined},
-    kind,{label,escapeHtml,avatarMarkup,rival:v3 && import.meta.env.VITE_RIVAL==="true"});
+    kind,{label,escapeHtml,avatarMarkup,body,rival:v3 && import.meta.env.VITE_RIVAL==="true"});
+}
+function roomQuestionBody(e,E,t){
+  return `${questionHeader(e.position, e.total, E, false, e.avatar, e.choice != null || t != null ? "sent" : "idle")}
+    <div class="question-stage">${promptMarkup(e.question)}</div>
+    ${choices(e.question, e.choice ?? t, "answer", e.choice != null || t != null || E.expired)}
+    ${e.choice != null ? `<div class="answer-receipt">${feedbackMarkup("answered")}</div>` : t != null ? feedbackMarkup("sending") : E.expired ? `<p role="status">${label("expired")}</p>` : ""}`;
 }
 function studentRoom(e, E, t) {
   if(isExamLock(e))return lockedScene(e,label,escapeHtml,avatarMarkup);
   if (e.phase==="intermission") return gameScreen(e,"result");
   if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return gameScreen(e,"waiting");
+  if(v3 && e.phase==="question" && !E.countdown && e.question) {
+    return gameScreen(e,"question",roomQuestionBody(e,E,t));
+  }
   const review = Array.isArray(e.review) && e.review.length === e.total &&
     e.review.every(item => Array.isArray(item?.question?.options)) ? e.review : [];
   return e.phase === "lobby"
@@ -1810,10 +1822,7 @@ function studentRoom(e, E, t) {
             )
           : e.question
             ? card(
-                `${questionHeader(e.position, e.total, E, false, e.avatar, e.choice != null || t != null ? "sent" : "idle")}
-    <div class="question-stage">${promptMarkup(e.question)}</div>
-    ${choices(e.question, e.choice ?? t, "answer", e.choice != null || t != null || E.expired)}
-    ${e.choice != null ? `<div class="answer-receipt">${feedbackMarkup("answered")}</div>` : t != null ? feedbackMarkup("sending") : E.expired ? `<p role="status">${label("expired")}</p>` : ""}`,
+                roomQuestionBody(e,E,t),
                 "quiz-card question-card",
               )
             : card(
@@ -1874,7 +1883,7 @@ function analysisView(e, E) {
   );
 }
 function hostRoom(e, E, t, a = "") {
-  if(e.phase==="intermission")return competition.pause(e,manual,timerState(e,clockOffset).expired,modeButton());
+  if(e.phase==="intermission")return competition.pause(e,manual,timerState(e,clockOffset).expired,modeButton(),e.question ? promptMarkup(e.question) : "");
   const n = ["lobby", "question"].includes(e.phase),
     o = e.phase === "finished",
     r = o
@@ -1977,7 +1986,7 @@ function hostRoom(e, E, t, a = "") {
       "host-roster",
     ) +
     "</div>" +
-    competition.history(e,previousRound) + (t ? analysisView(e, t) : "")
+    (!v3 || o ? competition.history(e,previousRound) : "") + (t ? analysisView(e, t) : "")
   );
 }
 const volume = (e) => {
@@ -2615,6 +2624,7 @@ function render() {
         : authView(authMode, authEmail);
       if(canManage())e='<div class="actions">'+link("management","management/rooms-0","button secondary")+'</div>'+e;
       break;
+    case "create-quiz":
     case "create-room":
     case "host-tools":
       e = signedIn()
@@ -2636,7 +2646,7 @@ function render() {
               )
           : profileView()
         : card(
-            heading("openRoom") +
+            heading(page==="create-quiz"?"newQuiz":"openRoom") +
               placeholder("hostLogin") +
               button("login", "host-login", "primary"),
             "narrow",
@@ -2699,7 +2709,7 @@ function render() {
                 roomState.phase,
                 roomState.position,
                 n?.countdown,
-                !!roomState.question,
+                page==="room" && v3 && roomState.phase==="question" ? "live" : !!roomState.question,
               ].join(":")
             : "loading",
         ),
@@ -2812,6 +2822,7 @@ async function syncRoom(e = revision, urgent = false) {
       (n.choice ??= roomState.choice);
     if(page==="room" && n.phase==="intermission" && roomState?.name)
       Object.assign(n,{name:roomState.name,avatar:roomState.avatar,look:roomState.look,frame:roomState.frame});
+    if(page==="host" && n.phase==="intermission" && n.position===roomState?.position){n.question ??= roomState.question;n.pin ??= roomState.pin;n.title ??= roomState.title;}
     const o = JSON.stringify(n) !== JSON.stringify(roomState);
     if(n.phase==="intermission" && roomState?.phase!=="intermission")previousRound=null;
     if (
@@ -2873,6 +2884,11 @@ async function route() {
   previousRound=null;
   manual=false;
   if(v3 && page==="host") try { manual=sessionStorage.getItem("quiz-manual:"+routeId)==="true"; } catch {}
+  if(!v3 && page==="create-quiz")return navigate("");
+  if (v3 && page==="create-quiz" && signedIn()) {
+    if (account.profile && canHost()) {actions["new-quiz"]();return;}
+    if (!account.profile) sessionStorage.setItem("quiz-create-after-login","quiz");
+  }
   if (page === "practice" && !practiceEnabled) return navigate("");
   if (page === "library" && (v3 || !teacherRole())) return navigate("editor");
   if (["editor", "library"].includes(page) && !canHost()) {
@@ -3070,7 +3086,7 @@ async function afterSignIn(e) {
 function landingPage() {
   return account.profile
     ? sessionStorage.getItem("quiz-create-after-login")
-      ? (sessionStorage.removeItem("quiz-create-after-login"), "create-room")
+      ? (()=>{const target=sessionStorage.getItem("quiz-create-after-login");sessionStorage.removeItem("quiz-create-after-login");return target==="quiz"?"create-quiz":"create-room"})()
       : "panel"
     : "profile";
 }
@@ -3324,7 +3340,7 @@ const actions = {
     );
   },
   "host-login": () => {
-    (sessionStorage.setItem("quiz-create-after-login", "1"),
+    (sessionStorage.setItem("quiz-create-after-login", page==="create-quiz"?"quiz":"1"),
       (authMode = "login"),
       navigate("login"));
   },
@@ -3393,7 +3409,8 @@ const actions = {
     draft={title:"",questions:[emptyQuestion()]};
     if(v3) beginDraft(draft);
     previewing=false;
-    navigate("editor");
+    if(page==="create-quiz") location.replace("#/editor");
+    else navigate("editor");
   },
   "edit-quiz": (e) => {
     draft=structuredClone(dashboard.quizzes.find(q=>q.id===e.dataset.id));
