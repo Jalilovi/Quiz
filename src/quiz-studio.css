@@ -1,0 +1,68 @@
+/* Integrated adaptation of the approved Studio Foundation 0.2.1: scoped
+   selectors, shared Quizoo theme, lightweight CSS-only decorative paper. */
+.qs-shell{display:grid;grid-template-columns:225px minmax(0,1fr);gap:24px;align-items:start;width:100%;min-width:0}
+.qs-side{display:grid;gap:20px;padding:18px 14px;background:var(--surface);border:1px solid var(--border);border-radius:14px;min-width:0}
+.qs-side>strong{font-size:18px;letter-spacing:-.035em;color:var(--accent)}
+.qs-side nav{display:grid;gap:4px;min-width:0;min-height:0;width:100%;max-width:none;padding:0;margin:0;justify-content:stretch;align-items:stretch}
+.qs-side nav a{display:flex;align-items:center;gap:10px;min-height:44px;padding:9px;border-radius:8px;font-weight:650;color:var(--muted);text-decoration:none;overflow-wrap:normal;word-break:normal}
+.qs-side nav a svg{flex:none}
+.qs-side nav a:hover,.qs-side nav a[aria-current=page]{background:var(--raised);color:var(--accent)}
+.qs-side nav a[aria-current=page]{box-shadow:inset 3px 0 var(--accent)}
+.qs-back{display:flex;align-items:center;padding:9px;min-height:44px;color:var(--accent);font-weight:650;font-size:.9rem}
+.qs-content{min-width:0}
+.qs-head{display:block;position:static;background:none;border:0;margin:0 0 18px;padding:0;box-shadow:none}
+.qs-mobile-back{display:none}.qs-head small{color:var(--accent);font-weight:720;letter-spacing:.06em}
+.qs-head h1{font-size:clamp(1.8rem,3vw,2.5rem);line-height:1.15;margin:5px 0;letter-spacing:-.055em}
+.qs-head p,.qs-note,.qs-import p{color:var(--muted);font-size:.94rem}
+.qs-welcome{display:grid;grid-template-columns:minmax(0,1fr) 176px;align-items:center;gap:14px;padding:24px;background:var(--raised);border-radius:15px;margin-bottom:20px}
+.qs-welcome h2{margin:0;letter-spacing:-.035em;font-size:clamp(1.45rem,3vw,2.1rem)}
+.qs-welcome p{margin:8px 0 15px;color:var(--muted);max-width:43ch}
+.qs-illustration{display:grid;place-items:center;position:relative;min-height:114px}
+.qs-paper{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:126px;height:82px;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:12px;transform:rotate(-7deg)}
+.qs-paper i{border-radius:5px;background:#d31d40}.qs-paper i:nth-child(2){background:#0769c9}.qs-paper i:nth-child(3){background:#07834a}.qs-paper i:nth-child(4){background:#f3c51e}
+.qs-illustration b{position:absolute;bottom:4px;right:7px;background:#07834a;color:#fff;display:grid;place-items:center;width:37px;height:37px;border:3px solid var(--surface);border-radius:50%}
+.qs-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden;margin-bottom:24px}
+.qs-overview a{display:grid;gap:5px;padding:14px;color:var(--ink);text-decoration:none;min-height:44px;overflow-wrap:anywhere}
+.qs-overview a+a{border-left:1px solid var(--border)}
+.qs-overview span{font-size:.8rem;color:var(--muted)}.qs-overview b{font-size:1.65rem;line-height:1.15}
+.qs-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+.qs-heading h2{margin:0}.qs-heading a{font-size:.84rem;color:var(--accent);font-weight:650}
+.qs-list{list-style:none;margin:0;padding:0;background:var(--surface);border:1px solid var(--border);border-radius:12px}
+.qs-row{display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px;min-width:0}
+.qs-row+.qs-row{border-top:1px solid var(--border)}
+.qs-row[hidden]{display:none!important}
+.qs-row-icon{display:grid;place-items:center;width:42px;height:42px;background:var(--raised);color:var(--accent);border-radius:8px}
+.qs-row-title{display:grid;gap:3px;min-width:0}.qs-row-title strong{overflow-wrap:anywhere}.qs-row-title small{font-size:.78rem;color:var(--muted)}
+.qs-actions{display:flex;flex-wrap:wrap;gap:5px;justify-content:end}
+.qs-actions :is(button,.button){min-height:44px;font-size:.82rem;padding:8px 11px}
+.qs-empty{padding:30px 14px;color:var(--muted);text-align:center;border:1px solid var(--border);background:var(--surface);border-radius:12px}
+.qs-search{display:grid;gap:5px;margin:14px 0}.qs-search span{color:var(--muted);font-size:.84rem}.qs-search input{min-height:44px;width:100%}
+.qs-top-actions{display:flex;justify-content:end}
+.qs-import{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-top:20px;padding:16px 0;border-top:1px solid var(--border)}
+.qs-import p{margin:0;max-width:48ch}
+.qs-file-label{min-width:0;display:grid;gap:6px;font-weight:650;color:var(--accent)}
+.qs-file-label input{max-width:100%;min-height:44px;font-size:.8rem;padding:6px}
+.qs-home-link,.qs-editor-back{display:inline-flex;align-items:center;min-height:44px;justify-content:center;color:var(--accent);font-weight:650;margin-block:8px}
+.qs-home-link{display:flex;margin:15px auto 0;width:max-content;max-width:100%}
+@media(max-width:760px){
+ .qs-shell{display:block}.qs-side{padding:6px;margin-bottom:8px;gap:0}.qs-side>strong,.qs-side .qs-back{display:none}
+ .qs-side nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.qs-side nav a{padding:6px 3px;flex-direction:column;text-align:center;font-size:.71rem;line-height:1.2;gap:3px;overflow-wrap:anywhere}
+ .qs-side nav a[aria-current=page]{box-shadow:inset 0 -2px var(--accent)}
+ .qs-kicker{display:flex;align-items:center;justify-content:space-between;gap:8px}.qs-mobile-back{display:inline-flex;align-items:center;min-height:44px;padding-inline:4px;color:var(--accent);font-size:.78rem;font-weight:700;text-align:right}
+ .qs-welcome{grid-template-columns:minmax(0,1fr) 88px;padding:16px;gap:4px}
+ .qs-illustration{transform:scale(.65);transform-origin:center;min-width:120px;margin-left:-14px}
+ .qs-overview a{padding:9px 7px}.qs-overview span{font-size:.72rem}
+ .qs-row{grid-template-columns:42px minmax(0,1fr);gap:8px;padding:10px}
+ .qs-actions{grid-column:1/-1;justify-content:start;margin-left:50px}
+ .qs-actions :is(button,.button){padding:7px 8px}
+}
+
+@media(max-width:375px){
+ #app[data-quiz-studio-view]>header>nav{width:calc(100% - 10px);gap:4px}
+ #app[data-quiz-studio-view]>header .brand{font-size:1.03rem;gap:4px;white-space:nowrap;min-width:0}
+ #app[data-quiz-studio-view]>header .brand-icon{width:24px;height:24px;flex:none}
+ #app[data-quiz-studio-view]>header .nav-actions{gap:2px;flex:none}
+ #app[data-quiz-studio-view]>header .preferences-menu summary{min-height:44px;min-width:44px;padding-inline:4px;gap:3px}
+ #app[data-quiz-studio-view]>header .nav-actions :is(.theme-button,.profile-shortcut){min-width:44px;min-height:44px;padding-inline:3px}
+}
+@media(max-width:340px){.qs-welcome{display:block}.qs-illustration{display:none}}
