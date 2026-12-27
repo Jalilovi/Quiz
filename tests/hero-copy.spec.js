@@ -9,6 +9,7 @@ for(const [language,width,live,practice] of [
  await page.addInitScript(lang=>localStorage.setItem('quiz-language',lang),language);
  await page.route('http://127.0.0.1:54321/**',r=>r.abort());
  await page.goto('/Quiz/#/');
+ await expect(page.locator('meta[name=description]')).toHaveAttribute('content','Quizoo — canlı quizlər və oyun otaqları.');
  if(liveOnly){
   await expect(page.locator('.intro p')).toContainText(live);
   await expect(page.locator('.intro p')).not.toContainText(practice);
