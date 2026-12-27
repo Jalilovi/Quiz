@@ -2895,6 +2895,11 @@ async function route() {
   (["practice", "library"].includes(page) &&
     (catalog = newCatalog(page === "library")),
     page !== "practice" && (practice = null));
+  // A previously displayed operator link is not authorization. Recheck on
+  // panel entry, hiding the link until the server confirms the current account.
+  const recheckDeveloper = developerEnabled && page === "panel" &&
+    signedIn();
+  if (recheckDeveloper) account.canDevelop = false;
   const E = ["home", "login", "create-room", "profile"];
   if (
     E.includes(view.dataset.page) &&
@@ -2909,11 +2914,35 @@ async function route() {
     if (((C8 = t), await t.updateCallbackDone, e !== revision)) return;
   } else render();
   try {
+    if (recheckDeveloper) {
+      const userId = session.user.id;
+      try {
+        const current = await rpc("me");
+        if (e !== revision || session?.user?.id !== userId) return;
+        account.canDevelop = current?.canDevelop === true;
+        render();
+      } catch {
+        // Network/authorization uncertainty leaves the operator link hidden.
+        if (e !== revision || session?.user?.id !== userId) return;
+      }
+    }
     if(page==="management"){
       if(!canManage())return;
       const [,section,index]=/^(rooms|quizzes)-(\d{1,5})$/.exec(routeId)||[];
       if(!section || Number(index)>10000)return navigate("management/rooms-0");
-      const data=await rpc("management_v1",{section,page_index:Number(index)});
+      const userId = session.user.id;
+      let data;
+      try {
+        data = await rpc("management_v1",{section,page_index:Number(index)});
+      } catch (error) {
+        // A delayed forbidden response must invalidate the same account even
+        // if the user has already navigated to another page.
+        if (error?.message === "forbidden" && session?.user?.id === userId) {
+          account.canDevelop = false;
+          if (page === "management" || page === "panel") render();
+        }
+        throw error;
+      }
       if(e===revision && canManage()){dashboard=data;render()}
       return;
     }

@@ -12,7 +12,7 @@ const suites={
  secure:[{...legacy,VITE_SEZAC_SECURE:'true'},'sezac-secure'],
  cdc:[{...p0,...local,VITE_PRIVATE_ROOM_FEED:'false'},'cdc-ready'],
  v3:[p0,'arena','competition','drafts','editor-flow','editor-polish','finished','private-room-feed','timed','workspace'],
- full:[{...full,...local,VITE_SEZAC_SECURE:'true'},'exam','management']
+ full:[{...full,...local,VITE_SEZAC_SECURE:'true'},'editor-kit','exam','management']
 }
 const selected=process.argv.slice(2)
 for(const name of selected.length?selected:Object.keys(suites)){
