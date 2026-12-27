@@ -3,7 +3,7 @@ import {flags,pagesConfig} from './pages-release.mjs'
 
 const legacy=pagesConfig({})
 const all=Object.fromEntries(flags.map(k=>[k,'true']))
-const full=pagesConfig({...all,QUIZOO_RELEASE:'v3-p1-1'})
+const full=pagesConfig({...all,QUIZOO_RELEASE:'v3-exam-privacy-1'})
 const p0=pagesConfig({...all,QUIZOO_RELEASE:'v3-p0-1',VITE_EXAM:'false',VITE_DEVELOPER:'false',VITE_QUIZ_STUDIO:'false'})
 const local={QUIZOO_URL:'http://127.0.0.1:43898',QUIZOO_PUBLISHABLE_KEY:'sb_publishable_synthetic'}
 const suites={
