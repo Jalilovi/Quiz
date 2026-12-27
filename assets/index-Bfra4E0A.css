@@ -290,7 +290,36 @@
 }
 @media(max-width:340px){.qs-welcome{display:block}.qs-illustration{display:none}}
 #app[data-quiz-studio-standalone] .qs-brand-text span{font-weight:700;color:var(--accent)}
-@media(max-width:500px){#app[data-quiz-studio-standalone] .qs-brand-text span{display:none}}
+@media(max-width:500px){
+ #app[data-quiz-studio-standalone] .qs-brand-text{display:inline-grid;gap:0;line-height:1.02;font-size:.94rem}
+ #app[data-quiz-studio-standalone] .qs-brand-text span{display:block;font-size:.74rem;line-height:1}
+}
+.qs-access{width:min(100%,900px);margin:clamp(22px,7vh,76px) auto;display:grid;grid-template-columns:1.15fr 1fr;align-items:center;gap:clamp(20px,5vw,56px);padding:clamp(20px,4vw,48px);background:var(--surface);border:1px solid var(--border);border-radius:18px}
+.qs-access-main{min-width:0}
+.qs-access-brand{display:inline-block;font-size:1rem;font-weight:760;color:var(--ink);letter-spacing:-.025em}
+.qs-access-brand span{color:var(--accent)}
+.qs-access h1{font-size:clamp(1.9rem,4vw,2.9rem);line-height:1.1;letter-spacing:-.06em;margin:14px 0 12px}
+.qs-access-main>p{color:var(--muted);font-size:1rem;line-height:1.55;margin:0 0 22px;max-width:42ch}
+.qs-access-main>.primary{min-height:48px;display:inline-flex;align-items:center;justify-content:center;padding-inline:24px}
+.qs-access-return{display:flex;align-items:center;min-height:44px;width:max-content;max-width:100%;font-weight:650;color:var(--accent);margin-top:5px}
+.qs-access-features{list-style:none;margin:0;padding:0;display:grid;min-width:0;gap:0}
+.qs-access-features li{display:grid;grid-template-columns:42px minmax(0,1fr);gap:12px;padding:16px 0;align-items:start}
+.qs-access-features li+li{border-top:1px solid var(--border)}
+.qs-access-icon{display:grid;place-items:center;width:42px;height:42px;background:var(--raised);border-radius:9px;color:var(--accent)}
+.qs-access-features strong{font-size:.98rem;color:var(--ink)}
+.qs-access-features p{font-size:.86rem;line-height:1.45;color:var(--muted);margin:4px 0 0}
+.qs-access-main .qs-access-notice{font-size:.9rem;margin-top:-8px;color:var(--ink)}
+@media(max-width:620px){
+ .qs-access{grid-template-columns:1fr;padding:22px 18px;margin:14px auto 18px;gap:8px}
+ .qs-access h1{font-size:clamp(1.7rem,7vw,2.25rem);margin:9px 0 8px;letter-spacing:-.045em}
+ .qs-access-main>p{font-size:.94rem;margin-bottom:16px}
+ .qs-access-features{border-top:1px solid var(--border)}
+ .qs-access-features li{padding:12px 0;grid-template-columns:36px minmax(0,1fr);gap:10px}
+ .qs-access-icon{width:36px;height:36px}
+ .qs-access-features p{font-size:.83rem}
+ .qs-access-main>.primary{width:100%;max-width:100%}
+ .qs-access-return{margin-inline:auto}
+}
 /* V3 question and accepted receipt share one full-height arena. */
 .scene-question .arena-field,.scene-waiting .arena-field{background:radial-gradient(ellipse at 50% 35%,var(--light),var(--mid) 52%,var(--base))}
 .game-scene .arena-question{width:min(calc(100% - 2rem),54rem);max-width:54rem;padding:clamp(.65rem,2vw,1.25rem);margin:0 auto;color:#fff;text-align:left;border:0;background:none;box-shadow:none}
