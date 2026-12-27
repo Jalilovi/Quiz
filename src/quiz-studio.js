@@ -27,6 +27,13 @@ export const quizStudioWords = {
  qsImportBusy:['Başqa sekmədə idxal davam edir.','Başka bir sekmede içe aktarma sürüyor.','სხვა ჩანართში მიმდინარეობს იმპორტი.'],
  qsImportUnsupported:['Bu brauzer təhlükəsiz idxalı dəstəkləmir. Fayl dəyişdirilmədi.','Bu tarayıcı güvenli içe aktarmayı desteklemiyor. Dosya değişmedi.','ამ ბრაუზერს უსაფრთხო იმპორტი არ აქვს. ფაილი არ შეცვლილა.'],
  qsImportError:['Fayl uyğun deyil və ya saxlama həddi aşılıb. Qaralamaları yoxla; hazır quizlər dəyişməyib.','Dosya uyumsuz veya saklama sınırı aşıldı. Taslakları kontrol et; kayıtlı quizler değişmedi.','ფაილი შეუსაბამოა ან საცავის ზღვარი ამოიწურა. შეამოწმე მონახაზები; შენახული ქვიზები არ შეცვლილა.'],
+ qsAccessTitle:['Quiz yaratmaq üçün öz məkanın.','Quiz hazırlamak için çalışma alanın.','შენი სივრცე ქვიზების შესაქმნელად.'],
+ qsAccessHint:['Suallarını hazırla, işini saxla və canlı oyuna başla. Öz hesabınla daxil ol.','Sorularını hazırla, kaydet ve canlı oyuna başla. Kendi hesabınla giriş yap.','მოამზადე კითხვები, შეინახე და დაიწყე ცოცხალი თამაში. შედი შენი ანგარიშით.'],
+ qsAccessQuizzes:['Quizlərini hesabında saxla və yenidən redaktə et.','Quizlerini hesabında sakla ve yeniden düzenle.','შეინახე ქვიზები ანგარიშში და კვლავ ჩაასწორე.'],
+ qsAccessDrafts:['Hazırlamağa başladığın sualları bu cihazda davam etdir.','Başladığın soruları bu cihazdaki taslaklardan aç.','გააგრძელე დაწყებული კითხვების მომზადება ამ მოწყობილობაზე.'],
+ qsAccessSessions:['Canlı oyun aç və bitmiş sessiyaların hesabatlarına bax.','Canlı oyun aç ve tamamlanan oturumların raporlarını gör.','დაიწყე ცოცხალი თამაში და ნახე დასრულებული სესიების ანგარიში.'],
+ qsAccessCanonical:['Daxil olmaq üçün rəsmi Quizoo Studio ünvanını aç.','Giriş yapmak için resmi Quizoo Studio adresini aç.','შესასვლელად გახსენი Quizoo Studio-ს ოფიციალური მისამართი.'],
+ qsOpenCanonical:['Quizoo Studio-nu aç','Quizoo Studio’yu aç','გახსენი Quizoo Studio'],
  qsLogin:['Studio istifadə etmək üçün daxil ol.','Studio’yu kullanmak için giriş yap.','Studio-სთვის შედი ანგარიშში.'],
  qsSessionHint:['Bu hesabın son 50-dək sessiyası. Hesabat üçün sessiyanı aç.','Bu hesabın son 50 oturumu (en fazla). Rapor için oturumu aç.','ამ ანგარიშის ბოლო მაქსიმუმ 50 სესია. ანგარიშისთვის გახსენი სესია.'],
  qsRecentSessions:['Son sessiyalar','Son oturumlar','ბოლო სესიები']
@@ -41,6 +48,10 @@ const icons={
  sessions:'M3 3v18h18 M7 15l4-4 3 2 6-7'
 };
 const icon=name=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
+export function quizStudioGate({label:L,escapeHtml:h,button,authBlocked,studioCanonicalUrl,mainQuizooUrl}){
+ const feature=(kind,title,desc)=>`<li><span class="qs-access-icon">${icon(kind)}</span><div><strong>${L(title)}</strong><p>${L(desc)}</p></div></li>`;
+ return `<section class="qs-access" aria-labelledby="qs-access-title"><div class="qs-access-main"><span class="qs-access-brand">Quizoo <span>Studio</span></span><h1 id="qs-access-title">${L('qsAccessTitle')}</h1><p>${L('qsAccessHint')}</p>${authBlocked?`<p class="qs-access-notice">${L('qsAccessCanonical')}</p><a class="button primary qs-canonical-link" href="${h(studioCanonicalUrl)}" rel="noreferrer">${L('qsOpenCanonical')}</a>`:button('login','host-login','primary')}<a class="qs-access-return" href="${h(mainQuizooUrl)}" rel="noreferrer">${L('qsBack')}</a></div><ul class="qs-access-features" aria-label="${h(L('quizStudio'))}">${feature('quizzes','qsQuizzes','qsAccessQuizzes')}${feature('drafts','qsDrafts','qsAccessDrafts')}${feature('sessions','qsSessionsNav','qsAccessSessions')}</ul></section>`;
+}
 const validId=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 
 export function quizStudioView(dashboard,shelf,tab,{label:L,escapeHtml:h,button,link,backHref='#/'}){

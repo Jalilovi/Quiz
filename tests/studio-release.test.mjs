@@ -9,12 +9,14 @@ test('standalone config is separate, app-only, public-key and exact-origin const
  assert.equal(c.target,'local');
  assert.equal(c.values.VITE_QUIZ_STUDIO,'true');
  assert.equal(c.values.VITE_QUIZ_STUDIO_APP,'true');
+ assert.equal(c.values.VITE_QUIZ_STUDIO_CANONICAL_ONLY,'false');
  assert.equal(c.values.VITE_EXAM,'false');
  assert.equal(c.values.VITE_DEVELOPER,'false');
  const s=studioBuildConfig({...local,QUIZOO_STUDIO_BUILD_TARGET:'staging',QUIZOO_URL:'https://fixture.example.invalid'});
  assert.equal(s.target,'staging');
  const p=studioBuildConfig({...local,QUIZOO_STUDIO_BUILD_TARGET:'production',QUIZOO_URL:prod});
  assert.equal(p.target,'production');
+ assert.equal(p.values.VITE_QUIZ_STUDIO_CANONICAL_ONLY,'true');
  for(const bad of [{QUIZOO_PUBLISHABLE_KEY:'sb_secret_synthetic'},{QUIZOO_URL:'https://site.invalid/'},
   {QUIZOO_URL:'http://localhost:43898'},{QUIZOO_STUDIO_BUILD_TARGET:'staging'},
   {QUIZOO_STUDIO_BUILD_TARGET:'staging',QUIZOO_URL:prod},

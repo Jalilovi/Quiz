@@ -92,5 +92,12 @@ test('Independent Studio origin has its own PKCE account, explicit native backup
   expect(await target.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(cspViolations).toEqual([]);
   await target.screenshot({path:'.test-output/studio-origin-390.png'});
+  await target.setViewportSize({width:320,height:844});
+  const header=await target.evaluate(()=>({width:document.documentElement.scrollWidth,brand:getComputedStyle(document.querySelector('.qs-brand-text span')).display,logoRight:document.querySelector('header .brand').getBoundingClientRect().right,navLeft:document.querySelector('header .nav-actions').getBoundingClientRect().left}));
+  expect(header.width).toBeLessThanOrEqual(320);
+  expect(header.brand).not.toBe('none');
+  expect(header.logoRight).toBeLessThanOrEqual(header.navLeft);
+  await target.screenshot({path:'.test-output/studio-origin-320.png'});
+
  }finally{await ctx.close()}
 });

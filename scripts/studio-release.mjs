@@ -22,7 +22,7 @@ export function studioBuildConfig(env){
  const config=pagesConfig({...env,QUIZOO_RELEASE:'v3-p1-1',VITE_QUIZ_STUDIO_APP:'false',
   VITE_QUIZ_V3:'true',VITE_QUIZ_STUDIO:'true',VITE_VERIFIED_HOSTS:'true',VITE_TIMED_ROOMS:'true',
   VITE_STREAK:'true',VITE_RIVAL:'true',VITE_PRIVATE_ROOM_FEED:'true',VITE_EXAM:'false',VITE_DEVELOPER:'false'});
- return {target,values:{...config,VITE_QUIZ_STUDIO_APP:'true',VITE_SEZAC_SECURE:'true',
+ return {target,values:{...config,VITE_QUIZ_STUDIO_APP:'true',VITE_QUIZ_STUDIO_CANONICAL_ONLY:target==='production'?'true':'false',VITE_SEZAC_SECURE:'true',
   QUIZOO_URL:url,QUIZOO_PUBLISHABLE_KEY:key}};
 }
 const mediaTypes={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml',

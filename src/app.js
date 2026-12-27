@@ -1,6 +1,6 @@
 import {editHistory,copyQuiz,backupQuiz,editorWords} from "./editor-kit.js";
 import {workbench,issue} from "./workbench.js";
-import {quizStudioWords,quizStudioView,parseStudioBackup,studioImportFingerprint,studioImportLimit,normalizeStudioTab} from "./quiz-studio.js";
+import {quizStudioWords,quizStudioView,quizStudioGate,parseStudioBackup,studioImportFingerprint,studioImportLimit,normalizeStudioTab} from "./quiz-studio.js";
 import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
 import "./arena.css";
@@ -20,6 +20,9 @@ const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
 const quizStudioEnabled = v3 && import.meta.env.VITE_QUIZ_STUDIO === "true";
 const quizStudioStandalone = quizStudioEnabled && import.meta.env.VITE_QUIZ_STUDIO_APP === "true";
 const mainQuizooUrl = "https://quizoo.sezarlabs.com/";
+const studioCanonicalUrl = "https://studio.quizoo.sezarlabs.com/";
+const studioAuthBlocked = quizStudioStandalone && import.meta.env.VITE_QUIZ_STUDIO_CANONICAL_ONLY === "true"
+ && location.origin !== new URL(studioCanonicalUrl).origin;
 import {examMonitor,examWords,examStatus,isExamLock,lockedScene} from "./exam.js";
 import "./exam.css";
 import {managementView,managementWords} from "./management.js";
@@ -47,7 +50,7 @@ import {
 import { ready, reveal, notice, feedback } from "./motion/quizoo.js";
 const apiUrl = __QUIZOO_API__,
   publishableKey = __QUIZOO_PUBLIC_KEY__,
-  supabase = createClient(apiUrl, publishableKey, {
+  supabase = studioAuthBlocked ? null : createClient(apiUrl, publishableKey, {
     auth: {
       flowType: "pkce",
       detectSessionInUrl: !1,
@@ -2424,6 +2427,7 @@ function renderNav() {
 function renderProfileLink() {
   const e = header.querySelector(".profile-slot");
   if (!e) return;
+  if(quizStudioStandalone&&!signedIn()){e.replaceChildren();delete e.dataset.state;return}
   const E = signedIn() ? account.profile : null,
     t = signedIn()
       ? "profile"
@@ -2642,7 +2646,9 @@ function render() {
               : card(placeholder(message ? "retry" : "loading")+(message?button("retry","retry"):""))
             : card(heading("quizStudio")+placeholder("verifyAccount"),"narrow")
           : profileView()
-        : card(heading("quizStudio")+placeholder("qsLogin")+button("login","host-login","primary"),"narrow");
+        : quizStudioStandalone
+          ? quizStudioGate({label,escapeHtml,button,authBlocked:studioAuthBlocked,studioCanonicalUrl,mainQuizooUrl})
+          : card(heading("quizStudio")+placeholder("qsLogin")+button("login","host-login","primary"),"narrow");
       break;
     case "create-quiz":
     case "create-room":
@@ -2900,6 +2906,9 @@ async function route() {
   ) {
     navigate("");
     return;
+  }
+  if(studioAuthBlocked && (page!=="quiz-studio"||routeId!=="home")){
+    location.replace("#/quiz-studio/home");return;
   }
   previousRound=null;
   manual=false;
@@ -4121,6 +4130,8 @@ addEventListener("visibilitychange", () => {
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   preferences.theme || renderNav();
 });
+// A production mirror must not restore or exchange stale callback credentials.
+if(studioAuthBlocked)history.replaceState(null,"",location.pathname+"#/quiz-studio/home");
 applyPreferences();
 renderNav();
 ready(1, label("loading"));
@@ -4151,7 +4162,7 @@ try {
           (e.error ? "login" : e.recovery ? "reset-password" : landingPage()),
       ),
     await route(),
-    e.error ? notifyUser(e.error) : supabase || notifyUser("missingConfig"));
+    e.error ? notifyUser(e.error) : supabase || studioAuthBlocked || notifyUser("missingConfig"));
 } catch (e) {
   ready(3, label("loading"));
   (addEventListener("hashchange", route),
