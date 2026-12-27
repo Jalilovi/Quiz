@@ -154,3 +154,36 @@ test('normal room in exam-capable build joins without monitoring or notice',asyn
  expect(errors).toEqual([])
  await page.close()
 })
+
+test('accepted answer ends client visibility monitoring for that question',async({browser})=>{
+ const page=await browser.newPage({viewport:{width:390,height:844}})
+ let choice=null
+ const events=[]
+ const errors=await mockSession(page,10,(name,body)=>{
+   if(name==='exam_snapshot'&&!body.as_host)return {exam:true,phase:'question',position:1,total:2,
+     name:'Player',avatar:'lamp',strikes:0,locked:false,choice,scoreVersion:3,
+     ...(choice==null?{question:{text:'2+2?',options:['4','5','6','7'],seconds:60}}:{}),
+     serverTime:new Date().toISOString(),starts:new Date(Date.now()-5000).toISOString(),
+     ends:new Date(Date.now()+55000).toISOString()}
+   if(name==='answer'){choice=body.selected;return choice}
+   if(name==='exam_event'){events.push(body);return true}
+ },'tr')
+ await page.goto('/Quiz/#/room/'+id(9))
+ await expect(page.locator('.choice')).toHaveCount(4)
+ await page.locator('.choice').first().click()
+ await expect.poll(()=>choice).toBe(0)
+ await expect(page.locator('.choice')).toHaveCount(0)
+ await page.evaluate(()=>{
+   Object.defineProperty(document,'hidden',{configurable:true,value:true});
+   document.dispatchEvent(new Event('visibilitychange'))
+ })
+ await page.waitForTimeout(3100)
+ await page.evaluate(()=>{
+   Object.defineProperty(document,'hidden',{configurable:true,value:false});
+   document.dispatchEvent(new Event('visibilitychange'))
+ })
+ await page.waitForTimeout(300)
+ expect(events).toEqual([])
+ expect(errors).toEqual([])
+ await page.close()
+})

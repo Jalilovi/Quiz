@@ -3603,10 +3603,10 @@ function confirmExamAdmission() {
   const token=revision;
   dialog.className="room-dialog exam-admission-dialog";
   dialog.setAttribute("aria-labelledby","exam-admission-title");
-  dialog.setAttribute("aria-describedby","exam-admission-note");
+  dialog.setAttribute("aria-describedby","exam-admission-note exam-admission-privacy");
   dialog.innerHTML=`<form method="dialog"><h2 id="exam-admission-title">${label("examTitle")}</h2>
     <p id="exam-admission-note">${label("examNote")}</p>
-    <p>${label("examPrivacyDetails")}</p>
+    <p id="exam-admission-privacy">${label("examPrivacyDetails")}</p>
     <div class="actions"><button value="cancel" autofocus>${label("cancel")}</button>
       <button class="primary" value="accept">${label("continue")}</button></div></form>`;
   dialog.querySelector("form").addEventListener("submit",event=>event.stopPropagation());
