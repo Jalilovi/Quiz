@@ -307,6 +307,7 @@ const avatarKeys = Object.keys(cast),
       "Sınıfta canlı quiz, evde kendi hızında pratik.",
       "ცოცხალი ვიქტორინა კლასში, ვარჯიში სახლში შენს ტემპში.",
     ],
+    heroHintLive: ["Canlı quizlərə qoşul, öz quizini hazırla və dostlarınla yarış.","Canlı quizlere katıl, kendi quizini hazırla ve arkadaşlarınla yarış.","შეუერთდი ცოცხალ ქვიზებს, შექმენი საკუთარი ქვიზი და შეეჯიბრე მეგობრებს."],
     createQuizHint: ["Suallarını hazırla və sonra oyunda istifadə et.", "Sorularını hazırla ve oyunda kullan.", "მოამზადე კითხვები და გამოიყენე თამაშში."],
     hostHint: [
       "Sualları seç, PIN-i paylaş və quizə başla.",
@@ -1160,7 +1161,7 @@ function lineup() {
 function homeView(e) {
   const [first, ...rest] = label("heroTitle").split(" ");
   return `<section class="classroom">
-   <div class="intro"><h1>${first} <br><em>${rest.join(" ")}</em></h1><p>${label("heroHint")}</p></div>
+   <div class="intro"><h1>${first} <br><em>${rest.join(" ")}</em></h1><p>${label(practiceEnabled?"heroHint":"heroHintLive")}</p></div>
    <div class="theatre">
      <svg class="sky" viewBox="0 0 480 360" fill="none" aria-hidden="true">
        <circle cx="239" cy="181" r="150" fill="#dacfff" fill-opacity=".10"/>
