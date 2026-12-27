@@ -7,7 +7,7 @@ for(const width of [390,1366])test('arena and owner '+width,async({page})=>{
  await page.setViewportSize({width,height:width===390?844:820})
  await page.emulateMedia({reducedMotion:width===390?'reduce':'no-preference',colorScheme:width===390?'dark':'light'})
  await page.addInitScript(id=>localStorage.setItem('sb-127-auth-token',JSON.stringify({user:{id,is_anonymous:false},access_token:'fixture',refresh_token:'fixture',expires_at:Math.ceil(Date.now()/1000)+3600})),room)
- const profile={name:'Aylin',avatar:width===390?'lamp':'globe'}
+ const profile={name:'Aylin',look:{fur:'#ac7645'},avatar:width===390?'lamp':'globe'}
  const common={scoreVersion:3,total:10,position:6}
  const active={...common,...profile,phase:'question',question:{text:'2 + 2 = ?',options:['1','3','4','5']}}
  let state=active
@@ -34,6 +34,8 @@ for(const width of [390,1366])test('arena and owner '+width,async({page})=>{
  await expect(page.locator('.host-progress')).toBeVisible()
  await snap('host')
  await page.goto('/Quiz/#/room/'+room)
+ await expect(page.locator('.question-head .avatar img.portrait')).toBeVisible()
+ await expect(page.locator('.question-head [data-cue], .question-head [data-look]')).toHaveCount(0)
  await page.locator('[data-action=answer][data-id="2"]').click()
  await expect(page.locator('.scene-waiting')).toBeVisible()
  await expect(page.locator('.choice,.earned,.standings,.live-streak')).toHaveCount(0)
@@ -56,6 +58,11 @@ for(const width of [390,1366])test('arena and owner '+width,async({page})=>{
   await expect(page.locator('.scene-final')).toBeVisible()
   await expect(page.locator('.arena-medal')).toHaveCount(place===1?1:0)
   await expect(page.locator('.arena-sparks')).toHaveCount(place===1?1:0)
+  if(place===1){
+   const winner=page.locator('.scene-final .avatar[data-cue="win"]')
+   await expect(winner).toHaveAttribute('data-look',/ac7645/)
+   if(width===1366)await expect(winner.locator('canvas')).toBeVisible({timeout:15000})
+  }
   if(place)await snap('final'+place)
  }
  await page.locator('.arena-details').click()

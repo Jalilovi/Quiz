@@ -793,8 +793,10 @@ function avatarMarkup(key, frame = "plain", cue = "", look, full = !!cue) {
   const self = page==="room" && roomState ? roomState : selected();
   if (!Object.hasOwn(legacyIcons,key)) key=resolveKey(key);
   const style=clean(key,look ?? (self.avatar===key ? self.look : {}));
-  const attr=Object.keys(style).length ? "data-look='"+JSON.stringify(style)+"'" : "";
-  const active = modelFor(key);
+  // During live play use the poster. Both cues and custom portrait snapshots start WebGL.
+  const posterOnly = page === "room" && roomState?.phase !== "finished";
+  const attr=!posterOnly && Object.keys(style).length ? "data-look='"+JSON.stringify(style)+"'" : "";
+  const active = !posterOnly && modelFor(key);
   const legacy = Object.hasOwn(legacyIcons, key) ? legacyIcons[key] : "";
   return `<span class="avatar" ${attr} data-frame="${escapeHtml(frame)}" data-character="${escapeHtml(key)}" ${full ? "data-full" : ""} role="img" aria-label="${escapeHtml(label(key))}" ${active && cue ? 'data-cue="' + cue + '"' : ""}>${artwork(key,full) || legacy}</span>`;
 }
