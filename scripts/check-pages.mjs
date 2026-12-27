@@ -15,7 +15,8 @@ const suites={
  full:[{...full,...local,VITE_SEZAC_SECURE:'true'},'editor-kit','exam','management'],
  studio:[{...full,...local,VITE_SEZAC_SECURE:'true'},'quiz-studio'],
  'studio-origin':[{...full,...local,VITE_SEZAC_SECURE:'true',VITE_QUIZ_STUDIO_APP:'true',QUIZ_E2E_STUDIO_ALT:'true'},'studio-origin'],
- 'studio-canonical':[{...full,...local,VITE_QUIZ_STUDIO_APP:'true',VITE_QUIZ_STUDIO_CANONICAL_ONLY:'true'},'studio-canonical']
+ 'studio-canonical':[{...full,...local,VITE_QUIZ_STUDIO_APP:'true',VITE_QUIZ_STUDIO_CANONICAL_ONLY:'true',VITE_STUDIO_AUTH_READY:'true'},'studio-canonical'],
+ 'studio-pending':[{...full,...local,VITE_QUIZ_STUDIO_APP:'true',VITE_QUIZ_STUDIO_CANONICAL_ONLY:'true',VITE_STUDIO_AUTH_READY:'false'},'studio-canonical']
 }
 const selected=process.argv.slice(2)
 for(const name of selected.length?selected:Object.keys(suites)){

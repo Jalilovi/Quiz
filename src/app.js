@@ -21,8 +21,10 @@ const quizStudioEnabled = v3 && import.meta.env.VITE_QUIZ_STUDIO === "true";
 const quizStudioStandalone = quizStudioEnabled && import.meta.env.VITE_QUIZ_STUDIO_APP === "true";
 const mainQuizooUrl = "https://quizoo.sezarlabs.com/";
 const studioCanonicalUrl = "https://studio.quizoo.sezarlabs.com/";
-const studioAuthBlocked = quizStudioStandalone && import.meta.env.VITE_QUIZ_STUDIO_CANONICAL_ONLY === "true"
- && location.origin !== new URL(studioCanonicalUrl).origin;
+const studioCanonicalOnly = quizStudioStandalone && import.meta.env.VITE_QUIZ_STUDIO_CANONICAL_ONLY === "true";
+const studioAuthMirror = studioCanonicalOnly && location.origin !== new URL(studioCanonicalUrl).origin;
+const studioAuthPending = studioCanonicalOnly && !studioAuthMirror && import.meta.env.VITE_STUDIO_AUTH_READY !== "true";
+const studioAuthBlocked = studioAuthMirror || studioAuthPending;
 import {examMonitor,examWords,examStatus,isExamLock,lockedScene} from "./exam.js";
 import "./exam.css";
 import {managementView,managementWords} from "./management.js";
@@ -2647,7 +2649,7 @@ function render() {
             : card(heading("quizStudio")+placeholder("verifyAccount"),"narrow")
           : profileView()
         : quizStudioStandalone
-          ? quizStudioGate({label,escapeHtml,button,authBlocked:studioAuthBlocked,studioCanonicalUrl,mainQuizooUrl})
+          ? quizStudioGate({label,escapeHtml,button,authMirror:studioAuthMirror,authPending:studioAuthPending,studioCanonicalUrl,mainQuizooUrl})
           : card(heading("quizStudio")+placeholder("qsLogin")+button("login","host-login","primary"),"narrow");
       break;
     case "create-quiz":
