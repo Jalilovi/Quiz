@@ -1,0 +1,22 @@
+.wb-utility,.wb-modes,.wb-move{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem}
+.workbench:has(.wb-utility) .wb-bar{margin-bottom:.15rem}
+.wb-utility{margin:0 0 .6rem}
+.wb-menu{position:relative;margin-inline-start:auto}
+.wb-menu summary{cursor:pointer;display:flex;align-items:center;min-height:44px;padding:0 .8rem;color:var(--accent);font-weight:700}
+.wb-menu[open] summary{background:var(--wash);border-radius:.7rem}
+.wb-menu>div{position:absolute;right:0;top:100%;width:min(19rem,84vw);z-index:6;padding:.55rem;display:grid;background:var(--surface);border:var(--outline);border-radius:1rem;box-shadow:0 10px 32px #2410532b}
+.workbench .wb-menu button{text-align:left;justify-content:flex-start}
+.wb-menu small,.wb-demo small{color:var(--muted);padding:.4rem .7rem;display:block}
+.wb-move{margin-inline-start:auto}
+.workbench .wb-move select{width:auto;min-width:4rem;min-height:44px;margin:0;padding:.4rem .7rem}
+.wb-demo{text-align:center;overflow-wrap:anywhere}
+.wb-demo .wb-modes{justify-content:center}
+.wb-demo .prompt{margin:1rem 0;font-size:clamp(1.1rem,2.1vw,1.6rem)}
+.wb-demo [role=status]{margin:.85rem 0}
+.wb-projection{list-style:none;text-align:start;display:grid;padding:0;gap:.55rem}
+.wb-projection li{padding:.8rem;border-radius:.7rem;background:var(--wash)}
+.wb-projection b{color:var(--accent);margin-right:.6rem}
+.workbench .wb-utility button,.workbench .wb-menu summary,.workbench .wb-move button{min-width:44px}
+.wb-move label{font-size:.86rem}
+.wb-demo .wb-modes button{min-width:44px}
+@media(max-width:720px){.wb-utility{margin-bottom:.25rem;gap:0}.wb-menu summary{font-size:.82rem}.wb-move{width:100%;justify-content:flex-end}.workbench .wb-utility button{padding:.4rem .45rem}}

@@ -1,3 +1,4 @@
+import {editHistory,copyQuiz,backupQuiz,editorWords} from "./editor-kit.js";
 import {workbench,issue} from "./workbench.js";
 import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
@@ -213,6 +214,7 @@ const avatarKeys = Object.keys(cast),
   },
   dictionary = {
     ...examWords,
+    ...editorWords,
     ...managementWords,
     ...studioWords,
     leading: ["Lidersən!", "Lidersin!", "ლიდერი ხარ!"],
@@ -1414,7 +1416,78 @@ function adminDashboard(e) {
     button("logout", "logout")
   );
 }
+let timeline,previewState={};
 let draftRef, draftOwner, removedQuestion, activeQuestion=0, draftNotice="";
+function ownsEditor(){
+  return v3 && page==="editor" && draft && signedIn() && canHost() && draftOwner===session.user.id;
+}
+function updateHistoryButtons(){
+  for(const key of ["undo","redo"]){
+    const el=view.querySelector(key==="undo"?"[data-wb=wbUndo]":"[data-wb=wbRedo]");
+    if(el)el.disabled=!timeline?.[key];
+  }
+}
+function moveTo(from,to){
+  if(!ownsEditor() || previewing || !draft.questions[from] || !draft.questions[to] || from===to)return;
+  draft.questions.splice(to,0,draft.questions.splice(from,1)[0]);
+  activeQuestion=to;
+  redrawQuestions();saveDraft();focusQuestion("nav");
+}
+function historyStep(redo){
+  const next=timeline?.step(redo);
+  if(!next)return;
+  const field=document.activeElement?.name;
+  draft=next.draft;
+  activeQuestion=next.index;
+  removedQuestion=null;
+  saveDraft();
+  render();
+  const focus=field && view.querySelector(".workbench")?.elements.namedItem(field);
+  if(focus?.focus){
+    const details=focus.closest("details");
+    if(details)details.open=true;
+    focus.focus({preventScroll:true});
+  }else focusQuestion("nav");
+}
+function editorTool(el){
+  if(!ownsEditor() || busy)return;
+  const kind=el.dataset.wb ?? el.dataset.action;
+  const menu=view.querySelector(".wb-menu");
+  if(menu?.open){menu.open=false;menu.querySelector("summary").focus();}
+  if(previewing){
+    if(kind==="wb-pick")previewState.picked=Number(el.dataset.id);
+    else if(kind==="wbReveal")previewState.reveal=!previewState.reveal;
+    else if(kind==="wbHost" || kind==="wbPlayer")previewState={host:kind==="wbHost"};
+    else return;
+    redrawQuestions();
+    focusQuestion(kind==="wb-pick"?'[data-action=wb-pick][data-id="'+previewState.picked+'"]':'[data-wb="'+kind+'"]');
+    return;
+  }
+  if(kind==="wbRedo" || kind==="wbUndo")return historyStep(kind==="wbRedo");
+  if(kind==="wbMove")return moveTo(activeQuestion,Number(view.querySelector("#wb-place").value)-1);
+  if(kind==="wbBackup")return backupQuiz(draft);
+  if(kind==="wbCopy"){
+    // Commit the new local revision first. Storage failure leaves the original open.
+    try{
+      const copy=copyQuiz(draft,label("wbSuffix"));
+      const shelf=draftShelf(draftOwner);
+      const ref=shelf.write(shelf.fresh(),copy);
+      beginDraft(copy,ref);
+      render();
+      focusQuestion("[name=title]");
+    }catch{notifyUser("draftError");}
+    return;
+  }
+  if(kind==="wbApply"){
+    const seconds=draft.questions[activeQuestion].seconds;
+    const clock=view.querySelector(".wb-clock input");
+    if(!clock.checkValidity()){clock.reportValidity();clock.focus();return;}
+    if(draft.questions.every(q=>q.seconds===seconds))return;
+    for(const q of draft.questions)q.seconds=seconds;
+    redrawQuestions();saveDraft();
+    if(draftNotice!=="draftError")notifyUser("wbDone");
+  }
+}
 function rememberIndex(){
   try {sessionStorage.setItem("quiz-active:"+draftOwner+":"+draftRef.id,String(activeQuestion));}catch{}
 }
@@ -1439,6 +1512,8 @@ function redrawQuestions(){
 function jumpQuestion(index,focus="nav"){
   if(!draft?.questions[index])return;
   activeQuestion=index;
+  previewState={host:previewState.host};
+  timeline?.separate(index);
   rememberIndex();
   redrawQuestions();
   focusQuestion(focus);
@@ -1455,6 +1530,7 @@ function rememberEditor(){
   try {sessionStorage.setItem("quiz-editor:"+draftOwner,draftRef.id);} catch {}
 }
 function beginDraft(value,ref){
+  previewState={};
   removedQuestion=null;
   draft=value;
   draftOwner=session.user.id;
@@ -1466,6 +1542,7 @@ function beginDraft(value,ref){
     const index=Number(sessionStorage.getItem("quiz-active:"+draftOwner+":"+ref.id));
     if(draft.questions[index])activeQuestion=index;
   }catch{}
+  timeline=editHistory(draft,activeQuestion);
   rememberEditor();
 }
 function draftsMenu(){
@@ -1477,11 +1554,16 @@ function draftsMenu(){
     ${button("recoverDraft","recover-draft","secondary",`data-id="${escapeHtml(id)}"`)}
     ${button("discardDraft","discard-draft","subtle",`data-id="${escapeHtml(id)}"`)}</div>`).join("");
 }
-function saveDraft(){
+function saveDraft(group=""){
   if(!v3 || !["library","editor"].includes(page) || !draft || !signedIn() || !canHost() || draftOwner!==session.user.id) return;
+  if(message==="wbDone")notifyUser("");
+  timeline?.record(draft,activeQuestion,group);
+  updateHistoryButtons();
   const note=view.querySelector("[data-autosave]");
   try {
+    const prior=draftRef.id;
     draftRef=draftShelf(draftOwner).write(draftRef,draft);
+    if(prior!==draftRef.id){timeline=editHistory(draft,activeQuestion);updateHistoryButtons();}
     rememberEditor();
     rememberIndex();
     draftNotice="localDraft";
@@ -1493,7 +1575,7 @@ function editorView(e, E, bodyOnly=false) {
     if(!e.questions.length)e.questions.push(emptyQuestion());
     activeQuestion=Math.min(activeQuestion,e.questions.length-1);
     if(!bodyOnly)queueMicrotask(()=>{ if(page==="editor")focusQuestion(); });
-    return workbench(e,activeQuestion,E,draftNotice,{bodyOnly,undo:!!removedQuestion,label,escapeHtml,button,link,sourceMarkup,promptMarkup,
+    return workbench(e,activeQuestion,E,draftNotice,{bodyOnly,history:timeline,previewState,undo:!!removedQuestion,label,escapeHtml,sourceMarkup,
       choices,mathText,input,textarea,letters,bonus:!legacy,timed:timedEnabled});
   }
   return (
@@ -3068,6 +3150,7 @@ const forms = {
         draft.id=e;
         try {draftShelf(owner).remove(savedDraft);} catch {notifyUser("draftError");}
         draftRef=draftShelf(owner).fresh();
+        timeline=editHistory(draft,activeQuestion);
         removedQuestion=null;
         draftNotice="saved";
         rememberEditor();
@@ -3113,12 +3196,20 @@ const forms = {
     "editor-down": (e) => S8(e, e + 1),
   };
 function editQuestion(action,index){
+  if(v3 && (!ownsEditor() || busy || (previewing && action!=="editor-preview")))return;
   const wasPreview=previewing;
   const before=draft.questions.length;
   editorActions[action](index);
   if(v3){
     if(action==="editor-remove" && before===draft.questions.length)return;
-    if(action==="editor-preview"){render();focusQuestion('[data-action=editor-preview]');return;}
+    if(action==="editor-preview"){
+      if(message==="wbDone")notifyUser("");
+      previewState={};
+      timeline?.separate(activeQuestion);
+      render();
+      focusQuestion('[data-action=editor-preview]');
+      return;
+    }
     if(action==="editor-add"){previewing=false;activeQuestion=draft.questions.length-1;}
     if(action==="editor-duplicate" && before<draft.questions.length)activeQuestion=index+1;
     if(action==="editor-up")activeQuestion=index-1;
@@ -3234,7 +3325,7 @@ const actions = {
     (sessionStorage.setItem("quiz-google-pending", "1"), location.assign(e));
   },
   logout: async () => {
-    draftRef=draftOwner=removedQuestion=undefined;
+    timeline=draftRef=draftOwner=removedQuestion=undefined;
     (await unwrap(
       supabase?.auth.signOut({
         scope: "local",
@@ -3575,6 +3666,10 @@ app.addEventListener("invalid",e=>{
   if(e.target===e.target.form?.querySelector(":invalid"))editorWarning(e.target);
 },true);
 app.addEventListener("click",e=>{
+  const command=e.target.closest("[data-wb],[data-action=wb-pick]");
+  if(command)return editorTool(command);
+  const menu=view.querySelector(".wb-menu[open]");
+  if(menu && !menu.contains(e.target))menu.open=false;
   if(v3 && !busy && removedQuestion && e.target.closest("[data-undo-remove]") && draft.questions.length<100){
     const index=Math.min(removedQuestion.index,draft.questions.length);
     draft.questions.splice(index,0,removedQuestion.value);
@@ -3587,6 +3682,16 @@ app.addEventListener("click",e=>{
   if(v3 && item && !busy)jumpQuestion(Number(item.dataset.index));
 });
 app.addEventListener("keydown",e=>{
+  if(ownsEditor() && !busy && !previewing && !e.isComposing && e.target.closest(".workbench")){
+    const key=e.key.toLowerCase();
+    if((e.ctrlKey||e.metaKey) && !e.altKey && (key==="z" || key==="y")){
+      e.preventDefault();historyStep(key==="y" || e.shiftKey);return;
+    }
+    if(key==="escape"){
+      const menu=view.querySelector(".wb-menu[open]");
+      if(menu){menu.open=false;menu.querySelector("summary").focus();}
+    }
+  }
   if(v3 && !busy && e.target.closest(".workbench") && e.altKey && ["ArrowUp","ArrowDown"].includes(e.key)){
     e.preventDefault();
     const step=e.key==="ArrowUp"?-1:1;
@@ -3606,6 +3711,7 @@ app.addEventListener("submit", (e) => {
   const { form: E } = e.target.dataset;
   if (!forms[E]) return;
   if(v3 && E==="editor"){
+    if(previewing || !ownsEditor())return;
     const blank=e.target.elements.title.value.trim()?null:e.target.elements.title;
     const index=draft.questions.findIndex(q=>issue(q));
     if(!blank && index>=0){
@@ -3733,7 +3839,7 @@ app.addEventListener("change", (e) => {
 app.addEventListener("dragstart", (e) => {
   const E = e.target.closest("[data-drag-question]");
   !E ||
-    page !== "editor" ||
+    page !== "editor" || (v3 && (previewing || busy)) ||
     ((a1 = Number(E.dataset.dragQuestion)),
     e.dataTransfer.setData("text/plain", String(a1)));
 });
@@ -3744,12 +3850,12 @@ app.addEventListener("drop", (e) => {
   const E = e.target.closest(v3?".wb-index":"[data-question]");
   if (!E || page !== "editor" || a1 == null) return;
   e.preventDefault();
-  const [t] = draft.questions.splice(a1, 1);
-  if(v3)activeQuestion=Number(E.dataset.index);
-  (draft.questions.splice(v3?activeQuestion:Number(E.dataset.question), 0, t),
-    (a1 = null),
-    redrawQuestions(), saveDraft());
-  if(v3)focusQuestion("nav");
+  const from=a1;
+  a1=null;
+  if(v3){if(!busy)moveTo(from,Number(E.dataset.index));return;}
+  const [t]=draft.questions.splice(from,1);
+  draft.questions.splice(Number(E.dataset.question),0,t);
+  redrawQuestions();saveDraft();
 });
 app.addEventListener("dragend", () => {
   a1 = null;
@@ -3768,13 +3874,14 @@ app.addEventListener("input", (e) => {
   }
   if (page !== "editor" || !draft) return;
   if(v3){
+    if(previewing || !ownsEditor() || !E.name)return;
     E.setCustomValidity?.("");
     E.removeAttribute("aria-invalid");
     const msg=view.querySelector(".editor-warning");
     if(msg)msg.hidden=true;
   }
   if (E.name === "title") {
-    draft.title = E.value; saveDraft();
+    draft.title = E.value; saveDraft("title");
     return;
   }
   const t = E.closest("[data-question]");
@@ -3788,7 +3895,7 @@ app.addEventListener("input", (e) => {
           ? (v3 && E.value==="" ? "" : Number(E.value))
           : E.value);
   if(v3)syncItem(a);
-  saveDraft();
+  saveDraft(["correct","bonus"].includes(E.name)?"":activeQuestion+":"+E.name);
 });
 let manual=false, advancing=false, retryAt=0;
 async function autoAdvance(){

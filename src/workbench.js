@@ -1,4 +1,6 @@
 import './workbench.css'
+import './editor-kit.css'
+import {utilityBar,localPreview} from './editor-kit.js'
 
 const symbols={
  add:'M12 5v14M5 12h14',
@@ -26,11 +28,11 @@ export function issue(q){
 }
 
 export function workbench(draft,index,preview,notice,ui){
- const {undo,label:L,escapeHtml:h,sourceMarkup,promptMarkup,choices,mathText,input,textarea,letters,bonus,timed}=ui
+ const {undo,label:L,escapeHtml:h,sourceMarkup,input,textarea,letters,bonus,timed}=ui
  const q=draft.questions[index], total=draft.questions.length
  const nav=draft.questions.map((item,i)=>{
   const ready=!issue(item)
-  return `<button type="button" class="wb-index" data-index="${i}" data-drag-question="${i}" draggable="true"
+  return `<button type="button" class="wb-index" data-index="${i}" data-drag-question="${i}" draggable="${!preview}"
     aria-current="${i===index?'step':'false'}" aria-label="${L('question')} ${i+1} · ${L(ready?'completeItem':'missingItem')} · ${h(item.text.trim().slice(0,65))}">
     <b>${i+1}</b><span>${h(item.text.trim().slice(0,65)||L('question')+' '+(i+1))}</span><i aria-hidden="true">${ready?'✓':'…'}</i></button>`
  }).join('')
@@ -49,12 +51,12 @@ export function workbench(draft,index,preview,notice,ui){
  const body=`  <div class="wb-body">
    <aside>
     <nav aria-label="${L('question')}" class="wb-nav">${nav}</nav>
-    ${action('add',total>=100)}
+    ${preview?'':action('add',total>=100)}
    </aside>
    <section class="wb-paper" data-question="${index}">
     <div class="wb-line"><h2>${L('question')} ${index+1} <span>/ ${total}</span></h2>
     ${preview?'':`<label class="wb-clock">${L('seconds')}<input name="seconds" type="number" min="5" max="600" required value="${h(q.seconds)}"></label>${action('remove',total===1)}`}</div>
-    ${preview?promptMarkup(q)+choices(q,q.correct,'ignore',true)+(q.explanation?`<p>${mathText(q.explanation)}</p>`:''):`
+    ${preview?localPreview(q,ui):`
     <div class="wb-fields">
      ${sourceMarkup(q)}
      <textarea name="text" required rows="3" maxlength="4000" aria-label="${L('question')}" placeholder="${L('writeQuestion')}">${h(q.text)}</textarea>
@@ -66,21 +68,25 @@ export function workbench(draft,index,preview,notice,ui){
       ${bonus?`<label><input type="checkbox" name="bonus" ${q.bonus?'checked':''}> ${L('bonus')}</label>`:''}
      </details>
     </div>
-    <div class="wb-ops">${action('duplicate',total>=100)}${action('up',!index)}${action('down',index===total-1)}</div>`}
-    <div class="wb-foot">${undo && total<100?`<button class="secondary" type="button" data-undo-remove>${L('undoRemove')}</button>`:''}<small>${timed?L('timedMode'):L('classicMode')}</small></div>
+    <div class="wb-ops">${action('duplicate',total>=100)}${action('up',!index)}${action('down',index===total-1)}
+     ${total>1?`<div class="wb-move"><label for="wb-place">${L('wbPosition')}</label>
+      <select id="wb-place">${draft.questions.map((_,i)=>`<option value="${i+1}" ${index===i?'selected':''}>${i+1}</option>`).join('')}</select>
+      <button type="button" class="secondary" data-wb="wbMove">${L('wbMove')}</button></div>`:''}</div>`}
+    <div class="wb-foot">${!preview && undo && total<100?`<button class="secondary" type="button" data-undo-remove>${L('undoRemove')}</button>`:''}${preview?'':`<small>${timed?L('timedMode'):L('classicMode')}</small>`}</div>
    </section>
   </div>`
  if(ui.bodyOnly)return body
  return `<form class="workbench" data-form="editor">
   <div class="wb-bar">
    <div class="wb-name">
-    <input name="title" aria-label="${L('title')}" required maxlength="100" placeholder="${L('title')}" value="${h(draft.title)}">
+    <input name="title" ${preview?'readonly':''} aria-label="${L('title')}" required maxlength="100" placeholder="${L('title')}" value="${h(draft.title)}">
     <small role="status" data-autosave>${notice?L(notice):L(draft.id?'edit':'newQuiz')}</small>
    </div>
-   <div class="wb-tools"><a class="button subtle" href="#/create-room" aria-label="${L('openRoom')}" title="${L('openRoom')}">${tool('openRoom')}</a>
+   <div class="wb-tools">${preview?'':`<a class="button subtle" href="#/create-room" aria-label="${L('openRoom')}" title="${L('openRoom')}">${tool('openRoom')}</a>`}
     <button type="button" class="secondary" data-action="editor-preview" aria-label="${L(toggle)}" title="${L(toggle)}">${tool(toggle)}</button>
     ${preview?'':`<button type="submit" class="primary">${L('save')}</button>`}</div>
   </div>
+  ${preview?'':utilityBar(ui)}
   <p role="alert" class="editor-warning" hidden></p>
   ${body}
  </form>`

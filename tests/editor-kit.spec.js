@@ -1,0 +1,133 @@
+import {test,expect} from '@playwright/test'
+import {readFile} from 'node:fs/promises'
+import {mockSession} from './p1-mock.mjs'
+import {id} from './host-fixture.mjs'
+test.skip(process.env.VITE_QUIZ_V3!=='true'||process.env.QUIZOO_URL!=='http://127.0.0.1:43898','synthetic editor only')
+for(const [width,lang] of [[360,'ka'],[390,'tr'],[1366,'az']])test('owner tools '+width,async({browser})=>{
+ const ctx=await browser.newContext({viewport:{width,height:880},colorScheme:width===390?'dark':'light',reducedMotion:'reduce'})
+ const page=await ctx.newPage()
+ const calls=[],saved=[],external=[]
+ const quiz={title:'Sample',id:id(20),teacher_id:id(6),questions:[1,2,3].map(i=>({
+  text:'Sample '+i,options:['Red','Blue','Green','Gold'],correct:2,seconds:10*i,explanation:'Secret '+i,
+  image:'https://example.invalid/answer.png'
+ }))}
+ await page.route('https://example.invalid/**',r=>{external.push('request');return r.abort()})
+ const errors=await mockSession(page,6,(name,body)=>{
+   calls.push(name)
+   if(name==='me')return {profile:{name:'Synthetic',avatar:'book'},role:'teacher'}
+   if(name==='teacher')return {rooms:[],quizzes:[quiz]}
+   if(name==='save'){saved.push(body);return id(21)}
+ },lang)
+ const at=selector=>page.locator(selector)
+ const tool=k=>at('[data-wb=wb'+k+']')
+ const field=k=>at('[name="'+k+'"]')
+ const action=k=>at('[data-action=editor-'+k+']')
+ const nav=at('.wb-index')
+ const menu=at('.wb-menu summary')
+ const snap=async name=>{
+   await page.evaluate(()=>scrollTo(0,0))
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+   expect(await page.locator('[data-wb],.wb-menu summary,#wb-place,.wb-demo button').evaluateAll(elements=>elements.filter(e=>{
+     const rect=e.getBoundingClientRect()
+     return rect.width && (rect.width<44 || rect.height<44)
+   }).map(e=>e.outerHTML.slice(0,90)))).toEqual([])
+   await page.screenshot({path:'.test-output/kit-'+name+'-'+width+'.png'})
+ }
+ await page.goto('/Quiz/#/host-tools')
+ await at('[data-action=edit-quiz]').click()
+ await expect(field('text')).toHaveValue('Sample 1')
+ const count=calls.length
+ await field('title').press('End');await field('title').pressSequentially(' test')
+ await field('title').press('Control+z')
+ await expect(field('title')).toHaveValue('Sample')
+ await page.keyboard.press('Control+Shift+z')
+ await expect(field('title')).toHaveValue('Sample test')
+ await field('seconds').fill('45')
+ await menu.click();await snap('tools')
+ await tool('Apply').click()
+ await nav.nth(1).click()
+ await expect(field('seconds')).toHaveValue('45')
+ await tool('Undo').click()
+ await nav.nth(1).click()
+ await expect(field('seconds')).toHaveValue('20')
+ await tool('Redo').click()
+ await expect(field('seconds')).toHaveValue('45')
+ await nav.first().click()
+ await at('#wb-place').selectOption({label:'3'})
+ await expect(at('#wb-place')).toHaveValue('3')
+ await tool('Move').click()
+ await expect(nav.nth(2)).toHaveAttribute('aria-current','step')
+ await expect(field('text')).toHaveValue('Sample 1')
+ await tool('Undo').click();await expect(nav.first()).toHaveAttribute('aria-current','step')
+ await tool('Redo').click()
+ await expect(nav.nth(2)).toHaveAttribute('aria-current','step')
+ await action('preview').click()
+ await expect(at('.choice.selected')).toHaveCount(0)
+ await expect(at('.wb-demo')).not.toContainText('Secret')
+ await at('.choice').nth(0).click()
+ await expect(at('.choice.selected')).toHaveCount(1)
+ await expect(at('.wb-demo')).not.toContainText('Secret')
+ await snap('player')
+ await tool('Reveal').click()
+ await expect(at('.wb-demo')).toContainText('Secret 1')
+ await tool('Host').click()
+ await expect(at('.wb-demo')).not.toContainText('Secret')
+ await expect(at('.wb-projection li')).toHaveCount(4)
+ await snap('host')
+ await tool('Reveal').click()
+ await expect(at('.wb-demo')).toContainText('Secret 1')
+ await nav.first().click()
+ await expect(at('.wb-demo')).not.toContainText('Secret')
+ await action('preview').click()
+ await expect(field('text')).toHaveValue('Sample 2')
+ expect(saved).toHaveLength(0)
+ expect(external).toEqual([])
+ await menu.click()
+ const file=page.waitForEvent('download')
+ await tool('Backup').click()
+ const backup=JSON.parse(await readFile(await (await file).path(),'utf8'))
+ expect(backup.questions.map(q=>q.seconds)).toEqual([45,45,45])
+ expect(backup.questions.map(q=>q.text)).toEqual(['Sample 2','Sample 3','Sample 1'])
+ expect(backup.questions[2].correct).toBe(2)
+ expect(backup.teacher_id).toBeUndefined();expect(backup.id).toBeUndefined()
+ await page.evaluate(()=>{
+   const normal=Storage.prototype.setItem
+   Storage.prototype.setItem=function(key,value){
+     if(key.startsWith('quiz-v3-drafts:')){
+       Storage.prototype.setItem=normal
+       throw new DOMException('Quota','QuotaExceededError')
+     }
+     return normal.call(this,key,value)
+   }
+ })
+ await menu.click();await tool('Copy').click()
+ await expect(field('title')).toHaveValue('Sample test')
+ await expect(field('text')).toHaveValue('Sample 2')
+ await menu.click();await tool('Copy').click()
+ await expect(tool('Undo')).toBeDisabled()
+ expect(calls.length).toBe(count)
+ await field('title').fill('New Sample')
+ await tool('Undo').click();await expect(tool('Redo')).toBeEnabled()
+ await field('title').fill('Branch')
+ await expect(tool('Redo')).toBeDisabled()
+ await field('text').fill('Changed copy')
+ const drafts=()=>page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('quiz-v3-drafts:')).map(k=>JSON.parse(localStorage[k]).data))
+ expect((await drafts()).length).toEqual(2)
+ await page.reload()
+ await expect(field('text')).toHaveValue('Changed copy')
+ await expect(tool('Undo')).toBeDisabled()
+ await at('.workbench [type=submit]').click()
+ await expect.poll(()=>saved.length).toBe(1)
+ expect(saved[0].quiz_id).toBeNull()
+ await expect.poll(async()=>(await drafts()).length).toBe(1)
+ const [source]=await drafts()
+ expect(source.id).toEqual(quiz.id)
+ expect(source.questions[0].text).toBe('Sample 2')
+ await page.goto('/Quiz/#/create-room')
+ await at('[data-action=recover-draft]').click()
+ await expect(field('text')).toHaveValue('Sample 2')
+ await expect(tool('Undo')).toBeDisabled()
+ await snap('edit')
+ expect(errors).toEqual([])
+ await ctx.close()
+})
