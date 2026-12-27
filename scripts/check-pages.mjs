@@ -11,7 +11,7 @@ const suites={
  off:[{...legacy,...local},'p1-off'],
  secure:[{...legacy,VITE_SEZAC_SECURE:'true'},'sezac-secure'],
  cdc:[{...p0,...local,VITE_PRIVATE_ROOM_FEED:'false'},'cdc-ready'],
- v3:[p0,'arena','competition','drafts','editor-flow','editor-polish','finished','private-room-feed','timed','workspace'],
+ v3:[p0,'arena','competition','drafts','editor-flow','editor-polish','finished','private-room-feed','timed','workspace','hero-copy'],
  full:[{...full,...local,VITE_SEZAC_SECURE:'true'},'editor-kit','exam','management'],
  studio:[{...full,...local,VITE_SEZAC_SECURE:'true'},'quiz-studio']
 }
