@@ -66,3 +66,5 @@
  #app[data-quiz-studio-view]>header .nav-actions :is(.theme-button,.profile-shortcut){min-width:44px;min-height:44px;padding-inline:3px}
 }
 @media(max-width:340px){.qs-welcome{display:block}.qs-illustration{display:none}}
+#app[data-quiz-studio-standalone] .qs-brand-text span{font-weight:700;color:var(--accent)}
+@media(max-width:500px){#app[data-quiz-studio-standalone] .qs-brand-text span{display:none}}

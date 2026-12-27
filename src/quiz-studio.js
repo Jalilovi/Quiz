@@ -20,7 +20,7 @@ export const quizStudioWords = {
  qsEmpty:['Hələ heç nə yoxdur','Henüz bir şey yok','ჯერ არაფერია'],
  qsSearch:['Quiz adı ilə axtar','Quiz adıyla ara','ძიება ქვიზის სახელით'],
  qsImport:['JSON-dan qaralama əlavə et','JSON’dan taslak ekle','JSON-დან მონახაზის დამატება'],
- qsImportHint:['Foundation v1 JSON ehtiyat nüsxəsini yerli qaralama kimi əlavə et (5 MB, 100 sual/quiz, ad 100 simvol). Hazır quizlər dəyişməyəcək.','Foundation v1 JSON yedeğini yerel taslak olarak ekle (5 MB, quiz başına 100 soru, ad 100 karakter). Hazır quizler değişmez.','დაამატე Foundation v1 JSON ასლი ადგილობრივ მონახაზებად (5 MB, 100 კითხვა/ქვიზი, სახელი 100 სიმბოლო). შენახული ქვიზები არ შეიცვლება.'],
+ qsImportHint:['Foundation v1 və ya Quizoo JSON ehtiyat nüsxəsini yerli qaralama kimi əlavə et (5 MB, 100 sual/quiz, ad 100 simvol). Hazır quizlər dəyişməyəcək.','Foundation v1 veya Quizoo JSON yedeğini yerel taslak olarak ekle (5 MB, quiz başına 100 soru, ad 100 karakter). Hazır quizler değişmez.','დაამატე Foundation v1 ან Quizoo JSON ასლი ადგილობრივ მონახაზებად (5 MB, 100 კითხვა/ქვიზი, სახელი 100 სიმბოლო). შენახული ქვიზები არ შეიცვლება.'],
  qsImportConfirm:['Yeni yerli qaralamalar əlavə edilsin?','Yeni yerel taslaklar eklensin mi?','დაემატოს ახალი ადგილობრივი მონახაზები?'],
  qsImported:['Qaralamalar əlavə edildi.','Taslaklar eklendi.','მონახაზები დამატებულია.'],
  qsAlreadyImported:['Bu faylın qaralamaları artıq mövcuddur.','Bu dosyanın taslakları zaten var.','ამ ფაილის მონახაზები უკვე არსებობს.'],
@@ -43,7 +43,7 @@ const icons={
 const icon=name=>`<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
 const validId=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 
-export function quizStudioView(dashboard,shelf,tab,{label:L,escapeHtml:h,button,link}){
+export function quizStudioView(dashboard,shelf,tab,{label:L,escapeHtml:h,button,link,backHref='#/'}){
  tab=normalizeStudioTab(tab);
  const quizzes=(Array.isArray(dashboard?.quizzes)?dashboard.quizzes:[]).filter(x=>validId(x?.id));
  const rooms=(Array.isArray(dashboard?.rooms)?dashboard.rooms:[]).filter(x=>validId(x?.id));
@@ -66,7 +66,7 @@ export function quizStudioView(dashboard,shelf,tab,{label:L,escapeHtml:h,button,
  }else if(tab==='quizzes') content=`<div class="qs-top-actions">${newButton}</div>`+search()+list(qlist());
  else if(tab==='drafts')content=`<p class="qs-note">${L('qsLocalHint')}</p>`+search()+list(dlist())+importArea;
  else content=`<p class="qs-note">${L('qsSessionHint')}</p>`+search()+list(roomList());
- return `<div class="qs-shell"><aside aria-label="Quizoo Studio" class="qs-side"><strong>Quizoo Studio</strong><nav aria-label="Quizoo Studio">${tabs}</nav><a class="qs-back" href="#/">${L('qsBack')}</a></aside><section class="qs-content"><header class="qs-head"><div class="qs-kicker"><small>Quizoo Studio</small><a class="qs-mobile-back" href="#/">${L('qsBack')}</a></div><h1>${L(keys[tab])}</h1><p>${tab==='home'?L('qsLead'):''}</p></header>${shelf.error?`<p role="alert">${L('draftError')}</p>`:''}${content}</section></div>`;
+ return `<div class="qs-shell"><aside aria-label="Quizoo Studio" class="qs-side"><strong>Quizoo Studio</strong><nav aria-label="Quizoo Studio">${tabs}</nav><a class="qs-back" href="${h(backHref)}" rel="noreferrer">${L('qsBack')}</a></aside><section class="qs-content"><header class="qs-head"><div class="qs-kicker"><small>Quizoo Studio</small><a class="qs-mobile-back" href="${h(backHref)}" rel="noreferrer">${L('qsBack')}</a></div><h1>${L(keys[tab])}</h1><p>${tab==='home'?L('qsLead'):''}</p></header>${shelf.error?`<p role="alert">${L('draftError')}</p>`:''}${content}</section></div>`;
 }
 
 // Strictly validate the standalone Foundation v1 format. Imported IDs and
@@ -77,6 +77,7 @@ export const studioImportLimit=5*1024*1024;
 export function parseStudioBackup(text){
  if(typeof text!=='string'||new TextEncoder().encode(text).length>studioImportLimit)throw Error('size');
  const obj=JSON.parse(text);
+ if(obj?.format==='quizoo-quiz')return [parseNativeQuiz(obj)];
  if(!exact(obj,['format','version','quizzes'])||obj.format!=='quizoo-studio-local'||obj.version!==1||!Array.isArray(obj.quizzes)||obj.quizzes.length<1||obj.quizzes.length>250)throw Error('format');
  const ids=new Set();
  return obj.quizzes.map(q=>{
@@ -90,6 +91,44 @@ export function parseStudioBackup(text){
   if(q.state==='ready'&&(!q.title.trim()||questions.some(x=>!x.text.trim()||x.options.some(a=>!a.trim()))))throw Error('incomplete');
   return {title:q.title,questions};
  });
+}
+// Native editor backups may contain rich question content. Accept only the
+// exact exported format, preserve editable fields, and never trust an owner
+// or server quiz ID from a file. Bank display metadata is intentionally
+// re-derived by quiz_save; retain only its verified lookup ID/language.
+const allowedKeys=(o,required,optional)=>o!==null&&typeof o==='object'&&!Array.isArray(o)
+ && required.every(k=>Object.hasOwn(o,k))&&Object.keys(o).every(k=>required.includes(k)||optional.includes(k));
+const languages=['az','tr','ka','en'];
+function https(value,max){
+ if(!str(value,max))return false;
+ if(value==='')return true;
+ try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password&&!/\s/u.test(value)}catch{return false}
+}
+function parseNativeSource(source){
+ if(!allowedKeys(source,[],['id','kind','url','year','variant','number','language','originalLanguage']))throw Error('source');
+ if(Object.hasOwn(source,'id')&&(typeof source.id!=='string'||!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(source.id)))throw Error('source id');
+ if(Object.hasOwn(source,'kind')&&!['official','adapted','original','demo'].includes(source.kind))throw Error('source kind');
+ if(['official','adapted','demo'].includes(source.kind)&&!source.id)throw Error('source id');
+ if(source.url!=null&&(!https(source.url,2000)||!source.url))throw Error('source url');
+ if(source.year!=null&&(!Number.isInteger(source.year)||source.year<1900||source.year>2100))throw Error('source year');
+ for(const k of ['variant','number'])if(source[k]!=null&&!str(source[k],200))throw Error('source text');
+ for(const k of ['language','originalLanguage'])if(source[k]!=null&&!languages.includes(source[k]))throw Error('source language');
+ if(!source.id)return null;
+ return {id:source.id,...(languages.includes(source.language)?{language:source.language}:{})};
+}
+function parseNativeQuiz(obj){
+ if(!exact(obj,['format','version','title','questions'])||obj.format!=='quizoo-quiz'||obj.version!==1||!str(obj.title,100)||!Array.isArray(obj.questions)||obj.questions.length<1||obj.questions.length>100)throw Error('native quiz');
+ return {title:obj.title,questions:obj.questions.map(q=>{
+  if(!allowedKeys(q,['text','options','correct','seconds'],['image','explanation','bonus','source'])||
+   !str(q.text,4000)||!Array.isArray(q.options)||q.options.length!==4||!q.options.every(a=>str(a,1000))||
+   !Number.isInteger(q.correct)||q.correct<0||q.correct>3||
+   !(q.seconds===''||(Number.isInteger(q.seconds)&&q.seconds>=5&&q.seconds<=600))||
+   (q.image!=null&&!https(q.image,2000))||(q.explanation!=null&&!str(q.explanation,2000))||
+   (Object.hasOwn(q,'bonus')&&typeof q.bonus!=='boolean'))throw Error('native question');
+  const source=q.source==null?null:parseNativeSource(q.source);
+  return {text:q.text,options:[...q.options],correct:q.correct,seconds:q.seconds,
+   image:q.image??'',explanation:q.explanation??'',...(Object.hasOwn(q,'bonus')?{bonus:q.bonus}:{}),...(source?{source}:{})};
+ })};
 }
 export async function studioImportFingerprint(items){
  const bytes=new TextEncoder().encode(JSON.stringify(items));

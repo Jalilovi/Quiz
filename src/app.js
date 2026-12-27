@@ -18,6 +18,8 @@ import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1
 import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
 const quizStudioEnabled = v3 && import.meta.env.VITE_QUIZ_STUDIO === "true";
+const quizStudioStandalone = quizStudioEnabled && import.meta.env.VITE_QUIZ_STUDIO_APP === "true";
+const mainQuizooUrl = "https://quizoo.sezarlabs.com/";
 import {examMonitor,examWords,examStatus,isExamLock,lockedScene} from "./exam.js";
 import "./exam.css";
 import {managementView,managementWords} from "./management.js";
@@ -166,7 +168,7 @@ function subscribeToRoom(e, E, t) {
     supabase.removeChannel(a);
   };
 }
-const appName = "Quizoo";
+const appName = quizStudioStandalone ? "Quizoo Studio" : "Quizoo";
 function brandAssets(e) {
   const E = e === "dark" ? "-dark.svg" : ".svg",
     t = "./brand/";
@@ -2410,7 +2412,7 @@ const signedIn = () => session?.user && !session.user.is_anonymous,
 function renderNav() {
   const e = currentTheme(),
     E = brandAssets(e);
-  ((header.innerHTML = `<nav aria-label="${label("home")}"><a class="brand" href="#/" ${page ? "" : 'aria-current="page"'}><img class="brand-icon" alt="" width="28" height="28" src="${E.quizoo}">${escapeHtml(appName)}</a>
+  ((header.innerHTML = `<nav aria-label="${label("home")}"><a class="brand" aria-label="${escapeHtml(appName)}" href="${quizStudioStandalone?"#/quiz-studio/home":"#/"}" ${!page||quizStudioStandalone&&page==="quiz-studio"&&routeId==="home"?'aria-current="page"':""}><img class="brand-icon" alt="" width="28" height="28" src="${E.quizoo}">${quizStudioStandalone?'<span class="qs-brand-text">Quizoo <span>Studio</span></span>':escapeHtml(appName)}</a>
     <div class="nav-actions">${languageMenu(preferences.language)}${soundMenu(levels)}
     <button type="button" data-action="theme" class="theme-button" title="${label(e === "dark" ? "light" : "dark")}"
       aria-label="${label(e === "dark" ? "light" : "dark")}">${e === "dark" ? "☼" : "☾"}</button><span class="profile-slot"></span></div>
@@ -2452,6 +2454,7 @@ function setView(e, E = "") {
       ?.dataset.id;
   view.toggleAttribute("data-competition", v3);
   app.toggleAttribute("data-quiz-studio-view",quizStudioEnabled&&page==="quiz-studio");
+  app.toggleAttribute("data-quiz-studio-standalone",quizStudioStandalone);
   ((view.dataset.page = page || "home"), renderProfileLink());
   const o = header.querySelector(".brand");
   (page
@@ -2635,7 +2638,7 @@ function render() {
         ? account.profile
           ? canHost()
             ? dashboard
-              ? quizStudioView(dashboard,draftShelf(session.user.id).list(),routeId,{label,escapeHtml,button,link})
+              ? quizStudioView(dashboard,draftShelf(session.user.id).list(),routeId,{label,escapeHtml,button,link,backHref:quizStudioStandalone?mainQuizooUrl:"#/"})
               : card(placeholder(message ? "retry" : "loading")+(message?button("retry","retry"):""))
             : card(heading("quizStudio")+placeholder("verifyAccount"),"narrow")
           : profileView()
@@ -2901,6 +2904,11 @@ async function route() {
   previousRound=null;
   manual=false;
   if(v3 && page==="host") try { manual=sessionStorage.getItem("quiz-manual:"+routeId)==="true"; } catch {}
+  // The independent authoring host is never a player-join surface. Keep the
+  // existing same-origin workspace intact for fallback or migration.
+  if(quizStudioStandalone && ["","join","room","practice"].includes(page)){
+    location.replace("#/quiz-studio/home");return;
+  }
   if(page==="quiz-studio"){
     if(!quizStudioEnabled)return navigate("");
     if(routeId!==normalizeStudioTab(routeId))return navigate("quiz-studio/"+normalizeStudioTab(routeId));
@@ -3110,7 +3118,7 @@ function landingPage() {
   return account.profile
     ? sessionStorage.getItem("quiz-create-after-login")
       ? (()=>{const target=sessionStorage.getItem("quiz-create-after-login");sessionStorage.removeItem("quiz-create-after-login");return target==="quiz"?"create-quiz":target==="studio"&&quizStudioEnabled?"quiz-studio/home":"create-room"})()
-      : "panel"
+      : quizStudioStandalone ? "quiz-studio/home" : "panel"
     : "profile";
 }
 const forms = {

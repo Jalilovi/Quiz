@@ -13,7 +13,8 @@ const suites={
  cdc:[{...p0,...local,VITE_PRIVATE_ROOM_FEED:'false'},'cdc-ready'],
  v3:[p0,'arena','competition','drafts','editor-flow','editor-polish','finished','private-room-feed','timed','workspace','hero-copy'],
  full:[{...full,...local,VITE_SEZAC_SECURE:'true'},'editor-kit','exam','management'],
- studio:[{...full,...local,VITE_SEZAC_SECURE:'true'},'quiz-studio']
+ studio:[{...full,...local,VITE_SEZAC_SECURE:'true'},'quiz-studio'],
+ 'studio-origin':[{...full,...local,VITE_SEZAC_SECURE:'true',VITE_QUIZ_STUDIO_APP:'true',QUIZ_E2E_STUDIO_ALT:'true'},'studio-origin']
 }
 const selected=process.argv.slice(2)
 for(const name of selected.length?selected:Object.keys(suites)){
