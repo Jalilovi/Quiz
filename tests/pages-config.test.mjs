@@ -15,7 +15,10 @@ test('Pages absent and empty variables keep legacy, explicit coherent V3 only',(
    {VITE_PRIVATE_ROOM_FEED:'true'},{VITE_EXAM:'TRUE'},
    ...['VITE_DEVELOPER','VITE_EXAM','VITE_RIVAL','VITE_STREAK'].map(k=>({...p0,[k]:'true'}))
  ])assert.throws(()=>pagesConfig(bad))
- const full=pagesConfig({QUIZOO_RELEASE:'v3-p1-1',...Object.fromEntries(flags.map(k=>[k,'true']))})
+ const p1=pagesConfig({QUIZOO_RELEASE:'v3-p1-1',...Object.fromEntries(flags.filter(k=>k!=='VITE_EXAM').map(k=>[k,'true']))})
+ assert.equal(p1.VITE_EXAM,'false')
+ assert.throws(()=>pagesConfig({QUIZOO_RELEASE:'v3-p1-1',...Object.fromEntries(flags.map(k=>[k,'true']))}),/Exam privacy migration/)
+ const full=pagesConfig({QUIZOO_RELEASE:'v3-exam-privacy-1',...Object.fromEntries(flags.map(k=>[k,'true']))})
  assert.ok(flags.every(k=>full[k]==='true'))
  assert.equal(full.VITE_SIMPLE_ARENA,'false')
 })

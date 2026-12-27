@@ -30,9 +30,19 @@ export function examMonitor({send,refresh,context,uuid=()=>crypto.randomUUID(),n
 export const examWords={
   examTitle:['İmtahan rejimi','Sınav modu','გამოცდის რეჟიმი'],
   examNote:[
-    'Sual zamanı səhifə 3 saniyə və ya daha çox gizlənsə, əvvəl xəbərdarlıq edilir. İkinci dəfə cari cavabsız sual kilidlənir, üçüncü dəfə aparıcıya bildiriş gedir. Zənglər və əlçatanlıq alətləri də buna səbəb ola bilər. Bu, köçürmə sübutu deyil.',
-    'Soru sırasında sayfa en az 3 saniye gizlenirse ilkinde uyarı alırsın. İkincide o anki yanıtsız soru kilitlenir, üçüncüde oda sahibine bildirilir. Telefon aramaları ve erişilebilirlik araçları da bunu tetikleyebilir. Bu, kopya kanıtı değildir.',
-    'თუ კითხვის დროს გვერდი მინიმუმ 3 წამით დაიმალება, პირველად მიიღებ გაფრთხილებას. მეორედ დაიბლოკება მიმდინარე უპასუხო კითხვა, მესამედ წამყვანი მიიღებს შეტყობინებას. მიზეზი შეიძლება იყოს ზარი ან დამხმარე ტექნოლოგია. ეს გადაწერის მტკიცებულება არ არის.'
+    'Cavab verilməmiş sual zamanı səhifə ən azı 3 saniyə gizlənib yenidən açılsa, ilk dəfə xəbərdarlıq edilir. İkinci dəfə cari cavabsız sual kilidlənir, üçüncü dəfə adın və sual nömrəsi aparıcıya bildirilir. Zənglər və əlçatanlıq alətləri də buna səbəb ola bilər. Bu, köçürmə sübutu deyil.',
+    'Yanıtlanmamış soru sırasında sayfa en az 3 saniye gizlenip yeniden açılırsa ilkinde uyarı alırsın. İkincide o anki yanıtsız soru kilitlenir, üçüncüde adın ve soru numarası oda sahibine bildirilir. Telefon aramaları ve erişilebilirlik araçları da bunu tetikleyebilir. Bu, kopya kanıtı değildir.',
+    'თუ უპასუხო კითხვის დროს გვერდი მინიმუმ 3 წამით დაიმალება და კვლავ გაიხსნება, პირველად მიიღებ გაფრთხილებას. მეორედ დაიბლოკება მიმდინარე უპასუხო კითხვა, მესამედ წამყვანს ეცნობება შენი სახელი და კითხვის ნომერი. მიზეზი შეიძლება იყოს ზარი ან დამხმარე ტექნოლოგია. ეს გადაწერის მტკიცებულება არ არის.'
+  ],
+  examPrivacyDetails:[
+    'Ekran məzmunu, digər səhifə və tətbiqlər, mikrofon və kamera qeydə alınmır. İmtahan hadisələri otaq bitəndə və ya bağlananda silinir. Davam etmək bu qaydanı oxuduğunu bildirir; istəmirsənsə, qoşulma.',
+    'Ekran içeriği, başka sayfa veya uygulamalar, mikrofon ve kamera kaydedilmez. Sınav olayları oda bitince veya kapatılınca silinir. Devam etmek bu kuralı okuduğunu belirtir; istemezsen katılma.',
+    'ეკრანის შიგთავსი, სხვა გვერდები და აპლიკაციები, მიკროფონი და კამერა არ ჩაიწერება. გამოცდის მოვლენები ოთახის დასრულებისას ან დახურვისას წაიშლება. გაგრძელება ნიშნავს, რომ წაიკითხე წესი; თუ არ გინდა, არ შეუერთდე.'
+  ],
+  examNoticeRequired:[
+    'İmtahan qaydalarını göstərmək üçün səhifəni yenilə və PIN-i yenidən daxil et.',
+    'Sınav kurallarını görmek için sayfayı yenile ve PIN’i tekrar gir.',
+    'გამოცდის წესების სანახავად განაახლე გვერდი და ხელახლა შეიყვანე PIN.'
   ],
   examWarn:['Xəbərdarlıq · Səhifə gizləndi','Uyarı · Sayfa gizlendi','გაფრთხილება · გვერდი დაიმალა'],
   examLocked:['Sual kilidləndi','Soru kilitlendi','კითხვა დაიბლოკა'],

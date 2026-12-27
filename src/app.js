@@ -1264,7 +1264,7 @@ function createRoomView(e) {
       e.quizzes.map((t) => option(t.id, t.title)),
     )}
     ${scorePicker()}
-    ${examEnabled?'<label class="exam-choice"><input type="checkbox" name="exam" aria-describedby="exam-note">'+label("examTitle")+'</label><small id="exam-note">'+label("examNote")+'</small>':""}
+    ${examEnabled?'<label class="exam-choice"><input type="checkbox" name="exam" aria-describedby="exam-note">'+label("examTitle")+'</label><small id="exam-note">'+label("examNote")+' '+label("examPrivacyDetails")+'</small>':""}
     ${submit("openRoom")}
   </form>`
     : placeholder("noQuizzes");
@@ -2384,6 +2384,7 @@ const signedIn = () => session?.user && !session.user.is_anonymous,
     invalid_email: "invalidEmail",
     invalid_choice: "invalidChoice",
     answer_closed: "expired",
+    exam_notice_required: "examNoticeRequired",
     room_changed: "roomChanged",
     profile_required: "profile",
     question_missing: "empty",
@@ -3044,18 +3045,49 @@ function saveGuest(e){
   localStorage.setItem(guestKey,JSON.stringify({avatar:e.avatar,look:clean(e.avatar,JSON.parse(e.look))}));
   feature=null;
 }
+const EXAM_NOTICE_VERSION = 1;
+let pendingExamPreview=null,joinAdmissionInFlight=false;
+async function examPreviewFor(pin){
+  const info=await rpc("exam_preview",{room_pin:pin});
+  if(info?.valid!==true)return null;
+  if(typeof info.exam!=="boolean" || (info.exam && info.noticeVersion!==EXAM_NOTICE_VERSION))
+    throw new Error("exam_notice_required");
+  return {pin,exam:info.exam,noticeVersion:info.noticeVersion,checkedAt:Date.now()};
+}
 async function joinRoom(e, E = null, t = null, customization = null) {
-  const a = await rpc(customization ? "join_avatar" : "join", {
-    ...(customization ? {customization} : {}),
-    room_pin: e,
-    display_name: E,
-    icon: t,
-  });
-  if (!a) {
-    notifyUser("pinError");
-    return;
+  if(joinAdmissionInFlight)return;
+  joinAdmissionInFlight=true;
+  const token=revision;
+  try{
+    let preview=null;
+    if(examEnabled){
+      preview=pendingExamPreview?.pin===e && Date.now()-pendingExamPreview.checkedAt<60000
+        ? pendingExamPreview : await examPreviewFor(e);
+      if(token!==revision)return;
+      if(!preview){notifyUser("pinError");return;}
+      if(preview.exam && !(await confirmExamAdmission())){
+        pendingExamPreview=null;
+        clearPending();
+        return;
+      }
+      if(token!==revision)return;
+    }
+    const a = await rpc(preview?.exam ? "join_exam" : customization ? "join_avatar" : "join", {
+      ...(preview?.exam ? {customization,notice_version:preview.noticeVersion} : (customization ? {customization} : {})),
+      room_pin: e,
+      display_name: E,
+      icon: t,
+    });
+    if(token!==revision)return;
+    if (!a) {
+      notifyUser("pinError");
+      return;
+    }
+    (clearPending(), navigate("room/" + a));
+  }finally{
+    pendingExamPreview=null;
+    joinAdmissionInFlight=false;
   }
-  (clearPending(), navigate("room/" + a));
 }
 async function checkPin(e) {
   if (!session) {
@@ -3069,7 +3101,10 @@ async function checkPin(e) {
       throw error;
     }
   }
-  if (!(await rpc("pin", { room_pin: e }))) {
+  if(examEnabled){
+    pendingExamPreview=await examPreviewFor(e);
+    if(!pendingExamPreview){notifyUser("pinError");return;}
+  }else if (!(await rpc("pin", { room_pin: e }))) {
     notifyUser("pinError");
     return;
   }
@@ -3540,6 +3575,29 @@ const actions = {
       await loadDashboard(revision));
   },
 };
+function confirmExamAdmission() {
+  const dialog=document.createElement("dialog");
+  const opener=document.activeElement;
+  const token=revision;
+  dialog.className="room-dialog exam-admission-dialog";
+  dialog.setAttribute("aria-labelledby","exam-admission-title");
+  dialog.setAttribute("aria-describedby","exam-admission-note");
+  dialog.innerHTML=`<form method="dialog"><h2 id="exam-admission-title">${label("examTitle")}</h2>
+    <p id="exam-admission-note">${label("examNote")}</p>
+    <p>${label("examPrivacyDetails")}</p>
+    <div class="actions"><button value="cancel" autofocus>${label("cancel")}</button>
+      <button class="primary" value="accept">${label("continue")}</button></div></form>`;
+  dialog.querySelector("form").addEventListener("submit",event=>event.stopPropagation());
+  app.append(dialog);
+  return new Promise(resolve=>{
+    dialog.addEventListener("close",()=>{
+      dialog.remove();
+      if(token===revision && opener?.isConnected)opener.focus({preventScroll:true});
+      resolve(token===revision && dialog.returnValue==="accept");
+    },{once:true});
+    try{dialog.showModal()}catch{dialog.remove();resolve(false)}
+  });
+}
 function confirmClose(e) {
   const E = document.createElement("dialog");
   return (
@@ -4036,7 +4094,7 @@ addEventListener("online", () => {
 const examWatch=examEnabled ? examMonitor({
   send:args=>rpc("exam_event",args), refresh:token=>syncRoom(token,true),
   context:()=>{
-    if(!navigator.onLine || page!=="room" || !roomState?.exam || roomState.phase!=="question" || roomState.strikes>=3)return;
+    if(!navigator.onLine || page!=="room" || !roomState?.exam || roomState.phase!=="question" || roomState.strikes>=3 || roomState.choice!=null || pendingChoice)return;
     const timer=timerState(roomState,clockOffset);
     if(!timer.countdown && !timer.expired)return {room:routeId,position:roomState.position,revision};
   }

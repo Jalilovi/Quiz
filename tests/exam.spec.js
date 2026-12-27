@@ -85,3 +85,72 @@ for(const width of [360,390,1366])for(const theme of ['light','dark'])test('lock
  expect(errors).toEqual([])
  await page.close()
 })
+
+for(const guest of [false,true])test('privacy notice before '+(guest?'guest':'signed-in')+' exam join, decline makes no join or event',async({browser})=>{
+ const page=await browser.newPage({viewport:{width:390,height:844}})
+ const joined=[],events=[]
+ let previews=0
+ const errors=await mockSession(page,guest?10:6,(name,body)=>{
+   if(name==='me')return {profile:{name:'Signed',avatar:'lamp'},role:'teacher'}
+   if(name==='exam_preview'){previews++;return {valid:true,exam:true,noticeVersion:1}}
+   if(name==='join_exam'||name==='join'||name==='join_avatar'){joined.push({name,body});return id(9)}
+   if(name==='exam_event'){events.push(body);return true}
+   if(name==='exam_snapshot')return {exam:true,phase:'lobby',name:guest?'Guest':'Signed',avatar:'lamp',strikes:0,locked:false,serverTime:new Date().toISOString()}
+ },'tr')
+ const pin=async()=>{
+   await page.locator('#room-pin').fill('245641')
+   await page.locator('[data-form=pin] button[type=submit]').click()
+ }
+ const guestSubmit=async()=>{
+   await expect(page.locator('[data-form=guest]')).toBeVisible()
+   await page.locator('[data-form=guest] input[name=name]').fill('Guest')
+   await page.locator('[data-form=guest] button[type=submit]').click()
+ }
+ await page.goto('/Quiz/#/')
+ await pin()
+ if(guest)await guestSubmit()
+ const dialog=page.locator('dialog.exam-admission-dialog')
+ await expect(dialog).toBeVisible()
+ await expect(dialog).toContainText('kopya kanıtı değildir')
+ await expect(dialog).toContainText('oda bitince veya kapatılınca silinir')
+ expect(joined).toEqual([])
+ expect(events).toEqual([])
+ await dialog.locator('button[value=cancel]').click()
+ await expect(dialog).toHaveCount(0)
+ expect(joined).toEqual([])
+ expect(events).toEqual([])
+ if(guest)await guestSubmit();else await pin()
+ await expect(dialog).toBeVisible()
+ await dialog.locator('button[value=accept]').click()
+ await expect.poll(()=>joined.length).toBe(1)
+ expect(joined[0].name).toBe('join_exam')
+ expect(joined[0].body.notice_version).toBe(1)
+ expect(joined[0].body.room_pin).toBe('245641')
+ expect(previews).toBeGreaterThanOrEqual(2)
+ await expect(page).toHaveURL(/#\/room\//)
+ expect(events).toEqual([])
+ expect(errors).toEqual([])
+ await page.close()
+})
+
+test('normal room in exam-capable build joins without monitoring or notice',async({browser})=>{
+ const page=await browser.newPage({viewport:{width:390,height:844}})
+ const joined=[],events=[]
+ const errors=await mockSession(page,6,(name,body)=>{
+   if(name==='me')return {profile:{name:'Signed',avatar:'lamp'},role:'teacher'}
+   if(name==='exam_preview')return {valid:true,exam:false,noticeVersion:null}
+   if(name==='join_exam'||name==='join'||name==='join_avatar'){joined.push({name,body});return id(9)}
+   if(name==='exam_event'){events.push(body);return true}
+   if(name==='exam_snapshot')return {phase:'lobby',name:'Signed',avatar:'lamp',serverTime:new Date().toISOString()}
+ },'tr')
+ await page.goto('/Quiz/#/')
+ await page.locator('#room-pin').fill('245641')
+ await page.locator('[data-form=pin] button[type=submit]').click()
+ await expect.poll(()=>joined.length).toBe(1)
+ expect(joined[0].name).toBe('join')
+ await expect(page).toHaveURL(/#\/room\//)
+ await expect(page.locator('dialog.exam-admission-dialog,.exam-note')).toHaveCount(0)
+ expect(events).toEqual([])
+ expect(errors).toEqual([])
+ await page.close()
+})

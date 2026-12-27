@@ -8,7 +8,7 @@ export const flags=['VITE_QUIZ_V3','VITE_VERIFIED_HOSTS','VITE_TIMED_ROOMS','VIT
 // This allowlist is specific to Pages. Experimental local builds stay independent.
 export function pagesConfig(env){
  const version=env.QUIZOO_RELEASE||'legacy'
- if(!['legacy','v3-p0-1','v3-p1-1'].includes(version))throw Error('Unknown QUIZOO_RELEASE')
+ if(!['legacy','v3-p0-1','v3-p1-1','v3-exam-privacy-1'].includes(version))throw Error('Unknown QUIZOO_RELEASE')
  const values=Object.fromEntries(flags.map(key=>{
    const value=env[key]||'false'
    if(value!=='true'&&value!=='false')throw Error('Expected true or false for '+key)
@@ -17,7 +17,8 @@ export function pagesConfig(env){
  const on=key=>values[key]==='true'
  if(on('VITE_QUIZ_V3')!==(version!=='legacy'))throw Error('Version and VITE_QUIZ_V3 must agree')
  if(version==='legacy' && flags.some(on))throw Error('Legacy cannot enable V3 features')
- if(version!=='v3-p1-1' && (on('VITE_DEVELOPER')||on('VITE_EXAM')))throw Error('P1 migration version required')
+ if(!['v3-p1-1','v3-exam-privacy-1'].includes(version) && on('VITE_DEVELOPER'))throw Error('P1 migration version required')
+ if(version!=='v3-exam-privacy-1' && on('VITE_EXAM'))throw Error('Exam privacy migration version required')
  if(!on('VITE_TIMED_ROOMS') && (on('VITE_RIVAL')||on('VITE_STREAK')))throw Error('Timed rooms required for competition feedback')
  return {...values,VITE_QUIZ_SCHEMA:'v1',VITE_ARENA_C:values.VITE_QUIZ_V3,VITE_SIMPLE_ARENA:'false',VITE_PRACTICE:'false'}
 }

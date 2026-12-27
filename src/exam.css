@@ -10,3 +10,8 @@
 @media(prefers-reduced-motion:no-preference){
  .scene-locked .lock-sticker{animation:token-arrive .38s ease-out}
 }
+
+.exam-admission-dialog{max-width:min(35rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto}
+.exam-admission-dialog p{line-height:1.5;overflow-wrap:anywhere}
+.exam-admission-dialog .actions{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:flex-end}
+.exam-admission-dialog .actions button{min-height:44px}
