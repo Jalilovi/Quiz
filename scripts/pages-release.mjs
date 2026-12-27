@@ -3,7 +3,7 @@ import {resolve} from 'node:path'
 import {spawnSync} from 'node:child_process'
 
 export const flags=['VITE_QUIZ_V3','VITE_VERIFIED_HOSTS','VITE_TIMED_ROOMS','VITE_STREAK',
-  'VITE_RIVAL','VITE_PRIVATE_ROOM_FEED','VITE_EXAM','VITE_DEVELOPER']
+  'VITE_RIVAL','VITE_PRIVATE_ROOM_FEED','VITE_EXAM','VITE_DEVELOPER','VITE_QUIZ_STUDIO']
 
 // This allowlist is specific to Pages. Experimental local builds stay independent.
 export function pagesConfig(env){
@@ -17,7 +17,7 @@ export function pagesConfig(env){
  const on=key=>values[key]==='true'
  if(on('VITE_QUIZ_V3')!==(version!=='legacy'))throw Error('Version and VITE_QUIZ_V3 must agree')
  if(version==='legacy' && flags.some(on))throw Error('Legacy cannot enable V3 features')
- if(version!=='v3-p1-1' && (on('VITE_DEVELOPER')||on('VITE_EXAM')))throw Error('P1 migration version required')
+ if(version!=='v3-p1-1' && (on('VITE_DEVELOPER')||on('VITE_EXAM')||on('VITE_QUIZ_STUDIO')))throw Error('P1 migration version required')
  if(!on('VITE_TIMED_ROOMS') && (on('VITE_RIVAL')||on('VITE_STREAK')))throw Error('Timed rooms required for competition feedback')
  return {...values,VITE_QUIZ_SCHEMA:'v1',VITE_ARENA_C:values.VITE_QUIZ_V3,VITE_SIMPLE_ARENA:'false',VITE_PRACTICE:'false'}
 }
