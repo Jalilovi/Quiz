@@ -101,9 +101,11 @@ export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
       ${visible.length===0?`<div class="lobby-empty">${escape(label('roomEmpty'))}</div>`:''}
     </div>
     <div class="lobby-scene-foot"><span><i aria-hidden="true"></i>${escape(status)}</span>${overflow?`<span class="lobby-overflow" data-lobby-overflow="${overflow}">+${overflow} ${escape(label('roomMore'))}</span>`:''}</div>
-    ${namesMarkup(visible,label)}
-    <button type="button" data-lobby-quality class="lobby-quality-toggle" aria-pressed="false">${escape(label('roomMotion'))}</button>
-    ${editMarkup(state,label,visible)}
+    <div class="lobby-tools" aria-label="${escape(label('livingRoom'))}">
+      ${namesMarkup(visible,label)}
+      <button type="button" data-lobby-quality class="lobby-quality-toggle" aria-pressed="false">${escape(label('roomMotion'))}</button>
+      ${editMarkup(state,label,visible)}
+    </div>
   </section>`;
 }
 let sceneModule, sceneLoad, sceneRevision=0;

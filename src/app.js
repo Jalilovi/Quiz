@@ -1805,7 +1805,7 @@ function roomQuestionBody(e,E,t){
 function studentRoom(e, E, t) {
   if(isExamLock(e))return lockedScene(e,label,escapeHtml,avatarMarkup);
   if(lobbySceneEnabled && (e.phase==="lobby" || (e.phase==="question" && e.position===1 && E?.countdown)))
-    return card(lobbyRoom(e,E,{label,roomId:routeId}),"lobby waiting-lobby living-lobby-card");
+    return lobbyRoom(e,E,{label,roomId:routeId});
   if (e.phase==="intermission") return gameScreen(e,"result");
   if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return gameScreen(e,"waiting");
   if(v3 && e.phase==="question" && !E.countdown && e.question) {
