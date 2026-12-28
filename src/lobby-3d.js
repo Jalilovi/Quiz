@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 
 const MODEL_KEYS=['kairo','velis','raven','lynx','orion','zyne'];
@@ -28,7 +29,7 @@ const portraitDense=[];
 for(const z of [-2,-.2,1.6])for(const x of [-5.4,-3.6,3.6,5.4])if(roomClearance(x,z)>=.84)portraitDense.push(slot(x,z));
 for(const x of [-3.6,3.6])portraitDense.push(slot(x,-3.8));
 for(const z of [3.4,5.2])for(const x of [-5.4,5.4])portraitDense.push(slot(x,z));
-for(const z of [3.75,5.55,7.35,9.15,10.95,12.75])for(const x of [-3.6,-1.8,0,1.8,3.6])portraitDense.push([x,.08,z,Math.PI+(x>0?.25:-.25)]);
+for(const z of [3.75,5.55,7.35,9.15,10.95,12.75])for(const x of [-3.6,-1.8,0,1.8,3.6])portraitDense.push([x,.08,z,(Math.round((x+6)*3+z*2)%3===0?Math.PI:0)+(x>0?.4:-.4)]);
 portraitDense.push(slot(0,-2.58));
 // Make sparse positions the prefix of each dense grid: join/leave doesn't
 // relocate existing players when crossing 12. Rotate device intentionally relayouts.
@@ -136,9 +137,9 @@ class LoungeView{
     this.scene=new THREE.Scene();
     this.scene.background=mode==='room'?new THREE.Color(0x3e3549):null;
     this.motionAssets=new Map();this.seatMotionAssets=new Map();this.seatLoads=new Map();this.walkers=new Map();this.gearCache=new Map();this.actorGear=new Map();this.slots=new Map();
-    this.scene.add(new THREE.HemisphereLight(0xf6efff,0xab9db5,2.15));
+    this.scene.add(new THREE.HemisphereLight(0xf6efff,0xab9db5,mode==='room'?1.25:2.15));
     if(mode==='room')for(const x of [-6.4,6.4]){const l=new THREE.PointLight(0xffcf9b,8,5.5,2);l.position.set(x,2.58,-3.3);this.scene.add(l)}
-    for(const [color,intensity,x,y,z] of [[0xffe2c7,2.25,-5,5.1,3],[0xe6e2ff,1.5,5,5.1,-3],[0xdfc9ff,1.1,0,5,1]]){
+    for(const [color,intensity,x,y,z] of (mode==='room'?[[0xffe1c3,2.75,-5,5.1,3],[0xd9ddff,.80,5,5.1,-3],[0xdfc9ff,.55,0,5,1]]:[[0xffe2c7,2.25,-5,5.1,3],[0xe6e2ff,1.5,5,5.1,-3],[0xdfc9ff,1.1,0,5,1]])){
       const light=new THREE.DirectionalLight(color,intensity);light.position.set(x,y,z);this.scene.add(light);
       if(mode==='room'&&x===-5){
         light.castShadow=true;light.shadow.mapSize.set(1024,1024);light.shadow.camera.left=-8;light.shadow.camera.right=8;light.shadow.camera.top=7;light.shadow.camera.bottom=-7;light.shadow.bias=-.0006;light.shadow.normalBias=.025;light.shadow.radius=3;
@@ -146,13 +147,13 @@ class LoungeView{
       }
     }
     this.camera=mode==='room'?new THREE.PerspectiveCamera(70,1,.05,80):new THREE.OrthographicCamera(-2.3,2.3,1.3,-1.3,.1,50);
-    if(mode==='room'){this.camera.position.set(0,4.30,13.40);this.camera.lookAt(0,4.03,-4.30)}
+    if(mode==='room'){this.camera.position.set(0,4.30,24);this.camera.lookAt(0,4.03,-4.30)}
     else{this.camera.position.set(0,0,9);this.camera.lookAt(0,0,0)}
     this.attach(target,state);
     try{
       this.renderer=new THREE.WebGLRenderer({alpha:mode==='host',antialias:true,powerPreference:'low-power'});
       this.renderer.outputColorSpace=THREE.SRGBColorSpace;
-      this.renderer.toneMapping=THREE.AgXToneMapping??THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.17;
+      this.renderer.toneMapping=THREE.AgXToneMapping??THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=mode==='room'?1.12:1.17;
       if(this.mode==='room'){this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;}
       this.renderer.domElement.setAttribute('aria-hidden','true');
       this.renderer.domElement.addEventListener('webglcontextlost',this.onLoss=e=>{e.preventDefault();this.fail()});
@@ -176,7 +177,7 @@ class LoungeView{
   }
 
   async load(){
-    const loader=new GLTFLoader();
+    const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
     // GitHub Pages serves this app below /Quiz/; use the document's own directory, not origin root.
     const url=assetUrl;
@@ -192,16 +193,16 @@ class LoungeView{
       if(this.mode==='room'){
         const metadata=await manifest;if(!Array.isArray(metadata))throw Error('Room manifest missing');this.meta=Object.fromEntries(metadata.map(a=>[a.key,a]));
         if(this.closed||this.failed){for(const v of loaded)if(v.status==='fulfilled')release(v.value.scene);return;}
-        loaded[0].value.scene.traverse(o=>{if(o.isMesh){const wall=/Endless.*wall.*gradient/i.test(o.name);o.castShadow=!wall&&!/Ceiling|cove/i.test(o.name);o.receiveShadow=!wall;if(o.material?.color&&/Deep violet|Mulberry/i.test(o.name))o.material.color.lerp(new THREE.Color(0x887d9b),.11)}});
+        loaded[0].value.scene.traverse(o=>{if(o.isMesh){const wall=/Endless.*wall.*gradient/i.test(o.name),thin=/Oak.*inlay|Rug.*stitch/i.test(o.name),panel=/Mulberry.*acoustic/i.test(o.name);o.castShadow=!wall&&!thin&&!/Ceiling|cove/i.test(o.name);o.receiveShadow=!wall&&!thin&&!panel;}});
         this.scene.add(loaded[0].value.scene);
         tv=loaded[1].value.scene;tv.traverse(o=>{if(o.isMesh&&o.name!=='TV_DISPLAY_DYNAMIC'){o.castShadow=true;o.receiveShadow=true}});this.scene.add(tv);
         this.groups=new Map();this.groupLoads=new Map();this.motionLoads=new Map();
         const geo=new THREE.PlaneGeometry(.92,.92);geo.rotateX(-Math.PI/2);
         const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;
         const ctx=canvas.getContext('2d');const gradient=ctx.createRadialGradient(32,32,4,32,32,31);
-        gradient.addColorStop(0,'rgba(18,12,30,.72)');gradient.addColorStop(.46,'rgba(18,12,30,.42)');gradient.addColorStop(1,'rgba(18,12,30,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+        gradient.addColorStop(0,'rgba(18,12,30,.83)');gradient.addColorStop(.46,'rgba(18,12,30,.48)');gradient.addColorStop(1,'rgba(18,12,30,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
         const shadowTexture=new THREE.CanvasTexture(canvas);
-        const mat=new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.72,depthWrite:false});
+        const mat=new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.82,depthWrite:false});
         this.shadows=new THREE.InstancedMesh(geo,mat,CAP);this.shadows.count=0;this.shadows.frustumCulled=false;
         this.scene.add(this.shadows);
       }else{
@@ -237,15 +238,16 @@ class LoungeView{
     if(this.mode==='room'){
       this.camera.aspect=aspect;
       const sparse=this.state.actors.length<=12&&(this.elements??[]).every(o=>o.i<12);
-      const portrait=aspect<.70,shift=portrait?.015:Math.min(.28,.17*aspect),verticalOffset=2*shift;
+      const portrait=aspect<.70,shift=portrait?.16:Math.min(.23,.135*aspect),verticalOffset=2*shift;
       if(this.portrait!==portrait){this.portrait=portrait;if(this.groups)this.updateActors();}
       const topMargin=Math.min(.34,110/h),bottomMargin=Math.min(.34,112/h);
-      this.camera.position.set(0,portrait?(sparse?9.3:12.3):4.30,portrait?(sparse?8.9:13.1):(sparse?11.5:13.40));
-      this.camera.lookAt(0,portrait?.8:4.03,portrait?(sparse?-.1:3.5):-4.30);this.camera.updateMatrixWorld(true);
-      // Rectilinear perspective with vertical lens shift; preserve a straight TV.
-      let slope=(portrait?(sparse?.49:.43):(sparse?.60:.72))/aspect;
+      this.camera.position.set(0,portrait?(sparse?7.2:9.5):4.30,portrait?(sparse?16:22):(sparse?18.5:24));
+      this.camera.lookAt(0,portrait?.8:4.03,portrait?(sparse?.2:6):-4.30);this.camera.updateMatrixWorld(true);
+      // Long-lens desktop perspective keeps peripheral actors proportionate; portrait
+      // retains its deeper high-angle room composition. No anisotropic model scale.
+      let slope=(portrait?.43:(sparse?.43:.49))/aspect;
       for(const o of this.elements??[]){
-        const r=o.seated?.61:.72;
+        const r=o.seated?.67:.82;
         for(const x of [o.x-r,o.x+r])for(const z of [o.z-r,o.z+r])for(const y of [o.y,o.y+1.64]){
           const v=new THREE.Vector3(x,y,z).applyMatrix4(this.camera.matrixWorldInverse),depth=Math.max(.3,-v.z);
           slope=Math.max(slope,Math.abs(v.x)/(depth*aspect*.94),Math.abs(v.y)/(depth*(v.y<0?.94-2*bottomMargin+verticalOffset:Math.max(.1,.94-2*topMargin-verticalOffset))));
@@ -287,7 +289,7 @@ class LoungeView{
       if(o.seated){this.ensureSeatMotion(o.key);continue;}
       const key=o.key;if(this.motionLoads.has(key)||this.motionAssets.has(key))continue;
       const promise=new GLTFLoader().loadAsync(assetUrl(key+'-walk.glb'));this.motionLoads.set(key,promise);
-      promise.then(asset=>{if(this.closed||this.failed){release(asset.scene);return}if(asset.animations.some(a=>a.name==='LobbyWalk')){this.motionAssets.set(key,asset);this.viewport.dataset.motionClips=String(this.motionAssets.size);this.invalidate()}else release(asset.scene)}).catch(()=>{});
+      promise.then(asset=>{if(this.closed||this.failed){release(asset.scene);return}if(asset.animations.some(a=>a.name==='LobbyWalk')){this.motionAssets.set(key,asset);this.viewport.dataset.motionClips=String(this.motionAssets.size);this.viewport.dataset.motionSpecies=[...this.motionAssets.keys()].sort().join(',');this.invalidate()}else release(asset.scene)}).catch(()=>{});
     }
   }
   ensureSeatMotion(key){
@@ -406,7 +408,7 @@ class LoungeView{
     this.frame=0;
     if(this.closed||this.failed||!this.ready||document.hidden)return;
     let animated=!this.reduce.matches&&!this.savedata&&!this.stillMode&&!this.manualStill;
-    if(animated&&this.mobile&&this.lastDraw&&t-this.lastDraw<(this.lowQuality?42:32)){this.invalidate();return}
+    if(animated&&this.lastDraw&&t-this.lastDraw<(this.mobile&&this.lowQuality?42:32)){this.invalidate();return}
     if(animated&&this.mobile&&this.lastDraw){
       const gap=t-this.lastDraw;
       if(gap<1000)this.frameSamples.push(gap);else this.frameSamples=[];
@@ -432,7 +434,7 @@ class LoungeView{
       // Round-robin physical slots ensures every individual gets a walk turn.
       const chosen=chooseWalkActors(desired,epoch,activeCap);
       const seated=animated?this.elements.filter(o=>o.seated&&this.seatMotionAssets.has(o.key)):[];
-      const ids=new Set([...chosen,...seated].map(o=>o.id));let breathing=0;
+      const ids=new Set([...chosen,...seated].map(o=>o.id));let breathing=0;const walkingSpecies=new Set();
       for(const [id,w] of this.walkers)if(!ids.has(id)){this.removeWalker(w);this.walkers.delete(id)}
       const projectLabels=this.labelsDirty||!animated||t-(this.lastLabelAt??0)>(this.mobile?82:45);
       for(const o of this.elements??[]){
@@ -450,7 +452,7 @@ class LoungeView{
         if(walker){
           walker.group.position.copy(dummy.position);walker.group.rotation.copy(dummy.rotation);
           if(moving){const speed=1.3*drift*Math.hypot(Math.cos(p),Math.sin(p)*1.22);walker.action.setEffectiveTimeScale(Math.max(.30,Math.min(1.35,speed/WALK_SPEED[o.key])));walker.action.setEffectiveWeight(walkEnvelope)}
-          walker.mixer.update(elapsed);if(o.seated)breathing++;else movers++;
+          walker.mixer.update(elapsed);if(o.seated)breathing++;else{movers++;walkingSpecies.add(o.key)}
           for(const m of walker.owned){fillLook(m.userData.lobbyFur,o.look,'fur');fillLook(m.userData.lobbyEye,o.look,'eye')}
         }else{
           const n=counts.get(key);group.setMatrixAt(n,dummy.matrix);counts.set(key,n+1);
@@ -498,7 +500,7 @@ class LoungeView{
         this.viewport.dataset.visibleTags=String(visible);this.lastLabelAt=t;this.labelsDirty=false;
       }
       this.viewport.dataset.renderedActors=String(drawn);
-      this.viewport.dataset.movingActors=String(movers);this.viewport.dataset.skinnedActors=String(movers);this.viewport.dataset.breathingActors=String(breathing);this.viewport.dataset.paletteCount=String(this.elements.filter(o=>o.look?.fur||o.look?.eye).length);this.viewport.dataset.gearCount=String([...this.actorGear.values()].filter(g=>g.group.visible).length);
+      this.viewport.dataset.activeWalkSpecies=[...walkingSpecies].sort().join(',');this.viewport.dataset.movingActors=String(movers);this.viewport.dataset.skinnedActors=String(movers);this.viewport.dataset.breathingActors=String(breathing);this.viewport.dataset.paletteCount=String(this.elements.filter(o=>o.look?.fur||o.look?.eye).length);this.viewport.dataset.gearCount=String([...this.actorGear.values()].filter(g=>g.group.visible).length);
     }
     if(this.screen)this.screen.scale.y=this.screenBaseY*(.025+.975*Math.min(1,power*2));
     if(this.tvPivot){this.tvPivot.rotation.y=.18*(1-power)*(1-power);this.tvPivot.rotation.x=-.06*(1-power);this.tvPivot.scale.setScalar(.94+.06*power)}

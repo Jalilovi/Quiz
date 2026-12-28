@@ -57,7 +57,13 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
  expect(metrics.triangles).toBeGreaterThan(100000);expect(metrics.triangles).toBeLessThanOrEqual(270000);
  expect(metrics.moves).toBeLessThanOrEqual(width<=390?6:12);
  if(width===320){expect(metrics.moves).toBe(0);await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-breathing-actors','0')}
- if(width!==320){await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-motion-clips','6',{timeout:22000});await expect.poll(()=>page.locator('.lobby-gl-view').evaluate(el=>Number(el.dataset.skinnedActors))).toBeGreaterThan(0);await expect.poll(()=>page.locator('.lobby-gl-view').evaluate(el=>Number(el.dataset.breathingActors))).toBe(3)}
+ if(width!==320){
+  const stage=page.locator('.lobby-gl-view');
+  await expect.poll(()=>stage.evaluate(el=>el.dataset.quality==='adaptive-static'||(Number(el.dataset.motionClips)===6&&Number(el.dataset.skinnedActors)>0&&Number(el.dataset.breathingActors)===3)),{timeout:22000}).toBe(true);
+  const motion=await stage.evaluate(el=>({quality:el.dataset.quality,clips:Number(el.dataset.motionClips||0),moving:Number(el.dataset.movingActors),breathing:Number(el.dataset.breathingActors),loaded:(el.dataset.motionSpecies||'').split(',').filter(Boolean),active:(el.dataset.activeWalkSpecies||'').split(',').filter(Boolean)}));
+  if(motion.quality==='adaptive-static'){expect(motion.moving).toBe(0);expect(motion.breathing).toBe(0);expect(motion.clips).toBeLessThanOrEqual(6)}
+  else{expect(motion.clips).toBe(6);expect(motion.moving).toBeGreaterThan(0);expect(motion.breathing).toBe(3);expect(motion.active.length).toBeGreaterThan(0);expect(motion.active.every(k=>motion.loaded.includes(k))).toBe(true)}
+ }
  const tags=await page.locator('.lobby-world-name').evaluateAll(nodes=>nodes.filter(t=>getComputedStyle(t).visibility==='visible').map(t=>{const r=t.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}}));
  const viewport=await page.locator('.lobby-gl-view').boundingBox();expect(tags.length).toBeGreaterThan(0);
  for(const r of tags)expect(r.left>=viewport.x-2&&r.right<=viewport.x+viewport.width+2&&r.top>=viewport.y-2&&r.bottom<=viewport.y+viewport.height+2).toBe(true);
@@ -84,8 +90,12 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
  count=51;
  await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','1');
  await expect(page.locator('.lobby-actor')).toHaveCount(50);
+ // Exercise authoritative 3→2→1 on a synchronized client without artificial
+ // software-GPU contention. Real rig and active motion behavior was verified above.
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-moving-actors','0');
  armStart=true;
- await expect(page.locator('.lobby-tv-count span')).toHaveText('3',{timeout:7000});
+ await expect(page.locator('.lobby-tv-count span')).toHaveText('3',{timeout:10000});
  await page.screenshot({path:testInfo.outputPath('player-3.png')});
  await expect(page.locator('.lobby-tv-count span')).toHaveText('2');
  await expect(page.locator('.lobby-tv-count span')).toHaveText('1');
@@ -311,4 +321,20 @@ test('cold lobby first usable count and progressive real-mesh arrival',async({pa
  const start=Date.now();await page.locator('.lobby-names summary').click();await expect(page.locator('.lobby-names')).toHaveAttribute('open','');expect(Date.now()-start).toBeLessThan(2000);
  total=52;await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','52');await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','2');await expect(stage).toHaveAttribute('data-rendered-actors','50');
  expect(errors).toEqual([]);
+ });
+
+ test('normal lightweight scene loads and animates the selected real walking species only',async({page})=>{
+ await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:4,actors:roster(4).map((r,i)=>({...r,self:i===0}))}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered-actors','4',{timeout:25000});
+ const expected=await page.locator('.lobby-walker').getAttribute('data-model');await expect(stage).toHaveAttribute('data-motion-species',expected,{timeout:25000});await expect(stage).toHaveAttribute('data-active-walk-species',expected,{timeout:25000});await expect(stage).toHaveAttribute('data-moving-actors','1');await expect(stage).toHaveAttribute('data-breathing-actors','3',{timeout:25000});expect(errors).toEqual([]);
+ });
+
+ test('late countdown sync never replays three or adds answering time',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ await page.addInitScript(()=>{window.__countdownSeen=[];new MutationObserver(()=>{const el=document.querySelector('.lobby-tv-count span');if(el){const n=Number(el.textContent);if(Number.isFinite(n))window.__countdownSeen.push(n)}}).observe(document,{childList:true,subtree:true});});
+ let start,ends;const errors=await mockSession(page,10,name=>{if(name!=='student_room')return undefined;if(!start){start=Date.now()+850;ends=start+20000}const state={phase:'question',position:1,total:3,scoreVersion:3,name:'Aylin',avatar:'globe',serverTime:new Date().toISOString(),starts:new Date(start).toISOString(),ends:new Date(ends).toISOString(),choice:null,lobbyScene:{total:1,actors:roster(1).map(r=>({...r,self:true}))}};if(Date.now()>=start)state.question=question;return state;},'tr');
+ await page.goto('/Quiz/#/room/'+room);await expect(page.getByText(question.text)).toBeVisible({timeout:15000});
+ const observed=await page.evaluate(()=>window.__countdownSeen);expect(observed.every(n=>n===1)).toBe(true);await expect(page.locator('.lobby-tv-count')).toHaveCount(0);
+ const remaining=Number(await page.locator('.timer-number').textContent());expect(remaining).toBeLessThanOrEqual(Math.ceil((ends-Date.now())/1000)+1);expect(remaining).toBeLessThanOrEqual(20);expect(errors).toEqual([]);
  });

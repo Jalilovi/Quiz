@@ -264,3 +264,5 @@
  #view[data-page=host] .host-room-layout:has(.host-lobby-tv)>.host-controls{padding:clamp(.6rem,1vw,.85rem);align-self:center}
 }
 @media(min-width:801px){#view[data-page=host] .host-room-layout:has(.host-lobby-tv)>.host-controls{padding-inline-start:4px}#view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-lobby-tv{width:calc(100% + 8px);margin-inline-end:-8px}}
+/* R8 balanced teacher monitor: ~58% width at desktop, true TV aspect unchanged. */
+@media(min-width:801px){#view[data-page=host] .host-room-layout:has(.host-lobby-tv){grid-template-columns:minmax(0,1.38fr) minmax(340px,1fr)}#view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-screen-3d{max-height:min(56dvh,530px)}#view[data-page=host] .host-room-layout:has(.host-lobby-tv)>.host-controls{padding-inline-start:4px;padding-inline-end:clamp(.7rem,1.5vw,1.25rem)}}
