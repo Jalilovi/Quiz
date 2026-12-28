@@ -27,6 +27,8 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
  await expect(page.locator('.living-lobby-card')).toHaveCount(0);
  const stageBox=await page.locator('.living-lobby .lobby-set').boundingBox();expect(stageBox.width).toBeGreaterThan(width<=390?width-30:width*.72);
  await expect(page.locator('.lobby-actor')).toHaveCount(4);
+ await expect(page.locator('.lobby-scene-foot')).toContainText('Başlamayı bekliyoruz');
+ await expect(page.locator('.lobby-scene-foot')).not.toContainText('Televizyon hazır');
  await expect(page.locator('.seat-middle[data-self]')).toHaveCount(1);
  await expect(page.locator('.lobby-snow')).toHaveCount(1);
  await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','ready',{timeout:22000});
@@ -94,7 +96,7 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
  await page.screenshot({path:testInfo.outputPath('player-game.png')});
  expect(errors).toEqual([]);
 })
-for(const width of [390,1366])test('host presents TV only, countdown then live closed-points board '+width,async({page},testInfo)=>{
+for(const width of [320,390,1366])test('host presents TV only, countdown then live closed-points board '+width,async({page},testInfo)=>{
  await page.setViewportSize({width,height:850});
  await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
  let phase='lobby',start=0;
@@ -114,7 +116,8 @@ for(const width of [390,1366])test('host presents TV only, countdown then live c
  await expect(page.locator('.host-lobby-tv')).toBeVisible();
  await expect(page.locator('[data-host-viewport]')).toHaveAttribute('data-scene-status','ready',{timeout:22000});
  await expect(page.locator('.host-lobby-tv canvas')).toHaveCount(1);
- const tvBox=await page.locator('.host-lobby-tv').boundingBox();expect(tvBox.width).toBeGreaterThan(width===390?width-45:width*.46);
+ const tvBox=await page.locator('.host-lobby-tv').boundingBox();expect(tvBox.width).toBeGreaterThan(width<=390?width-45:width*.46);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await expect(page.locator('.lobby-sofa,.lobby-set,.lobby-actor')).toHaveCount(0);
  await expect(page.locator('.lobby-snow')).toHaveCount(1);
  await expect(page.locator('.pin-display')).toHaveText('012345');

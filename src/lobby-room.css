@@ -170,3 +170,31 @@
 .host-room-layout:has(.host-lobby-tv) .host-controls .question-stage{padding:clamp(.8rem,1.4vw,1.15rem);min-height:clamp(6rem,13vh,9rem)}
 .host-room-layout:has(.host-lobby-tv) .host-controls .question-stage .prompt{font-size:clamp(1.15rem,2vw,1.65rem);line-height:1.28;overflow-wrap:anywhere}
 @media(max-width:800px){.host-room-layout:has(.host-lobby-tv) .host-roster>label{order:8;width:100%}}
+/* R6 restraint: consistent compact tools, visible focus, no gratuitous loops. */
+#view>.living-lobby .lobby-kicker{letter-spacing:.045em;font-size:.7rem;font-weight:800}
+#view>.living-lobby .lobby-online,#view>.living-lobby .lobby-overflow{font-weight:750;padding:.36rem .65rem}
+.lobby-tools .lobby-quality-toggle{font-size:.83rem;font-weight:750;text-align:start;line-height:1.25;padding:.65rem .8rem;border-color:var(--border)}
+.lobby-tools :is(.lobby-names,.lobby-edit) summary{line-height:1.25;min-height:44px;display:flex;align-items:center}
+.lobby-tools :is(.lobby-quality-toggle,summary),.host-room-layout:has(.host-lobby-tv) .actions button{transition:background-color 145ms ease,border-color 145ms ease,box-shadow 145ms ease,transform 145ms ease}
+.lobby-tools summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:.5rem}
+@media(hover:hover) and (pointer:fine){.lobby-tools :is(.lobby-quality-toggle,summary):not(:disabled):hover{background:var(--lavender);color:var(--accent)}}
+.lobby-tools :is(.lobby-quality-toggle,summary):not(:disabled):active,.host-room-layout:has(.host-lobby-tv) .actions button:not(:disabled):active{transform:translateY(1px)}
+@media(prefers-reduced-motion:reduce){.lobby-tools :is(.lobby-quality-toggle,summary),.host-room-layout:has(.host-lobby-tv) .actions button{transition:none;transform:none!important}}
+@media(max-width:520px){#app:has(#view>.living-lobby) #main{flex:0 1 auto}#app:has(#view>.living-lobby)>footer{margin-top:.65rem;padding-block:.65rem;font-size:.72rem}}
+@media(max-width:520px){
+ #view>.living-lobby:has(.lobby-actor:nth-child(13)) .lobby-set{aspect-ratio:1.23;min-height:240px}
+ .host-room-layout:has(.host-lobby-tv) .lobby-screen-score{gap:.22rem;padding:.3rem}
+ .host-room-layout:has(.host-lobby-tv) .lobby-tv-board li{min-height:28px;padding:.18rem .35rem;margin-bottom:.18rem}
+ .host-room-layout:has(.host-lobby-tv) .lobby-tv-metrics>span{padding:.2rem .3rem}
+}@media(max-width:375px){
+ #app:has(#view[data-page=host] .host-lobby-tv)>header>nav{width:calc(100% - 10px);gap:4px}
+ #app:has(#view[data-page=host] .host-lobby-tv)>header .brand{font-size:1.03rem;gap:4px;white-space:nowrap;min-width:0}
+ #app:has(#view[data-page=host] .host-lobby-tv)>header .brand-icon{width:24px;height:24px;flex:none}
+ #app:has(#view[data-page=host] .host-lobby-tv)>header .nav-actions{gap:2px;flex:none}
+ #app:has(#view[data-page=host] .host-lobby-tv)>header .preferences-menu summary{min-height:44px;min-width:44px;padding-inline:4px;gap:3px}
+ #app:has(#view[data-page=host] .host-lobby-tv)>header .nav-actions :is(.theme-button,.profile-shortcut){min-width:44px;min-height:44px;padding-inline:3px}
+}/* At 390px, use one readable line per common name/status so four live rows fit. */
+@media(min-width:375px) and (max-width:520px){
+ .host-room-layout:has(.host-lobby-tv) .lobby-tv-board li>div{flex-direction:row;align-items:baseline;gap:.35rem;flex-wrap:wrap}
+ .host-room-layout:has(.host-lobby-tv) .lobby-tv-board li{min-height:26px}
+}

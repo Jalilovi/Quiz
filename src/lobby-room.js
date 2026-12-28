@@ -2,14 +2,14 @@ import { registry, resolveKey, clean } from './avatars.js';
 
 export const lobbyWords = {
   livingRoom:['Oyun otağı','Oyun odası','თამაშის ოთახი'],
-  roomWaiting:['Televizor hazırdır · Başlamağı gözləyirik','Televizyon hazır · Başlamayı bekliyoruz','ტელევიზორი მზადაა · დაწყებას ველოდებით'],
+  roomWaiting:['Başlamağı gözləyirik','Başlamayı bekliyoruz','დაწყებას ველოდებით'],
   roomOnAir:['Oyun başlayır','Oyun başlıyor','თამაში იწყება'],
-  roomPlayers:['oyunçu qoşulub','oyuncu katıldı','მოთამაშე შემოვიდა'],
-  roomMore:['digər oyunçu','diğer oyuncu','სხვა მოთამაშე'],
-  roomEdit:['Avatarı və ləqəbi dəyiş','Avatar ve takma adı düzenle','ავატარისა და მეტსახელის შეცვლა'],
+  roomPlayers:['oyunçu','oyuncu','მოთამაშე'],
+  roomMore:['digər oyunçu','oyuncu daha','სხვა მოთამაშე'],
+  roomEdit:['Avatarı və ləqəbi düzəlt','Avatar ve takma adı düzenle','ავატარისა და მეტსახელის შეცვლა'],
   roomEditNotice:['Dəyişdirdiyin ləqəb və görünüş bu otaqdakı oyunçulara görünəcək.','Değiştirdiğin takma ad ve görünüm bu odadaki oyunculara görünür.','შეცვლილი მეტსახელი და გარეგნობა ამ ოთახის მოთამაშეებს გამოუჩნდებათ.'],
   roomMotion:['Hərəkəti azalt','Hareketi azalt','მოძრაობის შემცირება'],
-  roomPeople:['Oyunçuların adları','Oyuncu adları','მოთამაშეთა სახელები'],
+  roomPeople:['Oyunçular','Oyuncular','მოთამაშეები'],
   roomEditLocked:['Oyun artıq başlayıb.','Oyun başladı.','თამაში უკვე დაიწყო.'],
   roomNickname:['Otaq üçün ləqəb','Oda takma adı','ოთახის მეტსახელი'],
   roomNicknameConsent:['Qoşulanda otaqdakı digər oyunçular yazdığın ləqəbi görəcəklər. Şəxsi məlumat yazma.','Katıldığında odadaki diğer oyuncular girdiğin takma adı görecek. Kişisel bilgi yazma.','შეერთებისას სხვა მოთამაშეები შენს შეყვანილ მეტსახელს დაინახავენ. არ მიუთითო პირადი ინფორმაცია.'],
@@ -87,7 +87,7 @@ export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
   const status=label(counting?'roomOnAir':'roomWaiting');
   const count=total===null?label('roomCountUnavailable'):`${total} ${label('roomPlayers')}`;
   return `<section class="living-lobby" data-lobby-room="${escape(roomId)}" data-lobby-phase="${counting?'countdown':'waiting'}" aria-label="${escape(label('livingRoom'))}">
-    <div class="lobby-scene-head"><div><span class="lobby-kicker"><i aria-hidden="true"></i>${escape(label('livingRoom'))}</span><h2>${escape(host?label('livingRoom'):state.name||label('livingRoom'))}</h2></div><span class="lobby-online" role="status" data-lobby-total="${total===null?'unknown':total}">${escape(count)}</span></div>
+    <div class="lobby-scene-head"><div><span class="lobby-kicker">${escape(label('livingRoom'))}</span><h2>${escape(host?label('livingRoom'):state.name||label('livingRoom'))}</h2></div><span class="lobby-online" role="status" data-lobby-total="${total===null?'unknown':total}">${escape(count)}</span></div>
     <div class="lobby-set" aria-label="${escape(label('roomScreen'))}">
       <div class="lobby-room-viewport" data-room-viewport data-scene-status="loading">
         <div class="lobby-room-fallback">

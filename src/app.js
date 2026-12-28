@@ -1948,7 +1948,7 @@ function hostRoom(e, E, t, a = "") {
       n
         ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div>${v3?button("copyPin","copy-pin","secondary"):""}</div>
       ${e.phase === "question" && !(showLivingLobby && E.countdown) ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
-      ${v3 && e.phase==="question" ? `<div class="host-progress"><strong>${label("question")} ${e.position} / ${e.total}</strong><progress max="${e.total}" value="${e.position}" aria-label="${label("question")}"></progress><span class="reply-total">${label("answered")} · ${e.answeredCount ?? e.roster.filter(f=>f.answered).length} / ${e.roster.length}</span></div>` : ""}
+      ${v3 && e.phase==="question" ? `<div class="host-progress"><strong>${label("question")} ${e.position} / ${e.total}</strong><progress max="${e.total}" value="${e.position}" aria-label="${label("question")}"></progress>${showLivingLobby?"":`<span class="reply-total">${label("answered")} · ${e.answeredCount ?? e.roster.filter(f=>f.answered).length} / ${e.roster.length}</span>`}</div>` : ""}
       ${v3 && e.phase==="question" && !E.countdown && e.question ? `<div class="question-stage">${promptMarkup(e.question)}</div>` : ""}
       <div class="actions">${button(e1, "advance", "primary", e.phase === "lobby" || (E.expired && e.scoreVersion!==3) ? "" : "disabled")}
       ${v3 ? modeButton() : ""}
