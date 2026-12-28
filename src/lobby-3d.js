@@ -101,7 +101,7 @@ class LoungeView{
     this.mode=mode;this.key=key;this.state=state;this.closed=false;this.failed=false;this.ready=false;
     this.reduce=matchMedia('(prefers-reduced-motion: reduce)');
     this.savedata=navigator.connection?.saveData===true;
-    this.lowQuality=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;this.slowFrames=0;this.stillMode=false;
+    this.lowQuality=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;this.frameSamples=[];this.stillMode=false;
     this.viewport=document.createElement('div');this.viewport.className='lobby-gl-view';
     this.viewport.setAttribute('aria-hidden','true');this.viewport.dataset.scene3d=mode;
     this.labelLayer=document.createElement('div');this.labelLayer.className='lobby-world-names';this.labels=new Map();this.viewport.append(this.labelLayer);
@@ -206,7 +206,7 @@ class LoungeView{
     if(!this.renderer||this.closed||this.failed)return;
     const w=Math.max(1,this.viewport.clientWidth),h=Math.max(1,this.viewport.clientHeight);
     this.mobile=w<=520;
-    const pixelRatio=Math.min(devicePixelRatio||1,this.mobile?(this.lowQuality?1:1.25):1.5);if(this.renderer.getPixelRatio()!==pixelRatio)this.renderer.setPixelRatio(pixelRatio);
+    const pixelRatio=Math.min(devicePixelRatio||1,this.mobile?(this.lowQuality?.8:1.25):1.5);if(this.renderer.getPixelRatio()!==pixelRatio)this.renderer.setPixelRatio(pixelRatio);
     if(w!==this.width||h!==this.height){this.renderer.setSize(w,h,false);this.width=w;this.height=h;}
     const aspect=w/h;
     if(this.mode==='room'){
@@ -368,14 +368,18 @@ class LoungeView{
     this.frame=0;
     if(this.closed||this.failed||!this.ready||document.hidden)return;
     let animated=!this.reduce.matches&&!this.savedata&&!this.stillMode;
+    if(animated&&this.mobile&&this.lastDraw&&t-this.lastDraw<(this.lowQuality?42:32)){this.invalidate();return}
     if(animated&&this.mobile&&this.lastDraw){
       const gap=t-this.lastDraw;
-      if(gap>68&&gap<1000)this.slowFrames++;else if(gap>30)this.slowFrames=Math.max(0,this.slowFrames-1);
-      if(this.slowFrames>=6&&!this.lowQuality){this.lowQuality=true;this.slowFrames=0;this.resize()}
-      else if(this.slowFrames>=10&&this.lowQuality){this.stillMode=true;animated=false}
+      if(gap<1000)this.frameSamples.push(gap);else this.frameSamples=[];
+      if(this.frameSamples.length>=12){
+        const sorted=[...this.frameSamples].sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1],median=sorted[Math.floor(sorted.length/2)];
+        if(!this.lowQuality&&p95>46&&median>34){this.lowQuality=true;this.frameSamples=[];this.resize()}
+        else if(this.lowQuality&&p95>90&&median>65){this.stillMode=true;animated=false;this.frameSamples=[]}
+        else this.frameSamples.shift();
+      }
     }
     const age=Math.max(0,t-this.powerAt),power=animated?Math.min(1,age/540):1;
-    if(animated&&this.mobile&&this.lastDraw&&t-this.lastDraw<(this.lowQuality?42:32)){this.invalidate();return}
     this.viewport.dataset.frameInterval=String(this.lastDraw?Math.round(t-this.lastDraw):0);this.lastDraw=t;this.viewport.dataset.quality=this.reduce.matches?'reduced-motion':this.savedata?'data-saver':this.stillMode?'adaptive-static':this.lowQuality?'adaptive-low':'normal';
     const dummy=new THREE.Object3D(),counts=new Map([...this.groups?.keys()??[]].map(k=>[k,0]));
     const elapsed=this.previousDraw?Math.min(.08,(t-this.previousDraw)/1000):.016;this.previousDraw=t;

@@ -142,6 +142,21 @@ for(const width of [390,1366])test('host presents TV only, countdown then live c
  expect(errors).toEqual([]);
 })
 
+test('host scrolling at 50 survives a same-question live answer update',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
+ let answered=2;const start=Date.now()-4000;
+ const errors=await mockSession(page,6,name=>{
+  if(name==='me')return {role:'teacher',profile:{avatar:'globe',name:'Owner'}};
+  if(name==='host_room'){const active=roster(50);return {title:'Live room',pin:'012345',phase:'question',position:1,total:3,scoreVersion:3,starts:new Date(start).toISOString(),ends:new Date(start+120000).toISOString(),serverTime:new Date().toISOString(),report:[],question,roster:active,answeredCount:answered,scoreboard:active.map((row,i)=>({...row,totalPoints:0,answered:i<answered}))};}
+ },'tr');
+ await page.goto('/Quiz/#/host/'+room);const board=page.locator('.lobby-tv-board');await expect(board.locator('li')).toHaveCount(50);
+ await board.evaluate(el=>{el.scrollTop=el.scrollHeight});
+ const bottom=await board.evaluate(el=>el.scrollTop);expect(bottom).toBeGreaterThan(0);
+ answered=3;await expect(page.locator('.lobby-tv-metrics span').first().locator('b')).toHaveText('3',{timeout:15000});
+ const result=await board.evaluate(el=>({top:el.scrollTop,end:el.scrollHeight-el.clientHeight}));expect(result.top).toBeGreaterThanOrEqual(result.end-2);
+ expect(errors).toEqual([]);
+});
+
 test('signed-in player must enter room-only nickname on Join, not profile name',async({page})=>{
  await page.setViewportSize({width:390,height:850});
  let joinPayload;
