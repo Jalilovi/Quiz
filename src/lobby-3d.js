@@ -120,7 +120,7 @@ function readState(root,host){
   const actors=host?[]:[...root.querySelectorAll('[data-lobby-actor]')].slice(0,CAP)
     .map(node=>({id:node.dataset.lobbyActor,key:MODEL_KEYS.includes(node.dataset.model)?node.dataset.model:'zyne',name:node.dataset.nickname||'',self:node.dataset.self==='true',look:safeLook(node.dataset.look)}));
   const count=Number(root.querySelector('.lobby-tv-count span')?.textContent);
-  return {actors,count:[1,2,3].includes(count)?count:null,scoreboard:host&&root.dataset.hostTv==='scoreboard'};
+  return {actors,count:[1,2,3].includes(count)?count:null,deadline:host?0:Number(root.dataset.lobbyDeadline)||0,scoreboard:host&&root.dataset.hostTv==='scoreboard'};
 }
 
 class LoungeView{
@@ -128,12 +128,12 @@ class LoungeView{
     this.mode=mode;this.key=key;this.state=state;this.closed=false;this.failed=false;this.ready=false;
     this.reduce=matchMedia('(prefers-reduced-motion: reduce)');
     this.savedata=navigator.connection?.saveData===true;
-    this.lowQuality=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;this.frameSamples=[];this.stillMode=false;this.manualStill=false;
+    this.lowQuality=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;this.frameSamples=[];this.stillMode=false;this.manualStill=false;this.severeGaps=0;
     this.viewport=document.createElement('div');this.viewport.className='lobby-gl-view';
     this.viewport.setAttribute('aria-hidden','true');this.viewport.dataset.scene3d=mode;
     this.labelLayer=document.createElement('div');this.labelLayer.className='lobby-world-names';this.labels=new Map();this.viewport.append(this.labelLayer);
     this.viewport.addEventListener('lobby-focus',e=>{this.focusId=e.detail;this.labelsDirty=true;this.invalidate()});
-    this.viewport.addEventListener('lobby-quality',()=>{if(this.manualStill||this.stillMode){this.manualStill=false;this.stillMode=false;this.frameSamples=[];}else this.manualStill=true;this.resize();this.updateQualityButton();this.invalidate()});
+    this.viewport.addEventListener('lobby-quality',()=>{if(this.manualStill||this.stillMode){this.manualStill=false;this.stillMode=false;this.frameSamples=[];this.severeGaps=0;this.lastDraw=0;}else this.manualStill=true;this.resize();this.updateQualityButton();this.invalidate()});
     this.scene=new THREE.Scene();
     this.scene.background=mode==='room'?new THREE.Color(0x3e3549):null;
     this.motionAssets=new Map();this.seatMotionAssets=new Map();this.seatLoads=new Map();this.walkers=new Map();this.gearCache=new Map();this.actorGear=new Map();this.slots=new Map();
@@ -160,7 +160,7 @@ class LoungeView{
       this.viewport.prepend(this.renderer.domElement);
       this.resizeObserver=new ResizeObserver(()=>this.resize());
       this.resizeObserver.observe(this.viewport);
-      this.visibility=()=>{if(document.hidden){cancelAnimationFrame(this.frame);this.frame=0}else this.invalidate()};
+      this.visibility=()=>{if(document.hidden){cancelAnimationFrame(this.frame);this.frame=0;this.lastDraw=0;this.severeGaps=0;}else this.invalidate()};
       document.addEventListener('visibilitychange',this.visibility);
       this.motion=()=>{if(!this.reduce.matches){this.loadMotion();for(const o of this.elements??[])if(o.seated)this.ensureSeatMotion(o.key)}this.updateQualityButton();this.invalidate()};
       this.reduce.addEventListener('change',this.motion);
@@ -170,6 +170,8 @@ class LoungeView{
 
   attach(target,state){
     this.target=target;this.state=state;
+    this.countObserver?.disconnect();
+    if(this.mode==='room'&&state.count!==null){const counter=target.closest('[data-lobby-room]')?.querySelector('.lobby-tv-count span');if(counter){this.countObserver=new MutationObserver(()=>this.invalidate());this.countObserver.observe(counter,{childList:true,characterData:true,subtree:true});}}
     if(!this.failed&&this.viewport.parentNode!==target)target.append(this.viewport);
     target.dataset.sceneStatus=this.failed?'unavailable':this.ready?'ready':'loading';
     this.updateQualityButton();
@@ -214,8 +216,8 @@ class LoungeView{
       if(!this.screen?.isMesh)throw Error('TV asset has no dynamic display');
       this.screenBaseY=this.screen.scale.y;this.screenStatic=this.screen.material;this.screenMaterial=this.screen.material.clone();
       this.screen.material=this.screenMaterial;
-      this.displayCanvas=document.createElement('canvas');this.displayCanvas.width=512;this.displayCanvas.height=288;
-      this.displayTexture=new THREE.CanvasTexture(this.displayCanvas);this.displayTexture.colorSpace=THREE.SRGBColorSpace;
+      this.displayCanvas=document.createElement('canvas');this.displayCanvas.width=1536;this.displayCanvas.height=864;
+      this.displayTexture=new THREE.CanvasTexture(this.displayCanvas);this.displayTexture.colorSpace=THREE.SRGBColorSpace;this.displayTexture.flipY=false;this.countMaterial=new THREE.MeshBasicMaterial({map:this.displayTexture,toneMapped:false});
       if(this.staticShadow){if(this.mobile)this.staticShadow.shadow.mapSize.set(512,512);this.renderer.shadowMap.needsUpdate=true}
       this.powerAt=performance.now();this.ready=true;this.target.dataset.sceneStatus='ready';
       this.updateActors();this.updateScreen();this.resize();this.invalidate();
@@ -232,7 +234,7 @@ class LoungeView{
     if(!this.renderer||this.closed||this.failed)return;
     const w=Math.max(1,this.viewport.clientWidth),h=Math.max(1,this.viewport.clientHeight);
     this.mobile=w<=520;
-    const pixelRatio=Math.min(devicePixelRatio||1,this.mobile?(this.stillMode||this.manualStill?.65:this.lowQuality?.8:1.25):1.5);if(this.renderer.getPixelRatio()!==pixelRatio)this.renderer.setPixelRatio(pixelRatio);
+    const pixelRatio=Math.min(devicePixelRatio||1,this.stillMode||this.manualStill?.65:this.mobile?(this.lowQuality?.8:1.25):(this.lowQuality?1:1.5));if(this.renderer.getPixelRatio()!==pixelRatio)this.renderer.setPixelRatio(pixelRatio);
     if(w!==this.width||h!==this.height){this.renderer.setSize(w,h,false);this.width=w;this.height=h;}
     const aspect=w/h;
     if(this.mode==='room'){
@@ -255,6 +257,7 @@ class LoungeView{
       }
       this.camera.fov=Math.min(130,THREE.MathUtils.radToDeg(2*Math.atan(slope)));
       this.camera.setViewOffset(w,h,0,h*shift,w,h);
+      this.roomCamera={position:this.camera.position.clone(),quaternion:this.camera.quaternion.clone(),fov:this.camera.fov,shift};
     }else{
       const halfW=2.025,halfH=Math.max(1.16,halfW/aspect);
       this.camera.left=-halfH*aspect;this.camera.right=halfH*aspect;this.camera.top=halfH;this.camera.bottom=-halfH;
@@ -378,25 +381,57 @@ class LoungeView{
 
   updateScreen(){
     if(!this.screen)return;
-    const {count,scoreboard}=this.state,key=scoreboard?'score':count??'snow';
+    const {scoreboard}=this.state;const count=this.state.deadline>0?Math.max(1,Math.min(3,Math.ceil((this.state.deadline-performance.now())/1000))):this.state.count,key=scoreboard?'score':count??'snow';
     if(this.screenKey===key)return;
     this.screenKey=key;
-    const mat=this.screenMaterial;
+    const mat=this.screenMaterial;this.screen.material=count!==null?this.countMaterial:mat;
     if(scoreboard||count!==null){
-      const ctx=this.displayCanvas.getContext('2d');
+      const ctx=this.displayCanvas.getContext('2d');ctx.setTransform(3,0,0,3,0,0);
       ctx.fillStyle='#30234e';ctx.fillRect(0,0,512,288);
       if(count!==null){
         const g=ctx.createRadialGradient(256,144,10,256,144,270);
-        g.addColorStop(0,'#8664cd');g.addColorStop(1,'#352353');ctx.fillStyle=g;ctx.fillRect(0,0,512,288);
+        g.addColorStop(0,'#7948de');g.addColorStop(1,'#4920a6');ctx.fillStyle=g;ctx.fillRect(0,0,512,288);
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 170px Arial';ctx.fillStyle='#ffffff';ctx.fillText(String(count),256,147);
       }
       this.displayTexture.needsUpdate=true;
-      mat.map=this.displayTexture;mat.emissiveMap=this.displayTexture;mat.emissive.set(0xffffff);mat.emissiveIntensity=.4;
+      mat.map=this.displayTexture;mat.emissiveMap=this.displayTexture;mat.emissive.set(0xffffff);mat.emissiveIntensity=1.05;
     }else{
       mat.map=this.screenStatic.map;mat.emissiveMap=this.screenStatic.emissiveMap;
       mat.emissiveMap=this.screenStatic.map;mat.emissive.set(0xffffff);mat.emissiveIntensity=.68;
     }
     mat.needsUpdate=true;
+  }
+
+  updateCinematic(animated,now){
+    if(this.mode!=='room'||!this.roomCamera||!this.screen)return 0;
+    const base=this.roomCamera,active=this.state.deadline>0,remaining=active?this.state.deadline-now:0;
+    const raw=active?THREE.MathUtils.clamp(1-remaining/3000,0,1):0;
+    const progress=active?(animated?Math.max(this.cinematicProgress??0,raw):this.cinematicProgress??0):0;
+    this.cinematicProgress=progress;
+    this.camera.position.copy(base.position);this.camera.quaternion.copy(base.quaternion);this.camera.fov=base.fov;
+    this.camera.setViewOffset(this.width,this.height,0,this.height*base.shift,this.width,this.height);
+    if(progress>0){
+      this.screen.updateWorldMatrix(true,false);
+      const bounds=new THREE.Box3().setFromObject(this.screen),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());
+      const ease=progress*progress*(3-2*progress),push=1-Math.pow(1-ease,2);
+      const fov=THREE.MathUtils.lerp(base.fov,44,ease);
+      const endDistance=Math.max(.85,size.y/(2*Math.tan(THREE.MathUtils.degToRad(44)/2))*.92);
+      // Approach along the center aisle above the sofa, then descend to the actual display.
+      this.camera.position.z=THREE.MathUtils.lerp(base.position.z,center.z+endDistance,push);
+      this.camera.position.y=THREE.MathUtils.lerp(base.position.y,center.y,Math.pow(push,2.8));
+      this.camera.quaternion.copy(base.quaternion);
+      const desired=new THREE.PerspectiveCamera();desired.position.copy(this.camera.position);desired.lookAt(center);
+      this.camera.quaternion.slerp(desired.quaternion,ease);
+      this.camera.fov=fov;this.camera.setViewOffset(this.width,this.height,0,this.height*base.shift*(1-ease),this.width,this.height);
+    }
+    this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);
+    this.viewport.dataset.cinematicProgress=progress.toFixed(3);
+    this.viewport.dataset.cameraZ=this.camera.position.z.toFixed(3);
+    this.viewport.dataset.cinematic=active?(animated?'push':'still'):'waiting';
+    this.viewport.dataset.tvCount=active?String(Math.max(1,Math.min(3,Math.ceil(remaining/1000)))):'';
+    this.labelLayer.style.opacity=active&&progress>.12?'0':'';
+    this.viewport.toggleAttribute('data-cinematic-immersive',active&&progress>.12);
+    return active&&remaining>0?progress:-1;
   }
 
   invalidate(){
@@ -409,31 +444,38 @@ class LoungeView{
     if(this.closed||this.failed||!this.ready||document.hidden)return;
     let animated=!this.reduce.matches&&!this.savedata&&!this.stillMode&&!this.manualStill;
     if(animated&&this.lastDraw&&t-this.lastDraw<(this.mobile&&this.lowQuality?42:32)){this.invalidate();return}
-    if(animated&&this.mobile&&this.lastDraw){
+    if(animated&&this.mode==='room'&&this.lastDraw){
       const gap=t-this.lastDraw;
-      if(gap<1000)this.frameSamples.push(gap);else this.frameSamples=[];
-      if(this.frameSamples.length>=12){
+      this.severeGaps=gap>150?this.severeGaps+1:0;
+      this.frameSamples.push(Math.min(gap,3000));
+      if(this.severeGaps>=3){
+        this.stillMode=true;animated=false;this.frameSamples=[];this.updateQualityButton();this.resize()
+      }else if(this.frameSamples.length>=6){
         const sorted=[...this.frameSamples].sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1],median=sorted[Math.floor(sorted.length/2)];
-        if(!this.lowQuality&&p95>46&&median>34){this.lowQuality=true;this.frameSamples=[];this.resize()}
-        else if(this.lowQuality&&(p95>150||p95>78&&(median>52||sorted.filter(n=>n>72).length>=3))){this.stillMode=true;animated=false;this.frameSamples=[];this.updateQualityButton();this.resize()}
+        if(!this.lowQuality&&p95>60&&median>45){this.lowQuality=true;this.frameSamples=[];this.resize()}
+        else if(this.lowQuality&&(median>90||sorted.filter(n=>n>100).length>=4)){this.stillMode=true;animated=false;this.frameSamples=[];this.updateQualityButton();this.resize()}
         else this.frameSamples.shift();
       }
     }
+    const counting=this.mode==='room'&&this.state.deadline>0;
+    const cinematic=this.updateCinematic(animated,performance.now());
+    if(counting)this.updateScreen();
+    const actorMotion=animated&&!counting;
     const age=Math.max(0,t-this.powerAt),power=animated?Math.min(1,age/540):1;
     this.viewport.dataset.frameInterval=String(this.lastDraw?Math.round(t-this.lastDraw):0);this.lastDraw=t;this.viewport.dataset.quality=this.reduce.matches?'reduced-motion':this.savedata?'data-saver':this.manualStill?'manual-static':this.stillMode?'adaptive-static':this.lowQuality?'adaptive-low':'normal';
     const dummy=new THREE.Object3D(),counts=new Map([...this.groups?.keys()??[]].map(k=>[k,0]));
     const elapsed=this.previousDraw?Math.min(.08,(t-this.previousDraw)/1000):.016;this.previousDraw=t;
     if(this.groups){
       let shadows=0,movers=0,drawn=0;const labels=[],heads=[];
-      const desired=animated?[...this.elements.filter(o=>!o.seated&&this.motionAssets.has(o.key))]:[];
-      const activeCap=this.mobile?(this.lowQuality?3:6):12;
+      const desired=actorMotion?[...this.elements.filter(o=>!o.seated&&this.motionAssets.has(o.key))]:[];
+      const activeCap=this.mobile?(this.lowQuality?3:6):(this.lowQuality?6:12);
       const turnLength=8500,epoch=Math.floor(age/turnLength),phase=(age%turnLength)/turnLength;
       const fade=Math.min(1,phase/.10,(1-phase)/.12);
       const walkEnvelope=fade*fade*(3-2*fade);
       this.viewport.dataset.motionEpoch=String(epoch);
       // Round-robin physical slots ensures every individual gets a walk turn.
       const chosen=chooseWalkActors(desired,epoch,activeCap);
-      const seated=animated?this.elements.filter(o=>o.seated&&this.seatMotionAssets.has(o.key)):[];
+      const seated=actorMotion?this.elements.filter(o=>o.seated&&this.seatMotionAssets.has(o.key)):[];
       const ids=new Set([...chosen,...seated].map(o=>o.id));let breathing=0;const walkingSpecies=new Set();
       for(const [id,w] of this.walkers)if(!ids.has(id)){this.removeWalker(w);this.walkers.delete(id)}
       const projectLabels=this.labelsDirty||!animated||t-(this.lastLabelAt??0)>(this.mobile?82:45);
@@ -509,7 +551,7 @@ class LoungeView{
     this.viewport.dataset.triangles=String(this.renderer.info.render.triangles);
     this.viewport.dataset.pixelRatio=String(this.renderer.getPixelRatio());
     this.viewport.dataset.rendered='true';
-    if(animated&&(power<1||(this.mode==='room'&&(this.elements?.length??0)>0)))this.invalidate();
+    if(animated&&(power<1||counting&&cinematic>=0||!counting&&(this.mode==='room'&&(this.elements?.length??0)>0)))this.invalidate();
   }
 
   fail(){
@@ -520,11 +562,11 @@ class LoungeView{
 
   cleanup(){
     cancelAnimationFrame(this.frame);this.frame=0;
-    this.resizeObserver?.disconnect();
+    this.resizeObserver?.disconnect();this.countObserver?.disconnect();
     if(this.visibility)document.removeEventListener('visibilitychange',this.visibility);
     if(this.motion)this.reduce.removeEventListener('change',this.motion);
     if(this.onLoss)this.renderer?.domElement.removeEventListener('webglcontextlost',this.onLoss);
-    for(const w of this.walkers.values())this.removeWalker(w);for(const g of this.motionAssets.values())release(g.scene);for(const g of this.seatMotionAssets.values())release(g.scene);for(const g of this.gearCache.values())if(g.scene)release(g.scene);release(this.scene);this.staticShadow?.shadow.dispose();this.screenStatic?.dispose();this.displayTexture?.dispose();
+    for(const w of this.walkers.values())this.removeWalker(w);for(const g of this.motionAssets.values())release(g.scene);for(const g of this.seatMotionAssets.values())release(g.scene);for(const g of this.gearCache.values())if(g.scene)release(g.scene);release(this.scene);this.staticShadow?.shadow.dispose();this.screenStatic?.dispose();this.screenMaterial?.dispose();this.countMaterial?.dispose();this.displayTexture?.dispose();
     this.renderer?.dispose();
   }
 

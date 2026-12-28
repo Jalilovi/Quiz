@@ -1714,6 +1714,7 @@ function timerState(e, E) {
   return {
     count: a > 0 ? Math.min(3, a) : o,
     countdown: a > 0,
+    countdownMs: Math.max(0,Date.parse(e.starts)-t),
     expired: o <= 0,
     fraction: r,
   };

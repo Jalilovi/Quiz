@@ -266,3 +266,7 @@
 @media(min-width:801px){#view[data-page=host] .host-room-layout:has(.host-lobby-tv)>.host-controls{padding-inline-start:4px}#view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-lobby-tv{width:calc(100% + 8px);margin-inline-end:-8px}}
 /* R8 balanced teacher monitor: ~58% width at desktop, true TV aspect unchanged. */
 @media(min-width:801px){#view[data-page=host] .host-room-layout:has(.host-lobby-tv){grid-template-columns:minmax(0,1.38fr) minmax(340px,1fr)}#view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-screen-3d{max-height:min(56dvh,530px)}#view[data-page=host] .host-room-layout:has(.host-lobby-tv)>.host-controls{padding-inline-start:4px;padding-inline-end:clamp(.7rem,1.5vw,1.25rem)}}
+
+/* Camera enters the actual TV; the unrelated waiting HUD gently clears the shot. */
+#view>.living-lobby:has(.lobby-gl-view[data-cinematic-immersive]) :is(.lobby-scene-head,.lobby-scene-foot,.lobby-tools),#app:has(.living-lobby .lobby-gl-view[data-cinematic-immersive])>header{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .18s ease,visibility 0s .18s}
+@media(prefers-reduced-motion:reduce){#view>.living-lobby:has(.lobby-gl-view[data-cinematic-immersive]) :is(.lobby-scene-head,.lobby-scene-foot,.lobby-tools){transition:none}}

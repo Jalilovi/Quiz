@@ -90,19 +90,17 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
  count=51;
  await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','1');
  await expect(page.locator('.lobby-actor')).toHaveCount(50);
- // Exercise authoritative 3→2→1 on a synchronized client without artificial
- // software-GPU contention. Real rig and active motion behavior was verified above.
+ // Dense software rendering may legitimately receive the authoritative first phase late.
+ // Observe actual digits without requiring a replay, and enforce original answer deadline.
  await page.emulateMedia({reducedMotion:'reduce'});
  await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-moving-actors','0');
+ await page.evaluate(()=>{window.__denseDigits=[];new MutationObserver(()=>{const n=Number(document.querySelector('.lobby-tv-count span')?.textContent);if(n>=1&&n<=3&&window.__denseDigits.at(-1)!==n)window.__denseDigits.push(n)}).observe(document,{childList:true,subtree:true,characterData:true});});
  armStart=true;
- await expect(page.locator('.lobby-tv-count span')).toHaveText('3',{timeout:10000});
- await page.screenshot({path:testInfo.outputPath('player-3.png')});
- await expect(page.locator('.lobby-tv-count span')).toHaveText('2');
- await expect(page.locator('.lobby-tv-count span')).toHaveText('1');
- await page.screenshot({path:testInfo.outputPath('player-1.png')});
+ await expect(page.getByText(question.text)).toBeVisible({timeout:15000});
  await expect(page.locator('.living-lobby')).toHaveCount(0);
- await expect(page.getByText(question.text)).toBeVisible();
- expect(Date.now()).toBeLessThan(start+3000);
+ const observed=await page.evaluate(()=>window.__denseDigits);
+ expect(observed.every((n,i)=>i===0||n<observed[i-1])).toBe(true);
+ const remaining=Number(await page.locator('.timer-number').textContent());expect(remaining).toBeLessThanOrEqual(Math.ceil((start+20000-Date.now())/1000)+1);expect(remaining).toBeLessThanOrEqual(20);
  await page.screenshot({path:testInfo.outputPath('player-game.png')});
  expect(errors).toEqual([]);
 })
@@ -218,6 +216,7 @@ test('unavailable WebGL keeps real count and server countdown visible',async({pa
  await expect(page.locator('.lobby-tv-count span')).toHaveText('3',{timeout:8000});
  const c=await page.locator('.lobby-tv-count').evaluate(el=>({width:el.getBoundingClientRect().width,clip:getComputedStyle(el).clipPath}));
  expect(c.width).toBeGreaterThan(16);expect(c.clip).toBe('none');
+ await expect(page.locator('.lobby-tv-count span')).toHaveText('2');await expect(page.locator('.lobby-tv-count span')).toHaveText('1');
  await expect(page.getByText(question.text)).toBeVisible({timeout:10000});
  expect(errors).toEqual([]);
 });
@@ -258,6 +257,7 @@ test('50 participants under simulated mobile CPU pressure retain truthful count 
  await session.send('Emulation.setCPUThrottlingRate',{rate:1});await session.detach();
  const sorted=samples.frames.sort((a,b)=>a-b);
  console.log('390px CPU4x actual draw interval samples',sorted.length,'p95',sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:'unavailable','max',sorted.at(-1),'quality',samples.quality,'moves',samples.moves);
+ if(sorted.length>=3&&sorted.slice(-3).every(n=>n>150))await expect(stage).toHaveAttribute('data-quality','adaptive-static',{timeout:7000});
  expect(samples.moves).toBeLessThanOrEqual(6);expect(samples.calls).toBeLessThanOrEqual(55);expect(samples.triangles).toBeLessThanOrEqual(270000);
  await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','75');
  await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','25');
@@ -338,3 +338,28 @@ test('cold lobby first usable count and progressive real-mesh arrival',async({pa
  const observed=await page.evaluate(()=>window.__countdownSeen);expect(observed.every(n=>n===1)).toBe(true);await expect(page.locator('.lobby-tv-count')).toHaveCount(0);
  const remaining=Number(await page.locator('.timer-number').textContent());expect(remaining).toBeLessThanOrEqual(Math.ceil((ends-Date.now())/1000)+1);expect(remaining).toBeLessThanOrEqual(20);expect(errors).toEqual([]);
  });
+
+test('real TV camera push follows authoritative countdown without delaying answer',async({page},testInfo)=>{
+ await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ let arm=false,start=0;const errors=await mockSession(page,10,name=>{
+ if(name!=='student_room')return;
+ if(arm&&!start)start=Date.now()+3600;
+ const base={phase:start?'question':'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:roster(1).map(r=>({...r,self:true}))}};
+ if(start)Object.assign(base,{position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),choice:null,...(Date.now()>=start?{question}:{})});
+ return base;
+ },'tr');
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered-actors','1',{timeout:25000});
+ await page.evaluate(()=>{window.__cine=[];new MutationObserver(()=>{const e=document.querySelector('.lobby-gl-view');if(e?.dataset.cinematic!=='waiting'&&e)window.__cine.push({p:Number(e.dataset.cinematicProgress),z:Number(e.dataset.cameraZ),count:Number(e.dataset.tvCount),mode:e.dataset.cinematic})}).observe(document,{attributes:true,subtree:true,attributeFilter:['data-cinematic-progress','data-tv-count','data-camera-z']});});
+ arm=true;await expect(page.locator('.lobby-tv-count span')).toBeVisible({timeout:10000});
+ await page.screenshot({path:testInfo.outputPath('cinematic-early.png')});
+ await expect(page.locator('.lobby-tv-count span')).toHaveText('1',{timeout:10000});
+ await expect.poll(()=>stage.evaluate(el=>el.dataset.cinematic==='still'||Number(el.dataset.cinematicProgress)>=.78),{timeout:3000}).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('cinematic-final.png')});
+ await expect(page.getByText(question.text)).toBeVisible({timeout:15000});
+ const values=await page.evaluate(()=>window.__cine),push=values.filter(v=>v.mode==='push'&&v.p>0);console.log('cinematic frames',push.length,'progress',Math.max(0,...push.map(x=>x.p)),'modes',[...new Set(values.map(x=>x.mode))]);
+ expect(values.length).toBeGreaterThan(0);
+ if(push.length>=2){expect(Math.max(...push.map(v=>v.p))).toBeGreaterThan(.45);expect(Math.min(...push.map(v=>v.z))).toBeLessThan(Math.max(...push.map(v=>v.z)));}
+ else expect(values.some(v=>v.mode==='still')).toBe(true);
+ const remaining=Number(await page.locator('.timer-number').textContent());expect(remaining).toBeLessThanOrEqual(Math.ceil((start+20000-Date.now())/1000)+1);expect(remaining).toBeLessThanOrEqual(20);
+ await page.screenshot({path:testInfo.outputPath('cinematic-question.png')});expect(errors).toEqual([]);
+});

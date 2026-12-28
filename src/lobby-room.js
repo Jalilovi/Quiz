@@ -86,7 +86,7 @@ export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
   const counting=state.phase==='question' && timer?.countdown===true;
   const status=label(counting?'roomOnAir':'roomWaiting');
   const count=total===null?label('roomCountUnavailable'):`${total} ${label('roomPlayers')}`;
-  return `<section class="living-lobby" data-lobby-room="${escape(roomId)}" data-lobby-phase="${counting?'countdown':'waiting'}" aria-label="${escape(label('livingRoom'))}">
+  return `<section class="living-lobby" data-lobby-room="${escape(roomId)}" data-lobby-phase="${counting?'countdown':'waiting'}" data-lobby-deadline="${counting?performance.now()+Math.max(0,Number(timer.countdownMs)||0):0}" aria-label="${escape(label('livingRoom'))}">
     <div class="lobby-scene-head"><div><span class="lobby-kicker">${escape(label('livingRoom'))}</span><h2>${escape(host?label('livingRoom'):state.name||label('livingRoom'))}</h2></div><span class="lobby-online" role="status" data-lobby-total="${total===null?'unknown':total}">${escape(count)}</span></div>
     <div class="lobby-set" aria-label="${escape(label('roomScreen'))}">
       <div class="lobby-room-viewport" data-room-viewport data-scene-status="loading">
