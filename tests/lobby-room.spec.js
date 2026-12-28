@@ -31,7 +31,7 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
  await expect(page.locator('.living-lobby canvas')).toHaveCount(1);
  await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-avatar-height','1.54');
  await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-nickname-count','4');
- await expect.poll(()=>page.locator('.lobby-world-name').evaluateAll(tags=>tags.filter(t=>getComputedStyle(t).visibility==='visible').length)).toBe(4);
+ await expect.poll(()=>page.locator('.lobby-world-name[data-self]').evaluate(t=>getComputedStyle(t).visibility)).toBe('visible');
  await page.waitForTimeout(550);
  await page.screenshot({path:testInfo.outputPath('player-4.png')});
  count=75;
@@ -47,10 +47,16 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
   calls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles),moves:Number(el.dataset.movingActors),pixelRatio:Number(el.dataset.pixelRatio)
  }));
  console.log(width+'px real 3D 50 participants',metrics);
- expect(metrics.calls).toBeGreaterThan(0);expect(metrics.calls).toBeLessThanOrEqual(36);
- expect(metrics.triangles).toBeGreaterThan(100000);expect(metrics.triangles).toBeLessThanOrEqual(550000);
- expect(metrics.moves).toBeLessThanOrEqual(width<=390?12:20);
- if(width===320)expect(metrics.moves).toBe(0);
+ expect(metrics.calls).toBeGreaterThan(0);expect(metrics.calls).toBeLessThanOrEqual(55);
+ expect(metrics.triangles).toBeGreaterThan(100000);expect(metrics.triangles).toBeLessThanOrEqual(270000);
+ expect(metrics.moves).toBeLessThanOrEqual(width<=390?6:12);
+ if(width===320){expect(metrics.moves).toBe(0);await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-breathing-actors','0')}
+ if(width!==320){await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-motion-clips','6',{timeout:22000});await expect.poll(()=>page.locator('.lobby-gl-view').evaluate(el=>Number(el.dataset.skinnedActors))).toBeGreaterThan(0);await expect.poll(()=>page.locator('.lobby-gl-view').evaluate(el=>Number(el.dataset.breathingActors))).toBe(3)}
+ const tags=await page.locator('.lobby-world-name').evaluateAll(nodes=>nodes.filter(t=>getComputedStyle(t).visibility==='visible').map(t=>{const r=t.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}}));
+ const viewport=await page.locator('.lobby-gl-view').boundingBox();expect(tags.length).toBeGreaterThan(0);
+ for(const r of tags)expect(r.left>=viewport.x-2&&r.right<=viewport.x+viewport.width+2&&r.top>=viewport.y-2&&r.bottom<=viewport.y+viewport.height+2).toBe(true);
+ for(let i=0;i<tags.length;i++)for(let j=i+1;j<tags.length;j++){const a=tags[i],b=tags[j],x=Math.min(a.right,b.right)-Math.max(a.left,b.left),y=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);expect(x>1&&y>1).toBe(false)}
+ await expect(page.locator('.lobby-names [data-lobby-focus]')).toHaveCount(50);
  await page.screenshot({path:testInfo.outputPath('player-75.png')});
  if(width===390){
   // Headless shell may not emit presentation frames; independent timeout prevents a false hang.
@@ -119,6 +125,11 @@ for(const width of [390,1366])test('host presents TV only, countdown then live c
  await expect(page.getByText(question.text)).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await expect(page.locator('[data-host-viewport]')).toHaveAttribute('data-scene-status','ready');
+ const rowsFit=await page.locator('.lobby-tv-board li').evaluateAll(rows=>rows.every(r=>{const rect=r.getBoundingClientRect();return [...r.querySelectorAll('strong,small')].every(n=>{const c=n.getBoundingClientRect();return c.bottom<=rect.bottom+1&&c.top>=rect.top-1})}));
+ expect(rowsFit).toBe(true);
+ await page.locator('.lobby-tv-board').evaluate(el=>{el.scrollTop=el.scrollHeight});
+ await expect(page.locator('.lobby-tv-board li').last()).toBeInViewport();
+ await page.locator('.lobby-tv-board').evaluate(el=>{el.scrollTop=0});
  await page.screenshot({path:testInfo.outputPath('host-scoreboard.png')});
  phase='intermission';
  await expect(page.locator('.lobby-score-screen [data-status=correct]')).toHaveCount(1);
@@ -213,9 +224,41 @@ test('50 participants under simulated mobile CPU pressure retain truthful count 
  await session.send('Emulation.setCPUThrottlingRate',{rate:1});await session.detach();
  const sorted=samples.frames.sort((a,b)=>a-b);
  console.log('390px CPU4x actual draw interval samples',sorted.length,'p95',sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:'unavailable','max',sorted.at(-1),'quality',samples.quality,'moves',samples.moves);
- expect(samples.moves).toBeLessThanOrEqual(12);expect(samples.calls).toBeLessThanOrEqual(36);expect(samples.triangles).toBeLessThanOrEqual(550000);
+ expect(samples.moves).toBeLessThanOrEqual(6);expect(samples.calls).toBeLessThanOrEqual(55);expect(samples.triangles).toBeLessThanOrEqual(270000);
  await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','75');
  await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','25');
  await page.screenshot({path:testInfo.outputPath('mobile-cpu4x.png')});
  expect(errors).toEqual([]);
+});
+
+test('lobby edit saves entered name, species and palette/gear then closes before countdown',async({page},testInfo)=>{
+ await page.setViewportSize({width:390,height:850});
+ await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
+ let self={id:'self',name:'Old name',avatar:'globe',look:{},self:true},payload,starts=0;
+ const errors=await mockSession(page,10,(name,args)=>{
+  if(name==='lobby_customize'){payload=args;self={...self,name:args.nickname,avatar:args.icon,look:args.customization};return self}
+  if(name==='student_room'){
+    const base={name:self.name,avatar:self.avatar,look:self.look,scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:2,actors:[self,{id:'other',avatar:'lamp',name:'Other'}]}};
+    if(!starts)return {...base,phase:'lobby'};
+    return {...base,phase:'question',position:1,total:3,starts:new Date(starts).toISOString(),ends:new Date(starts+20000).toISOString(),choice:null,...(Date.now()>=starts?{question}:{})};
+  }
+ },'tr');
+ const consoleErrors=[];page.on('console',msg=>{if(msg.type()==='error'&&/shader|webgl|THREE/i.test(msg.text()))consoleErrors.push(msg.text())});
+ await page.goto('/Quiz/#/room/'+room);
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered','true',{timeout:25000});
+ await page.locator('[data-lobby-edit] summary').click();
+ await page.locator('[data-form=lobby-customize] input[name=nickname]').fill('Room New');
+ await page.locator('[data-form=lobby-customize] input[name=avatar][value=calculator]').check();
+ await page.locator('[data-form=lobby-customize] input[name=fur][value="#8a6eb6"]').check();
+ await page.locator('[data-form=lobby-customize] select[name=gear]').selectOption('Crown');
+ await page.locator('[data-form=lobby-customize] button[type=submit]').click();
+ await expect.poll(()=>payload).toMatchObject({room,nickname:'Room New',icon:'calculator',customization:{fur:'#8a6eb6',gear:'Crown'}});
+ await expect(page.locator('[data-lobby-actor=self]')).toHaveAttribute('data-model','kairo');
+ await expect(page.locator('[data-lobby-actor=self]')).toHaveAttribute('data-nickname','Room New');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-palette-count','1');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-gear-count','1',{timeout:10000});
+ await page.screenshot({path:testInfo.outputPath('edited-avatar.png')});
+ starts=Date.now()+4200;await expect(page.locator('[data-lobby-edit]')).toHaveCount(0,{timeout:8000});
+ await expect(page.getByText(question.text)).toBeVisible({timeout:10000});
+ expect(consoleErrors).toEqual([]);expect(errors).toEqual([]);
 });

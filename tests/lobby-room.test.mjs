@@ -13,7 +13,7 @@ test('actual players, stable ID, three seats; 50 cap and honest overflow',()=>{
   assert.equal((html.match(/data-lobby-actor=/g)||[]).length,Math.min(n,50));
   assert.equal((html.match(/class="lobby-actor lobby-seated/g)||[]).length,Math.min(n,3));
   assert.equal((html.match(/class="lobby-actor lobby-walker/g)||[]).length,Math.max(0,Math.min(n,50)-3));
-  assert.doesNotMatch(html,/data-cue|data-look|glb|canvas/);
+  assert.doesNotMatch(html,/data-cue|user_id|email|glb|canvas/);
   assert.equal((html.match(/data-model=/g)||[]).length,Math.min(n,50));
  }
  const peers=make(51); peers[50].self=true;

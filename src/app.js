@@ -3151,6 +3151,19 @@ const forms = {
       saveGuest(e);
       navigate("");
     },
+    "lobby-customize": async e=>{
+      if(page!=="room"||roomState?.phase!=="lobby")throw new Error("roomEditLocked");
+      const room=routeId,token=revision,nickname=String(e.nickname??"").trim(),icon=resolveKey(e.avatar);
+      if(!nickname||Array.from(nickname).length>60)throw new Error("roomNickname");
+      const customization=clean(icon,{fur:e.fur,eye:e.eye,gear:e.gear});
+      try{
+        await rpc("lobby_customize",{room,nickname,icon,customization});
+        if(token===revision&&routeId===room){const panel=view.querySelector('[data-lobby-edit]');if(panel)panel.open=false;await syncRoom(token,true)}
+      }catch(error){
+        if(token===revision&&routeId===room)await syncRoom(token,true);
+        throw error;
+      }
+    },
     guest: async e=>{
       saveGuest(e);
       await joinRoom(routeId,e.name,e.avatar,guestProfile().look);

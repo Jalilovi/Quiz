@@ -1,4 +1,4 @@
-import { registry, resolveKey } from './avatars.js';
+import { registry, resolveKey, clean } from './avatars.js';
 
 export const lobbyWords = {
   livingRoom:['Oyun otağı','Oyun odası','თამაშის ოთახი'],
@@ -6,6 +6,10 @@ export const lobbyWords = {
   roomOnAir:['Oyun başlayır','Oyun başlıyor','თამაში იწყება'],
   roomPlayers:['oyunçu qoşulub','oyuncu katıldı','მოთამაშე შემოვიდა'],
   roomMore:['digər oyunçu','diğer oyuncu','სხვა მოთამაშე'],
+  roomEdit:['Avatarı və ləqəbi dəyiş','Avatar ve takma adı düzenle','ავატარისა და მეტსახელის შეცვლა'],
+  roomEditNotice:['Dəyişdirdiyin ləqəb və görünüş bu otaqdakı oyunçulara görünəcək.','Değiştirdiğin takma ad ve görünüm bu odadaki oyunculara görünür.','შეცვლილი მეტსახელი და გარეგნობა ამ ოთახის მოთამაშეებს გამოუჩნდებათ.'],
+  roomPeople:['Oyunçuların adları','Oyuncu adları','მოთამაშეთა სახელები'],
+  roomEditLocked:['Oyun artıq başlayıb.','Oyun başladı.','თამაში უკვე დაიწყო.'],
   roomNickname:['Otaq üçün ləqəb','Oda takma adı','ოთახის მეტსახელი'],
   roomNicknameConsent:['Qoşulanda otaqdakı digər oyunçular yazdığın ləqəbi görəcəklər. Şəxsi məlumat yazma.','Katıldığında odadaki diğer oyuncular girdiğin takma adı görecek. Kişisel bilgi yazma.','შეერთებისას სხვა მოთამაშეები შენს შეყვანილ მეტსახელს დაინახავენ. არ მიუთითო პირადი ინფორმაცია.'],
   roomYou:['Sən','Sen','შენ'],
@@ -28,7 +32,7 @@ const validId=id=>typeof id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
 const actorsOf=rows=>{
   const unique=new Map();
   for(const row of Array.isArray(rows)?rows:[]){
-    if(validId(row?.id) && !unique.has(row.id)) unique.set(row.id,{id:row.id,avatar:resolveKey(row.avatar),self:row.self===true,name:typeof row.name==='string'?Array.from(row.name.trim()).slice(0,60).join(''):''});
+    if(validId(row?.id) && !unique.has(row.id)) unique.set(row.id,{id:row.id,avatar:resolveKey(row.avatar),self:row.self===true,name:typeof row.name==='string'?Array.from(row.name.trim()).slice(0,60).join(''):'',look:clean(resolveKey(row.avatar),row.look)});
   }
   return [...unique.values()].sort((a,b)=>a.id.localeCompare(b.id));
 };
@@ -38,11 +42,12 @@ export function lobbyModel(state,host=false){
   let total=host?actors.length:safeTotal(state.lobbyScene?.total);
   if(!host && !actors.some(a=>a.self)){
     // An older backend exposes only the player's own avatar. Never invent peers or a total.
-    const self={id:'self',avatar:resolveKey(state.avatar),self:true,name:typeof state.name==='string'?Array.from(state.name.trim()).slice(0,60).join(''):''};
+    const self={id:'self',avatar:resolveKey(state.avatar),self:true,name:typeof state.name==='string'?Array.from(state.name.trim()).slice(0,60).join(''):'',look:clean(resolveKey(state.avatar),state.look)};
     actors=[self,...actors.filter(a=>a.id!==self.id)];
     total=null;
   }
   const center=actors.find(a=>a.self)??actors[0];
+  if(center?.self){center.look=clean(center.avatar,state.look??center.look);if(!center.name&&typeof state.name==='string')center.name=Array.from(state.name.trim()).slice(0,60).join('');}
   const others=actors.filter(a=>a!==center);
   const ordered=center?[center,...others]:[];
   const visible=ordered.slice(0,cap);
@@ -53,8 +58,28 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 const seated=['middle','left','right'];
 function actorMarkup(actor,index,label){
   const seat=seated[index];
-  return `<span class="lobby-actor ${seat?'lobby-seated seat-'+seat:'lobby-walker'}" data-lobby-actor="${escape(actor.id)}" data-model="${escape(registry[actor.avatar].name)}" data-nickname="${escape(actor.name)}" ${actor.self?'data-self="true"':''}></span>`;
+  return `<span class="lobby-actor ${seat?'lobby-seated seat-'+seat:'lobby-walker'}" data-lobby-actor="${escape(actor.id)}" data-model="${escape(registry[actor.avatar].name)}" data-nickname="${escape(actor.name)}" data-look="${escape(JSON.stringify(actor.look??{}))}" ${actor.self?'data-self="true"':''}></span>`;
 }
+const paletteList={fur:['#e5c5a8','#e9d6ed','#c8d2e7','#8a6eb6','#4c677e','#ba7770'],eye:['#7f4b2e','#3f9289','#167ab5','#7751bd','#c69b31','#4a804b']};
+function editMarkup(state,label,visible){
+ const self=visible.find(p=>p.self);
+ if(!self||state.phase!=='lobby')return '';
+ const current=clean(self.avatar,state.look??self.look);
+ const name=escape(self.name||state.name||'');
+ const chosen=self.avatar;
+ const swatches=(key)=>{
+   const values=['',...paletteList[key],...(current[key]&&!paletteList[key].includes(current[key])?[current[key]]:[])];
+   return '<fieldset class="lobby-palette"><legend>'+escape(label(key))+'</legend>'+values.map(c=>'<label class="lobby-swatch" style="--swatch:'+(c||'transparent')+'"><input type="radio" name="'+key+'" value="'+escape(c)+'" '+((current[key]??'')===c?'checked':'')+'><span aria-hidden="true">'+(c?'':'•')+'</span><span class="sr-only">'+escape(c||label("original"))+'</span></label>').join('')+'</fieldset>';
+ };
+ const gear=['','Headphones','Glasses','Sunglasses','Cap','Beanie','Beret','Crown','Tiara'];
+ return '<details class="lobby-edit" data-lobby-edit><summary>'+escape(label('roomEdit'))+'</summary><form data-form="lobby-customize" class="lobby-edit-form"><label>'+escape(label('roomNickname'))+'<input name="nickname" required maxlength="60" autocomplete="nickname" value="'+name+'"></label><fieldset class="lobby-avatar-options"><legend>'+escape(label('avatar'))+'</legend>'+Object.entries(registry).map(([id,r])=>'<label class="lobby-avatar-choice"><input type="radio" name="avatar" required value="'+id+'" '+(id===chosen?'checked':'')+'><img alt="" src="'+r.image+'" width="52" height="52"><span>'+escape(label(id))+'</span></label>').join('')+'</fieldset>'+swatches('fur')+swatches('eye')+'<label>'+escape(label('gear'))+'<select name="gear">'+gear.map(key=>'<option value="'+key+'" '+((current.gear??'')===key?'selected':'')+'>'+escape(key||label('original'))+'</option>').join('')+'</select></label><small>'+escape(label('roomEditNotice'))+'</small><button type="submit" class="button primary">'+escape(label('save'))+'</button></form></details>';
+}
+function namesMarkup(actors,label){
+ const named=actors.filter(p=>p.name);
+ if(!named.length)return '';
+ return '<details class="lobby-names"><summary>'+escape(label("roomPeople"))+' · '+named.length+'</summary><ul>'+named.map(p=>'<li><button type="button" data-lobby-focus="'+escape(p.id)+'">'+escape(p.name)+'</button></li>').join('')+'</ul></details>';
+}
+
 export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
   const {visible,total,overflow}=lobbyModel(state,host);
   const counting=state.phase==='question' && timer?.countdown===true;
@@ -71,18 +96,31 @@ export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
       </div>
       ${counting?`<div class="countdown lobby-tv-count sr-only" role="status" aria-label="${escape(label('roomOnAir'))}"><span>${Number(timer.count)||3}</span></div>`:`<span class="lobby-snow sr-only" aria-hidden="true"></span>`}
       ${!host&&visible.some(p=>p.self)?`<span class="sr-only">${escape(label("roomSelfSeat"))}</span>`:""}
-      ${visible.some(p=>p.name)?`<ul class="sr-only" aria-label="${escape(label('roomPlayers'))}">${visible.filter(p=>p.name).map(p=>`<li>${escape(p.name)}</li>`).join('')}</ul>`:''}
       <div class="lobby-actor-layer" aria-hidden="true" hidden>${visible.map((p,i)=>actorMarkup(p,i,label)).join('')}</div>
       ${visible.length===0?`<div class="lobby-empty">${escape(label('roomEmpty'))}</div>`:''}
     </div>
     <div class="lobby-scene-foot"><span><i aria-hidden="true"></i>${escape(status)}</span>${overflow?`<span class="lobby-overflow" data-lobby-overflow="${overflow}">+${overflow} ${escape(label('roomMore'))}</span>`:''}</div>
+    ${namesMarkup(visible,label)}
+    ${editMarkup(state,label,visible)}
   </section>`;
 }
 let sceneModule, sceneLoad, sceneRevision=0;
-export function maintainLobbyScene(root){
+export function maintainLobbyScene(root,previous){
   const revision=++sceneRevision;
   const current=root.querySelector('[data-lobby-room]');
   if(current){
+    const oldEdit=previous?.querySelector('[data-lobby-edit][open]');
+    const nextEdit=current.querySelector('[data-lobby-edit]');
+    if(oldEdit&&nextEdit&&previous.dataset.lobbyRoom===current.dataset.lobbyRoom&&current.dataset.lobbyPhase==='waiting')nextEdit.replaceWith(oldEdit);
+    const form=current.querySelector('[data-form="lobby-customize"]');
+    if(form&&!form.dataset.bound){
+      form.dataset.bound='yes';
+      const options=()=>{const allowed=registry[resolveKey(form.elements.avatar.value)].accessories;for(const option of form.elements.gear.options){option.disabled=!!option.value&&!Object.hasOwn(allowed,option.value)}if(form.elements.gear.selectedOptions[0]?.disabled)form.elements.gear.value=''};
+      form.addEventListener('change',e=>{if(e.target.name==='avatar')options()});options();
+    }
+    const names=current.querySelector('.lobby-names');
+    if(names&&previous?.dataset.lobbyRoom===current.dataset.lobbyRoom&&previous.querySelector('.lobby-names')?.open)names.open=true;
+    for(const button of current.querySelectorAll('[data-lobby-focus]'))button.addEventListener('click',()=>{current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-focus',{detail:button.dataset.lobbyFocus}));});
     current.toggleAttribute('data-hidden',document.hidden);
     current.toggleAttribute('data-save-data',navigator.connection?.saveData===true);
   }
