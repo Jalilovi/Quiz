@@ -171,6 +171,7 @@ test('host scrolling at 50 survives a same-question live answer update',async({p
  const bottom=await board.evaluate(el=>el.scrollTop);expect(bottom).toBeGreaterThan(0);
  answered=3;await expect(page.locator('.lobby-tv-metrics span').first().locator('b')).toHaveText('3',{timeout:15000});
  const result=await board.evaluate(el=>({top:el.scrollTop,end:el.scrollHeight-el.clientHeight}));expect(result.top).toBeGreaterThanOrEqual(result.end-2);
+ await board.evaluate(el=>el.scrollTop=500);const middle=await board.evaluate(el=>el.scrollTop);answered=4;await expect(page.locator('.lobby-tv-metrics span').first().locator('b')).toHaveText('4',{timeout:15000});expect(Math.abs(await board.evaluate(el=>el.scrollTop)-middle)).toBeLessThanOrEqual(1);
  expect(errors).toEqual([]);
 });
 

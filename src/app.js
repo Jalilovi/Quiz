@@ -2459,7 +2459,8 @@ const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 function setView(e, E = "") {
   const oldLobbyScene=view.querySelector("[data-lobby-room]");
   const oldReactionFocus=oldLobbyScene?.querySelector("[data-lobby-reactions]")?.contains(document.activeElement)?document.activeElement.dataset.id||"summary":null;
-  const oldTv=view.querySelector("[data-host-room]"),oldTvScroll=oldTv?.querySelector(".lobby-tv-board")?.scrollTop??0,oldTvKey=$8;
+  const oldTv=view.querySelector("[data-host-room]"),oldTvBoard=oldTv?.querySelector(".lobby-tv-board"),oldTvScroll=oldTvBoard?.scrollTop??0,oldTvKey=$8;
+  const oldTvAtBottom=!!oldTvBoard&&oldTvBoard.scrollHeight>oldTvBoard.clientHeight+2&&oldTvBoard.scrollHeight-oldTvBoard.clientHeight-oldTvScroll<=3;
   const t = view.contains(document.activeElement)
       ? document.activeElement
       : null,
@@ -2486,7 +2487,7 @@ function setView(e, E = "") {
   if (!view.querySelector("form.v3")) refreshCast(view);
   feedback(view);
   const r = [page, routeId, E].join(":");
-  if(page==="host"&&r===oldTvKey){const nextTv=view.querySelector("[data-host-room]");if(nextTv?.dataset.hostRoom===oldTv?.dataset.hostRoom){const board=nextTv?.querySelector(".lobby-tv-board");if(board)board.scrollTop=oldTvScroll;}}
+  if(page==="host"&&r===oldTvKey){const nextTv=view.querySelector("[data-host-room]");if(nextTv?.dataset.hostRoom===oldTv?.dataset.hostRoom){const board=nextTv?.querySelector(".lobby-tv-board");if(board)board.scrollTop=oldTvAtBottom?board.scrollHeight:oldTvScroll;}}
   r !== $8
     ? (["room", "host", "practice"].includes(page) || playEffect("page"),
       ($8 = r),
