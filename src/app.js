@@ -3104,6 +3104,12 @@ function saveGuest(e){
 }
 async function joinRoom(e, E = null, t = null, customization = null) {
   if(lobbySceneEnabled&&(!E?.trim()||Array.from(E.trim()).length>60))throw new Error("roomNickname");
+  // Explicit Join discloses only the chosen room nickname and sanitized public
+  // cosmetic choices. Never forward account labels or profile metadata.
+  if(lobbySceneEnabled && t===null && signedIn() && account.profile){
+    t=resolveKey(account.profile.avatar);
+    customization=clean(t,account.profile.look);
+  }
   if(lobbySceneEnabled)preloadLobbyAvatar(t??account.profile?.avatar);
   const a = await rpc(lobbySceneEnabled?"join_lobby":customization ? "join_avatar" : "join", {
     ...(lobbySceneEnabled?{disclose_nickname:true,customization:customization??null}:{}),

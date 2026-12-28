@@ -3,7 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 
-const REACTION_EMOJI=Object.freeze({wave:'👋',heart:'❤️',laugh:'😂',wow:'😮',clap:'👏',fire:'🔥'});
+import {createReactionIcon,hasReactionIcon} from './lobby-reaction-icons.js';
 const MODEL_KEYS=['kairo','velis','raven','lynx','orion','zyne'];
 const WALK_SPEED={kairo:.49,velis:.80,raven:.50,lynx:.63,orion:.17,zyne:.53};
 const HEIGHT=1.54, CAP=50;
@@ -146,7 +146,7 @@ export function createLobbyMotionRig(asset,seated=false,slot=0){
 
 function readState(root,host){
   const actors=host?[]:[...root.querySelectorAll('[data-lobby-actor]')].slice(0,CAP)
-    .map(node=>({id:node.dataset.lobbyActor,key:MODEL_KEYS.includes(node.dataset.model)?node.dataset.model:'zyne',name:node.dataset.nickname||'',self:node.dataset.self==='true',look:safeLook(node.dataset.look),reaction:Object.hasOwn(REACTION_EMOJI,node.dataset.reactionCode)&&Number(node.dataset.reactionDeadline)>performance.now()?{code:node.dataset.reactionCode,deadline:Number(node.dataset.reactionDeadline)}:null}));
+    .map(node=>({id:node.dataset.lobbyActor,key:MODEL_KEYS.includes(node.dataset.model)?node.dataset.model:'zyne',name:node.dataset.nickname||'',self:node.dataset.self==='true',look:safeLook(node.dataset.look),reaction:hasReactionIcon(node.dataset.reactionCode)&&Number(node.dataset.reactionDeadline)>performance.now()?{code:node.dataset.reactionCode,deadline:Number(node.dataset.reactionDeadline)}:null}));
   const count=Number(root.querySelector('.lobby-tv-count span')?.textContent);
   return {actors,count:[1,2,3].includes(count)?count:null,deadline:host?0:Number(root.dataset.lobbyDeadline)||0,scoreboard:host&&root.dataset.hostTv==='scoreboard'};
 }
@@ -418,8 +418,21 @@ class LoungeView{
     const now=performance.now(),active=new Map((this.state.count===null?this.elements:[]).filter(o=>o.reaction?.deadline>now).map(o=>[o.id,o]));
     for(const [id,bubble] of this.reactionBubbles)if(!active.has(id)){bubble.remove();this.reactionBubbles.delete(id)}
     for(const [id,o] of active){
-      let bubble=this.reactionBubbles.get(id);if(!bubble){bubble=document.createElement('span');bubble.className='lobby-reaction-bubble';bubble.setAttribute('aria-hidden','true');bubble.style.visibility='hidden';this.reactionLayer.append(bubble);this.reactionBubbles.set(id,bubble)}
-      bubble.textContent=REACTION_EMOJI[o.reaction.code];bubble.toggleAttribute('data-self',o.self===true);
+      let bubble=this.reactionBubbles.get(id);if(!bubble){
+        bubble=document.createElement('span');bubble.className='lobby-reaction-bubble';bubble.setAttribute('aria-hidden','true');bubble.style.visibility='hidden';
+        // Fade finishes before the known authoritative deadline; never extend
+        // expiry and never restart on a repeated server snapshot.
+        const life=Math.max(0,o.reaction.deadline-now),fadeIn=Math.min(160,life*.4),fadeOut=Math.min(220,life*.4);
+        bubble.style.setProperty('--reaction-in',fadeIn+'ms');
+        bubble.style.setProperty('--reaction-out',fadeOut+'ms');
+        bubble.style.setProperty('--reaction-exit-delay',Math.max(0,life-fadeOut)+'ms');
+        bubble.style.setProperty('--reaction-micro',Math.min(880,life*.7)+'ms');
+        this.reactionLayer.append(bubble);this.reactionBubbles.set(id,bubble)
+      }
+      if(bubble.dataset.code!==o.reaction.code){
+        bubble.replaceChildren(createReactionIcon(o.reaction.code));bubble.dataset.code=o.reaction.code;
+      }
+      bubble.toggleAttribute('data-self',o.self===true);
     }
     const nearest=Math.min(...[...active.values()].map(o=>o.reaction.deadline));
     if(Number.isFinite(nearest))this.reactionTimer=setTimeout(()=>{if(!this.closed&&!this.failed){this.refreshReactions();this.labelsDirty=true;this.invalidate()}},Math.max(5,nearest-now+10));
