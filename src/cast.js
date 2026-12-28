@@ -59,6 +59,10 @@ export function stopCelebration() {
   refreshCast();
 }
 motion?.addEventListener("change", () => {
+  if(motion.matches) document.querySelectorAll(".v3-stage [data-auto-select]").forEach(slot=>{
+    slot.dataset.cue="idle";
+    delete slot.dataset.autoSelect;
+  });
   engine?.keep([]);
   refreshCast();
 });
