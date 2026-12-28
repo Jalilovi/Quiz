@@ -15,7 +15,7 @@ import {createPrivateRoomSubscriber} from "./private-room-feed.js";
 import { isGuestSignInRateLimited } from "./guest-sign-in.js";
 import { studioWords, studioForm, mountStudio } from "./studio.js";
 import { guestProfile, guestKey, resolveKey, clean } from "./avatars.js";
-import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1/continuity.js"
+import {finalizedPracticeLessonLink,finalizedLiveLessonLink,secureLessonHandoff} from "./continuity-review.js";
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
 import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
@@ -1645,6 +1645,12 @@ function editorView(e, E, bodyOnly=false) {
       .join("")}</form>`
   );
 }
+function lessonHandoffMarkup(linkUrl) {
+  const handoff = secureLessonHandoff(linkUrl, secureSezAcEnabled);
+  return handoff.href
+    ? `<a class="button secondary" href="${escapeHtml(handoff.href)}" referrerpolicy="no-referrer" rel="noreferrer noopener">${label("sezAcLesson")}</a>`
+    : handoff.pending ? `<p class="muted" role="status">${label("sezAcPending")}</p>` : "";
+}
 function practiceView(e, E, t) {
   if (e.position >= e.items.length) {
     const o = e.review.flatMap((y, $) =>
@@ -1657,14 +1663,7 @@ function practiceView(e, E, t) {
               },
             ],
       ),
-      r = o.map((y) => findLesson(y.question.source?.id)).find(Boolean),
-      l = lessonUrl(r, preferences.language),
-      secureLesson = l && secureSezAcEnabled
-        ? new URL(new URL(l).search + new URL(l).hash, "https://sezac.sezarlabs.com/public/").href
-        : null,
-      d = secureLesson
-        ? `<a class="button secondary" href="${escapeHtml(secureLesson)}" referrerpolicy="no-referrer">${label("sezAcLesson")}</a>`
-        : l ? `<p class="muted" role="status">${label("sezAcPending")}</p>` : "";
+      d = lessonHandoffMarkup(finalizedPracticeLessonLink(e, preferences.language, practiceEnabled));
     return (
       heading("results") +
       summaryView(
@@ -1833,7 +1832,8 @@ function studentRoom(e, E, t) {
             e.frame,
             e.name,
           ) +
-          resultExtras(e) + competition.standings(e) + reviewMarkup(review)
+          resultExtras(e) + competition.standings(e) + reviewMarkup(review) +
+           lessonHandoffMarkup(finalizedLiveLessonLink(e, preferences.language, v3))
         : E.countdown
           ? card(
               `${avatarMarkup(e.avatar, e.frame, "idle")}<h1>${label("starting")}</h1>${countdown(E.count)}`,
