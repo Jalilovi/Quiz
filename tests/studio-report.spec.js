@@ -23,6 +23,17 @@ for(const [width,lang] of [[320,'ka'],[390,'tr'],[1366,'az']])test('Studio compl
  await expect(page.locator('.sr-legacy-link')).toHaveAttribute('href','https://quizoo.sezarlabs.com/#/host/'+reportRoom);
  await expect(page.locator('.sr-legacy-link')).toHaveAttribute('rel','noreferrer');
  const noOverflow=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await expect(page.locator('.sr-tabs button svg[aria-hidden=true]')).toHaveCount(3);
+ await expect(page.locator('.sr-metric strong')).toHaveText(['2','810','50%',await page.evaluate(lang=>new Intl.NumberFormat(lang,{maximumFractionDigits:1}).format(2.5),lang)+' '+(lang==='tr'?'sn':lang==='az'?'san':'წმ')]);
+ await expect(page.locator('.sr-coverage')).toContainText('1/2');
+ await expect(page.locator('.sr-distribution-legend strong')).toHaveText(['2','1','1']);
+ await expect(page.locator('.sr-info')).not.toHaveAttribute('open','');
+ await expect(page.locator('.sr-info p').first()).not.toBeVisible();
+ await page.locator('.sr-info summary').focus();
+ await page.keyboard.press('Enter');
+ await expect(page.locator('.sr-info p').first()).toBeVisible();
+ await page.keyboard.press('Enter');
+ await expect(page.locator('.sr-info p').first()).not.toBeVisible();
  await noOverflow();await page.screenshot({path:'.test-output/studio-report-summary-'+width+'.png'});
  await page.locator('[data-action="studio-report-tab"][data-id=players]').click();
  await expect(page.locator('.sr-player strong')).toHaveText(['#1 · Same name','#2 · Same name']);
@@ -44,6 +55,34 @@ for(const [width,lang] of [[320,'ka'],[390,'tr'],[1366,'az']])test('Studio compl
  await noOverflow();await page.screenshot({path:'.test-output/studio-report-questions-'+width+'.png'});
  expect(calls.filter(x=>x.name==='studio_report').map(x=>x.body)).toEqual([{room:reportRoom,player_offset:0,participant:null},{room:reportRoom,player_offset:0,participant:player1}]);
  expect(errors).toEqual([]);
+});
+// Full visual matrix of the compact report and existing editor-independent route.
+for(const width of [320,390,1366])for(const lang of ['az','tr','ka'])for(const theme of ['light','dark']){
+ test('Compact report matrix '+width+' '+lang+' '+theme,async({page})=>{
+  await page.setViewportSize({width,height:900});
+  await page.emulateMedia({colorScheme:theme,reducedMotion:'reduce'});
+  const errors=await mockSession(page,6,name=>name==='me'?{profile:{name:'Synthetic owner',avatar:'book'},canHost:true}:name==='studio_report'?reportFixture:undefined,lang);
+  await page.goto('/#/studio-report/'+reportRoom);
+  await expect(page.locator('.sr-title h1')).toHaveText(reportFixture.title);
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  await expect(page.locator('.sr-metric')).toHaveCount(4);
+  await expect(page.locator('.sr-distribution-legend li')).toHaveCount(3);
+  const report=page.locator('.sr-shell');
+  const dims=await report.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,buttons:[...el.querySelectorAll('button,a,summary')].map(b=>({w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height})),screen:document.documentElement.scrollWidth}));
+  expect(dims.scroll).toBeLessThanOrEqual(dims.width+1);
+  expect(dims.screen).toBeLessThanOrEqual(width);
+  expect(dims.buttons.every(b=>b.w>=44&&b.h>=44)).toBeTruthy();
+  await page.screenshot({path:'.test-output/compact-'+width+'-'+lang+'-'+theme+'.png'});
+  expect(errors).toEqual([]);
+ });
+}
+test('Timing without measurements preserves no-data distinction and coverage',async({page})=>{
+ const absent={...reportFixture,summary:{...reportFixture.summary,measuredCorrect:0,averageCorrectMs:null},players:reportFixture.players.map(p=>({...p,measured:0,averageCorrectMs:null})),questions:reportFixture.questions.map(q=>({...q,measured:0,averageCorrectMs:null}))};
+ await mockSession(page,6,name=>name==='me'?{profile:{name:'Synthetic owner',avatar:'book'},canHost:true}:name==='studio_report'?absent:undefined,'tr');
+ await page.goto('/#/studio-report/'+reportRoom);
+ await expect(page.locator('.sr-metric strong').last()).toHaveText('—');
+ await expect(page.locator('.sr-coverage')).toContainText('0/2');
+ await expect(page.locator('.sr-coverage')).toContainText('Veri kaydedilmemiş');
 });
 test('Deep link anonymous gate and denied owner never leak report data',async({browser})=>{
  const anon=await browser.newPage();
