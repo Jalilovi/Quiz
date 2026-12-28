@@ -1,4 +1,5 @@
 import { registry, resolveKey, clean } from './avatars.js';
+import { reactionIconMarkup } from './lobby-reaction-icons.js';
 
 export const lobbyWords = {
   livingRoom:['Oyun otağı','Oyun odası','თამაშის ოთახი'],
@@ -35,7 +36,7 @@ export const lobbyWords = {
   roomStudioReport:['Studio hesabatını aç','Studio raporunu aç','Studio-ს ანგარიშის გახსნა']
 };
 
-export const lobbyReactions=Object.freeze({wave:{emoji:'👋',label:'roomReactionWave'},heart:{emoji:'❤️',label:'roomReactionHeart'},laugh:{emoji:'😂',label:'roomReactionLaugh'},wow:{emoji:'😮',label:'roomReactionWow'},clap:{emoji:'👏',label:'roomReactionClap'},fire:{emoji:'🔥',label:'roomReactionFire'}});
+export const lobbyReactions=Object.freeze({wave:{label:'roomReactionWave'},heart:{label:'roomReactionHeart'},laugh:{label:'roomReactionLaugh'},wow:{label:'roomReactionWow'},clap:{label:'roomReactionClap'},fire:{label:'roomReactionFire'}});
 export function safeLobbyReaction(value,serverNow=Date.now()){
  if(!value||!Object.hasOwn(lobbyReactions,value.code)||typeof value.expiresAt!=='string')return null;
  const remaining=Date.parse(value.expiresAt)-serverNow;
@@ -88,19 +89,20 @@ function editMarkup(state,label,visible){
  const gear=['','Headphones','Glasses','Sunglasses','Cap','Beanie','Beret','Crown','Tiara'];
  return '<details class="lobby-edit" data-lobby-edit><summary>'+escape(label('roomEdit'))+'</summary><form data-form="lobby-customize" class="lobby-edit-form"><label>'+escape(label('roomNickname'))+'<input name="nickname" required maxlength="60" autocomplete="nickname" value="'+name+'"></label><fieldset class="lobby-avatar-options"><legend>'+escape(label('avatar'))+'</legend>'+Object.entries(registry).map(([id,r])=>'<label class="lobby-avatar-choice"><input type="radio" name="avatar" required value="'+id+'" '+(id===chosen?'checked':'')+'><img alt="" src="'+r.image+'" width="52" height="52"><span>'+escape(label(id))+'</span></label>').join('')+'</fieldset>'+swatches('fur')+swatches('eye')+'<label>'+escape(label('gear'))+'<select name="gear">'+gear.map(key=>'<option value="'+key+'" '+((current.gear??'')===key?'selected':'')+'>'+escape(key||label('original'))+'</option>').join('')+'</select></label><small>'+escape(label('roomEditNotice'))+'</small><button type="submit" class="button primary">'+escape(label('save'))+'</button></form></details>';
 }
+const reactionDockIcon='<svg class="lobby-reaction-icon" viewBox="0 0 28 28" aria-hidden="true" focusable="false"><path class="lobby-reaction-icon-shadow" d="M9 5h10a6 6 0 0 1 6 6v3.5a6 6 0 0 1-6 6h-7l-5 3v-4a6 6 0 0 1-4-5.5V11a6 6 0 0 1 6-6Z" transform="translate(0 1)"/><path class="lobby-reaction-icon-face" d="M9 5h10a6 6 0 0 1 6 6v3.5a6 6 0 0 1-6 6h-7l-5 3v-4a6 6 0 0 1-4-5.5V11a6 6 0 0 1 6-6Z"/><path class="lobby-reaction-icon-rim" d="M7 9.5A3.4 3.4 0 0 1 10 7.4h8"/><g class="lobby-reaction-icon-dots"><circle cx="9.5" cy="13" r="1.45"/><circle cx="14" cy="13" r="1.45"/><circle cx="18.5" cy="13" r="1.45"/></g></svg>';
 function namesMarkup(actors,label){
  const named=actors.filter(p=>p.name);
  if(!named.length)return '';
  const reacting=named.filter(p=>p.reaction);
- const count=reacting.length?'<span data-roster-reactions class="lobby-roster-reaction-count" aria-label="'+escape(label('roomReactions'))+'">💬 '+reacting.length+'</span>':'';
- return '<details class="lobby-names"><summary>'+escape(label("roomPeople"))+' · '+named.length+count+'</summary><ul>'+named.map(p=>'<li><button type="button" data-lobby-focus="'+escape(p.id)+'"><span>'+escape(p.name)+'</span>'+(p.reaction?'<span class="lobby-roster-reaction" role="img" aria-label="'+escape(label(lobbyReactions[p.reaction.code].label))+'" data-roster-reaction-deadline="'+p.reaction.deadline+'">'+lobbyReactions[p.reaction.code].emoji+'</span>':'')+'</button></li>').join('')+'</ul></details>';
+ const count=reacting.length?'<span data-roster-reactions class="lobby-roster-reaction-count" aria-label="'+escape(label('roomReactions'))+'">'+reactionDockIcon+'<span data-roster-reaction-number>'+reacting.length+'</span></span>':'';
+ return '<details class="lobby-names"><summary>'+escape(label("roomPeople"))+' · '+named.length+count+'</summary><ul>'+named.map(p=>'<li><button type="button" data-lobby-focus="'+escape(p.id)+'"><span>'+escape(p.name)+'</span>'+(p.reaction?'<span class="lobby-roster-reaction" role="img" aria-label="'+escape(label(lobbyReactions[p.reaction.code].label))+'" data-roster-reaction-deadline="'+p.reaction.deadline+'">'+reactionIconMarkup(p.reaction.code)+'</span>':'')+'</button></li>').join('')+'</ul></details>';
 }
 
 function reactionMarkup(state,label,visible){
  const self=visible.find(a=>a.self),revision=state.lobbyScene?.reactionRevision;
  if(state.phase!=='lobby'||state.lobbyScene?.reactionsEnabled!==true||!self||self.id==='self'||!Number.isSafeInteger(revision)||revision<0)return '';
  const locked=!!self.reaction;
- return '<details class="lobby-reactions" data-lobby-reactions><summary aria-label="'+escape(label('roomReactions'))+'" title="'+escape(label('roomReactions'))+'">💬</summary><div class="lobby-reaction-picker"><strong>'+escape(label('roomReactions'))+'</strong><div class="lobby-reaction-grid">'+Object.entries(lobbyReactions).map(([code,r])=>'<button type="button" data-action="lobby-react" data-id="'+code+'" aria-label="'+escape(label(r.label))+'" title="'+escape(label(r.label))+'" '+(locked?'disabled':'')+'>'+r.emoji+'</button>').join('')+'</div><span data-reaction-status role="status" class="lobby-reaction-status">'+escape(locked?label('roomReactionWait'):'')+'</span></div></details><span class="sr-only" data-reaction-live role="status"></span>';
+ return '<details class="lobby-reactions" data-lobby-reactions><summary aria-label="'+escape(label('roomReactions'))+'" title="'+escape(label('roomReactions'))+'">' + reactionDockIcon + '</summary><div class="lobby-reaction-picker"><strong>'+escape(label('roomReactions'))+'</strong><div class="lobby-reaction-grid">'+Object.entries(lobbyReactions).map(([code,r])=>'<button type="button" data-action="lobby-react" data-id="'+code+'" aria-label="'+escape(label(r.label))+'" title="'+escape(label(r.label))+'" '+(locked?'disabled':'')+'>'+reactionIconMarkup(code)+'</button>').join('')+'</div><span data-reaction-status role="status" class="lobby-reaction-status">'+escape(locked?label('roomReactionWait'):'')+'</span></div></details><span class="sr-only" data-reaction-live role="status"></span>';
 }
 export function lobbyRoom(state,timer,{host=false,label,roomId='',serverNow=Date.now()}={}){
   const {visible,total,overflow}=lobbyModel(state,host,serverNow);
@@ -150,7 +152,7 @@ export function maintainLobbyScene(root,previous){
     if(names&&previous?.dataset.lobbyRoom===current.dataset.lobbyRoom&&previous.querySelector('.lobby-names')?.open)names.open=true;
     if(names)for(const badge of names.querySelectorAll('[data-roster-reaction-deadline]')){
       setTimeout(()=>{if(!badge.isConnected)return;badge.remove();const count=names.querySelector('[data-roster-reactions]'),remaining=names.querySelectorAll('[data-roster-reaction-deadline]').length;
-        if(count){if(remaining)count.textContent='💬 '+remaining;else count.remove()}},Math.max(0,Number(badge.dataset.rosterReactionDeadline)-performance.now()+10));
+        if(count){if(remaining)count.querySelector('[data-roster-reaction-number]').textContent=String(remaining);else count.remove()}},Math.max(0,Number(badge.dataset.rosterReactionDeadline)-performance.now()+10));
     }
     for(const button of current.querySelectorAll('[data-lobby-focus]'))button.addEventListener('click',()=>{current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-focus',{detail:button.dataset.lobbyFocus}));});
     current.querySelector('[data-lobby-quality]')?.addEventListener('click',()=>current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-quality')));
