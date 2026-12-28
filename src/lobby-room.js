@@ -8,6 +8,7 @@ export const lobbyWords = {
   roomMore:['digər oyunçu','diğer oyuncu','სხვა მოთამაშე'],
   roomEdit:['Avatarı və ləqəbi dəyiş','Avatar ve takma adı düzenle','ავატარისა და მეტსახელის შეცვლა'],
   roomEditNotice:['Dəyişdirdiyin ləqəb və görünüş bu otaqdakı oyunçulara görünəcək.','Değiştirdiğin takma ad ve görünüm bu odadaki oyunculara görünür.','შეცვლილი მეტსახელი და გარეგნობა ამ ოთახის მოთამაშეებს გამოუჩნდებათ.'],
+  roomMotion:['Hərəkəti azalt','Hareketi azalt','მოძრაობის შემცირება'],
   roomPeople:['Oyunçuların adları','Oyuncu adları','მოთამაშეთა სახელები'],
   roomEditLocked:['Oyun artıq başlayıb.','Oyun başladı.','თამაში უკვე დაიწყო.'],
   roomNickname:['Otaq üçün ləqəb','Oda takma adı','ოთახის მეტსახელი'],
@@ -101,6 +102,7 @@ export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
     </div>
     <div class="lobby-scene-foot"><span><i aria-hidden="true"></i>${escape(status)}</span>${overflow?`<span class="lobby-overflow" data-lobby-overflow="${overflow}">+${overflow} ${escape(label('roomMore'))}</span>`:''}</div>
     ${namesMarkup(visible,label)}
+    <button type="button" data-lobby-quality class="lobby-quality-toggle" aria-pressed="false">${escape(label('roomMotion'))}</button>
     ${editMarkup(state,label,visible)}
   </section>`;
 }
@@ -121,6 +123,7 @@ export function maintainLobbyScene(root,previous){
     const names=current.querySelector('.lobby-names');
     if(names&&previous?.dataset.lobbyRoom===current.dataset.lobbyRoom&&previous.querySelector('.lobby-names')?.open)names.open=true;
     for(const button of current.querySelectorAll('[data-lobby-focus]'))button.addEventListener('click',()=>{current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-focus',{detail:button.dataset.lobbyFocus}));});
+    current.querySelector('[data-lobby-quality]')?.addEventListener('click',()=>current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-quality')));
     current.toggleAttribute('data-hidden',document.hidden);
     current.toggleAttribute('data-save-data',navigator.connection?.saveData===true);
   }

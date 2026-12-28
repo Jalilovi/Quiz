@@ -101,11 +101,12 @@ class LoungeView{
     this.mode=mode;this.key=key;this.state=state;this.closed=false;this.failed=false;this.ready=false;
     this.reduce=matchMedia('(prefers-reduced-motion: reduce)');
     this.savedata=navigator.connection?.saveData===true;
-    this.lowQuality=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;this.frameSamples=[];this.stillMode=false;
+    this.lowQuality=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;this.frameSamples=[];this.stillMode=false;this.manualStill=false;
     this.viewport=document.createElement('div');this.viewport.className='lobby-gl-view';
     this.viewport.setAttribute('aria-hidden','true');this.viewport.dataset.scene3d=mode;
     this.labelLayer=document.createElement('div');this.labelLayer.className='lobby-world-names';this.labels=new Map();this.viewport.append(this.labelLayer);
     this.viewport.addEventListener('lobby-focus',e=>{this.focusId=e.detail;this.labelsDirty=true;this.invalidate()});
+    this.viewport.addEventListener('lobby-quality',()=>{if(this.manualStill||this.stillMode){this.manualStill=false;this.stillMode=false;this.frameSamples=[];}else this.manualStill=true;this.resize();this.updateQualityButton();this.invalidate()});
     this.scene=new THREE.Scene();
     this.scene.background=mode==='room'?new THREE.Color(0x3e3549):null;
     this.motionAssets=new Map();this.seatMotionAssets=new Map();this.seatLoads=new Map();this.walkers=new Map();this.gearCache=new Map();this.actorGear=new Map();this.slots=new Map();
@@ -134,7 +135,7 @@ class LoungeView{
       this.resizeObserver.observe(this.viewport);
       this.visibility=()=>{if(document.hidden){cancelAnimationFrame(this.frame);this.frame=0}else this.invalidate()};
       document.addEventListener('visibilitychange',this.visibility);
-      this.motion=()=>{if(!this.reduce.matches){this.loadMotion();for(const o of this.elements??[])if(o.seated)this.ensureSeatMotion(o.key)}this.invalidate()};
+      this.motion=()=>{if(!this.reduce.matches){this.loadMotion();for(const o of this.elements??[])if(o.seated)this.ensureSeatMotion(o.key)}this.updateQualityButton();this.invalidate()};
       this.reduce.addEventListener('change',this.motion);
       this.resize();this.load();
     }catch(e){this.fail()}
@@ -144,6 +145,7 @@ class LoungeView{
     this.target=target;this.state=state;
     if(!this.failed&&this.viewport.parentNode!==target)target.append(this.viewport);
     target.dataset.sceneStatus=this.failed?'unavailable':this.ready?'ready':'loading';
+    this.updateQualityButton();
     if(this.ready&&!this.failed){this.updateActors();this.updateScreen();this.resize();this.invalidate()}
   }
 
@@ -194,11 +196,16 @@ class LoungeView{
     }catch(e){for(const v of loaded)if(v.status==='fulfilled')release(v.value.scene);this.fail()}
   }
 
+  updateQualityButton(){
+    const button=this.target?.closest('.living-lobby')?.querySelector('[data-lobby-quality]');
+    if(button){button.setAttribute('aria-pressed',String(this.manualStill||this.stillMode||this.reduce.matches||this.savedata));button.disabled=this.reduce.matches||this.savedata;}
+  }
+
   resize(){
     if(!this.renderer||this.closed||this.failed)return;
     const w=Math.max(1,this.viewport.clientWidth),h=Math.max(1,this.viewport.clientHeight);
     this.mobile=w<=520;
-    const pixelRatio=Math.min(devicePixelRatio||1,this.mobile?(this.lowQuality?.8:1.25):1.5);if(this.renderer.getPixelRatio()!==pixelRatio)this.renderer.setPixelRatio(pixelRatio);
+    const pixelRatio=Math.min(devicePixelRatio||1,this.mobile?(this.stillMode||this.manualStill?.65:this.lowQuality?.8:1.25):1.5);if(this.renderer.getPixelRatio()!==pixelRatio)this.renderer.setPixelRatio(pixelRatio);
     if(w!==this.width||h!==this.height){this.renderer.setSize(w,h,false);this.width=w;this.height=h;}
     const aspect=w/h;
     if(this.mode==='room'){
@@ -242,11 +249,11 @@ class LoungeView{
     }).catch(()=>{if(!this.closed){this.target.dataset.avatarLoad='partial'}});
   }
   deferMotion(){
-    if(this.motionDeferred||this.closed||this.failed||this.reduce.matches||this.savedata)return;
+    if(this.motionDeferred||this.closed||this.failed||this.reduce.matches||this.savedata||this.stillMode||this.manualStill)return;
     this.motionDeferred=true;setTimeout(()=>{this.motionDeferred=false;if(!this.closed&&!this.failed)this.loadMotion()},350);
   }
   loadMotion(){
-    if(this.mode!=='room'||!this.motionLoads||this.closed||this.failed||this.reduce.matches||this.savedata)return;
+    if(this.mode!=='room'||!this.motionLoads||this.closed||this.failed||this.reduce.matches||this.savedata||this.stillMode||this.manualStill)return;
     for(const o of this.elements??[]){
       if(!this.groups.has(o.key+(o.seated?'-sit':'')))continue;
       if(o.seated){this.ensureSeatMotion(o.key);continue;}
@@ -370,7 +377,7 @@ class LoungeView{
   draw(t){
     this.frame=0;
     if(this.closed||this.failed||!this.ready||document.hidden)return;
-    let animated=!this.reduce.matches&&!this.savedata&&!this.stillMode;
+    let animated=!this.reduce.matches&&!this.savedata&&!this.stillMode&&!this.manualStill;
     if(animated&&this.mobile&&this.lastDraw&&t-this.lastDraw<(this.lowQuality?42:32)){this.invalidate();return}
     if(animated&&this.mobile&&this.lastDraw){
       const gap=t-this.lastDraw;
@@ -378,12 +385,12 @@ class LoungeView{
       if(this.frameSamples.length>=12){
         const sorted=[...this.frameSamples].sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1],median=sorted[Math.floor(sorted.length/2)];
         if(!this.lowQuality&&p95>46&&median>34){this.lowQuality=true;this.frameSamples=[];this.resize()}
-        else if(this.lowQuality&&p95>78&&(median>52||sorted.filter(n=>n>72).length>=3)){this.stillMode=true;animated=false;this.frameSamples=[]}
+        else if(this.lowQuality&&(p95>150||p95>78&&(median>52||sorted.filter(n=>n>72).length>=3))){this.stillMode=true;animated=false;this.frameSamples=[];this.updateQualityButton();this.resize()}
         else this.frameSamples.shift();
       }
     }
     const age=Math.max(0,t-this.powerAt),power=animated?Math.min(1,age/540):1;
-    this.viewport.dataset.frameInterval=String(this.lastDraw?Math.round(t-this.lastDraw):0);this.lastDraw=t;this.viewport.dataset.quality=this.reduce.matches?'reduced-motion':this.savedata?'data-saver':this.stillMode?'adaptive-static':this.lowQuality?'adaptive-low':'normal';
+    this.viewport.dataset.frameInterval=String(this.lastDraw?Math.round(t-this.lastDraw):0);this.lastDraw=t;this.viewport.dataset.quality=this.reduce.matches?'reduced-motion':this.savedata?'data-saver':this.manualStill?'manual-static':this.stillMode?'adaptive-static':this.lowQuality?'adaptive-low':'normal';
     const dummy=new THREE.Object3D(),counts=new Map([...this.groups?.keys()??[]].map(k=>[k,0]));
     const elapsed=this.previousDraw?Math.min(.08,(t-this.previousDraw)/1000):.016;this.previousDraw=t;
     if(this.groups){

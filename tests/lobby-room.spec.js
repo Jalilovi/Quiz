@@ -292,3 +292,15 @@ test('cold lobby first usable count and progressive real-mesh arrival',async({pa
  expect(assets.filter(e=>e.file.endsWith('-walk.glb')||e.file.endsWith('-sit-idle.glb'))).toHaveLength(0);expect(errors).toEqual([]);
  await page.screenshot({path:testInfo.outputPath('startup-50.png')});await cdp.detach();
 });
+
+ test('sustained severe frame pressure stops animation while controls and room updates remain responsive',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'no-preference',colorScheme:'dark'});let total=50;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total,actors:roster(50).map((r,i)=>({...r,self:i===0}))}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view'),toggle=page.locator('[data-lobby-quality]');await expect(stage).toHaveAttribute('data-rendered-actors','50',{timeout:25000});
+ await page.evaluate(()=>{window.__severeTimer=setInterval(()=>{const start=performance.now();while(performance.now()-start<110){}},145)});
+ try{await expect(stage).toHaveAttribute('data-quality','adaptive-static',{timeout:15000})}finally{await page.evaluate(()=>clearInterval(window.__severeTimer))}
+ await expect(stage).toHaveAttribute('data-moving-actors','0');await expect(stage).toHaveAttribute('data-breathing-actors','0');await expect(stage).toHaveAttribute('data-pixel-ratio','0.65');await expect(toggle).toHaveAttribute('aria-pressed','true');
+ const start=Date.now();await page.locator('.lobby-names summary').click();await expect(page.locator('.lobby-names')).toHaveAttribute('open','');expect(Date.now()-start).toBeLessThan(2000);
+ total=52;await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','52');await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','2');await expect(stage).toHaveAttribute('data-rendered-actors','50');
+ expect(errors).toEqual([]);
+ });
