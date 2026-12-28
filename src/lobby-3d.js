@@ -6,32 +6,32 @@ const MODEL_KEYS=['kairo','velis','raven','lynx','orion','zyne'];
 const WALK_SPEED={kairo:.49,velis:.80,raven:.50,lynx:.63,orion:.17,zyne:.53};
 const HEIGHT=1.54, CAP=50;
 const stationary=[
-  [0,.5,.63,Math.PI],[-1.30,.5,.63,Math.PI],[1.30,.5,.63,Math.PI]
+  [0,.5,1.48,Math.PI],[-1.30,.5,1.48,Math.PI],[1.30,.5,1.48,Math.PI]
 ];
 const sparse=[
-  [-2.91,.08,1.48,.35],[2.91,.08,1.48,-.52],
+  [-3.15,.08,2.33,.35],[3.15,.08,2.33,-.52],
   [-3.15,.08,-.15,1.13],[3.15,.08,-.25,-1.13],
   [-2.75,.08,-2.12,2.01],[2.88,.08,-2.02,-1.75],
-  [-3.70,.08,-2.30,.61],[3.70,.08,-2.42,-.52],[-1.75,.08,2.85,.65]
+  [-3.70,.08,-2.30,.61],[3.70,.08,-2.42,-.52],[-1.75,.08,3.70,.65]
 ];
 const dense=[];
 for(let row=0;row<6;row++){
-  const z=[-2.75,-1.45,-.20,1.10,2.35,3.55][row];
+  const z=[-3.05,-1.55,-.20,1.35,3.0,4.60][row];
   // The side cabinet occupies the far outside at z~-1.8.
   for(const x of [-3.10,3.10,-4.55,4.55,-5.8,5.8]){
     if((row===1||row===5)&&Math.abs(x)>5)continue; // side cabinet gap and frustum edge
     dense.push([x,.08,z,x>0?-1.08:1.08]);
   }
 }
-for(const z of [2.68,4.05])for(const x of [-2.80,-1.40,0,1.40,2.80])dense.push([x,.08,z,Math.PI+(x>0?.28:-.28)]);
-for(const x of [-.85,.85])dense.push([x,.08,5.28,Math.PI]);
+for(const z of [3.65,5.15])for(const x of [-2.80,-1.40,0,1.40,2.80])dense.push([x,.08,z,Math.PI+(x>0?.28:-.28)]);
+for(const x of [-.85,.85])dense.push([x,.08,6.45,Math.PI]);
 for(const x of [-1.7,0,1.7])dense.push([x,.08,-3.0,x>0?-.4:.4]);
 
 export function avatarLayout(count){
   const n=Math.max(0,Math.min(CAP,Math.trunc(count)||0));
   return Array.from({length:n},(_,i)=>{
     const [x,y,z,yaw]=i<3?stationary[i]:(n<=12?sparse:dense)[i-3];
-    return {x,y,z,yaw,seated:i<3,height:HEIGHT};
+    return {x,y:i<3?y:(Math.abs(x)<3.02&&z>-2.30&&z<2.81?.065:.012),z,yaw,seated:i<3,height:HEIGHT};
   });
 }
 
@@ -119,7 +119,7 @@ class LoungeView{
       }
     }
     this.camera=mode==='room'?new THREE.PerspectiveCamera(70,1,.05,80):new THREE.OrthographicCamera(-2.3,2.3,1.3,-1.3,.1,50);
-    if(mode==='room'){this.camera.position.set(0,7.35,8.62);this.camera.lookAt(0,.85,-.2)}
+    if(mode==='room'){this.camera.position.set(0,4.30,13.40);this.camera.lookAt(0,4.03,-4.30)}
     else{this.camera.position.set(0,0,9);this.camera.lookAt(0,0,0)}
     this.attach(target,state);
     try{
@@ -152,7 +152,8 @@ class LoungeView{
 
     // GitHub Pages serves this app below /Quiz/; use the document's own directory, not origin root.
     const url=assetUrl;
-    const files=this.mode==='room'?['lounge-room','lounge-tv',...MODEL_KEYS,...MODEL_KEYS.map(k=>k+'-sit')]:['lounge-tv'];
+    const files=this.mode==='room'?['lounge-room','lounge-tv']:['lounge-tv'];
+    const manifest=this.mode==='room'?fetch(assetUrl('motion-manifest.json')).then(r=>{if(!r.ok)throw Error('Room manifest missing');return r.json()}).catch(()=>null):null;
     const loaded=await Promise.allSettled(files.map(name=>loader.loadAsync(url(name+'.glb'))));
     if(this.closed||this.failed||loaded.some(v=>v.status==='rejected')){
       for(const v of loaded)if(v.status==='fulfilled')release(v.value.scene);
@@ -161,21 +162,12 @@ class LoungeView{
     try{
       let tv;
       if(this.mode==='room'){
-        const response=await fetch(assetUrl('motion-manifest.json'));if(!response.ok)throw Error('Room asset manifest missing');
-        this.meta=Object.fromEntries((await response.json()).map(a=>[a.key,a]));
+        const metadata=await manifest;if(!Array.isArray(metadata))throw Error('Room manifest missing');this.meta=Object.fromEntries(metadata.map(a=>[a.key,a]));
         if(this.closed||this.failed){for(const v of loaded)if(v.status==='fulfilled')release(v.value.scene);return;}
-        loaded[0].value.scene.traverse(o=>{if(o.isMesh){o.castShadow=!/Ceiling|cove/i.test(o.name);o.receiveShadow=true;if(o.material?.color&&/Deep violet|Mulberry/i.test(o.name))o.material.color.lerp(new THREE.Color(0x887d9b),.11)}});
+        loaded[0].value.scene.traverse(o=>{if(o.isMesh){const wall=/Endless.*wall.*gradient/i.test(o.name);o.castShadow=!wall&&!/Ceiling|cove/i.test(o.name);o.receiveShadow=!wall;if(o.material?.color&&/Deep violet|Mulberry/i.test(o.name))o.material.color.lerp(new THREE.Color(0x887d9b),.11)}});
         this.scene.add(loaded[0].value.scene);
         tv=loaded[1].value.scene;tv.traverse(o=>{if(o.isMesh&&o.name!=='TV_DISPLAY_DYNAMIC'){o.castShadow=true;o.receiveShadow=true}});this.scene.add(tv);
-        this.groups=new Map();
-        for(let i=0;i<MODEL_KEYS.length*2;i++){
-          const src=loaded[i+2].value.scene;
-          const m=meshFrom(src),key=MODEL_KEYS[i%MODEL_KEYS.length]+(i>=MODEL_KEYS.length?'-sit':'');
-          const batch=new THREE.InstancedMesh(m.geometry,m.material,CAP);
-          batch.count=0;batch.name=key+'_instances';batch.frustumCulled=false;batch.receiveShadow=true;
-          this.scene.add(batch);this.groups.set(key,batch);
-          release(src);
-        }
+        this.groups=new Map();this.groupLoads=new Map();this.motionLoads=new Map();
         const geo=new THREE.PlaneGeometry(.92,.92);geo.rotateX(-Math.PI/2);
         const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;
         const ctx=canvas.getContext('2d');const gradient=ctx.createRadialGradient(32,32,4,32,32,31);
@@ -198,7 +190,7 @@ class LoungeView{
       if(this.staticShadow){if(this.mobile)this.staticShadow.shadow.mapSize.set(512,512);this.renderer.shadowMap.needsUpdate=true}
       this.powerAt=performance.now();this.ready=true;this.target.dataset.sceneStatus='ready';
       this.updateActors();this.updateScreen();this.resize();this.invalidate();
-      if(this.mode==='room'&&!this.reduce.matches&&!this.savedata)this.loadMotion();
+      if(this.mode==='room'&&!this.reduce.matches&&!this.savedata)this.deferMotion();
     }catch(e){for(const v of loaded)if(v.status==='fulfilled')release(v.value.scene);this.fail()}
   }
 
@@ -211,22 +203,21 @@ class LoungeView{
     const aspect=w/h;
     if(this.mode==='room'){
       this.camera.aspect=aspect;
-      const sparse=this.state.actors.length<=12,targetY=sparse?1.10:.85,ref=1.4;
-      const base=sparse?47:66;
-      this.camera.position.set(0,sparse?6.3:7.35,sparse?7.2:8.62);
-      this.camera.lookAt(0,targetY,-.2);this.camera.updateMatrixWorld(true);
-      // Fit conservative real actor extents (including tails, antlers and walk drift)
-      // into the view. Furniture remains equal scale; only the physical camera lens changes.
-      let slope=0;
+      const sparse=this.state.actors.length<=12;
+      const shift=.17*aspect,verticalOffset=2*shift;
+      this.camera.position.set(0,4.30,sparse?11.5:13.40);
+      this.camera.lookAt(0,4.03,-4.30);this.camera.updateMatrixWorld(true);
+      // Rectilinear perspective with vertical lens shift; preserve a straight TV.
+      let slope=(sparse?.60:.72)/aspect;
       for(const o of this.elements??[]){
         const r=o.seated?.61:.72;
         for(const x of [o.x-r,o.x+r])for(const z of [o.z-r,o.z+r])for(const y of [o.y,o.y+1.64]){
-          const v=new THREE.Vector3(x,y,z).applyMatrix4(this.camera.matrixWorldInverse);
-          const depth=Math.max(.3,-v.z);slope=Math.max(slope,Math.abs(v.x)/(depth*aspect),Math.abs(v.y)/depth);
+          const v=new THREE.Vector3(x,y,z).applyMatrix4(this.camera.matrixWorldInverse),depth=Math.max(.3,-v.z);
+          slope=Math.max(slope,Math.abs(v.x)/(depth*aspect*.94),Math.abs(v.y)/(depth*(v.y<0?.94+verticalOffset:Math.max(.1,.94-verticalOffset))));
         }
       }
-      const normal=aspect<ref?THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(base)/2)*ref/aspect)):base;
-      const fit=THREE.MathUtils.radToDeg(2*Math.atan(slope/.95));this.camera.fov=Math.min(110,Math.max(normal,fit));
+      this.camera.fov=Math.min(95,THREE.MathUtils.radToDeg(2*Math.atan(slope)));
+      this.camera.setViewOffset(w,h,0,h*shift,w,h);
     }else{
       const halfW=2.08,halfH=Math.max(1.16,halfW/aspect);
       this.camera.left=-halfH*aspect;this.camera.right=halfH*aspect;this.camera.top=halfH;this.camera.bottom=-halfH;
@@ -239,19 +230,31 @@ class LoungeView{
     this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);this.labelsDirty=true;this.invalidate();
   }
 
-  async loadMotion(){
-    if(this.mode!=='room'||this.motionLoading||this.motionAssets.size||this.closed||this.failed||this.reduce.matches||this.savedata)return;
-    this.motionLoading=true;
-    const loader=new GLTFLoader();
-    const results=await Promise.allSettled(MODEL_KEYS.map(k=>loader.loadAsync(assetUrl(k+'-walk.glb'))));
-    if(this.closed||this.failed){for(const r of results)if(r.status==='fulfilled')release(r.value.scene);return}
-    for(let i=0;i<results.length;i++){
-      const r=results[i];if(r.status==='fulfilled'&&r.value.animations.some(a=>a.name==='LobbyWalk'))this.motionAssets.set(MODEL_KEYS[i],r.value);
-      else if(r.status==='fulfilled')release(r.value.scene);
-    }
-    this.viewport.dataset.motionClips=String(this.motionAssets.size);this.invalidate();
+  ensureGroup(key){
+    if(this.closed||this.failed||this.groups.has(key)||this.groupLoads.has(key))return;
+    const promise=new GLTFLoader().loadAsync(assetUrl(key+'.glb'));
+    this.groupLoads.set(key,promise);
+    promise.then(asset=>{
+      if(this.closed||this.failed){release(asset.scene);return;}
+      const m=meshFrom(asset.scene),batch=new THREE.InstancedMesh(m.geometry,m.material,CAP);
+      batch.count=0;batch.name=key+'_instances';batch.frustumCulled=false;batch.receiveShadow=true;this.scene.add(batch);this.groups.set(key,batch);
+      release(asset.scene);this.labelsDirty=true;this.invalidate();this.deferMotion();
+    }).catch(()=>{if(!this.closed){this.target.dataset.avatarLoad='partial'}});
   }
-
+  deferMotion(){
+    if(this.motionDeferred||this.closed||this.failed||this.reduce.matches||this.savedata)return;
+    this.motionDeferred=true;setTimeout(()=>{this.motionDeferred=false;if(!this.closed&&!this.failed)this.loadMotion()},350);
+  }
+  loadMotion(){
+    if(this.mode!=='room'||!this.motionLoads||this.closed||this.failed||this.reduce.matches||this.savedata)return;
+    for(const o of this.elements??[]){
+      if(!this.groups.has(o.key+(o.seated?'-sit':'')))continue;
+      if(o.seated){this.ensureSeatMotion(o.key);continue;}
+      const key=o.key;if(this.motionLoads.has(key)||this.motionAssets.has(key))continue;
+      const promise=new GLTFLoader().loadAsync(assetUrl(key+'-walk.glb'));this.motionLoads.set(key,promise);
+      promise.then(asset=>{if(this.closed||this.failed){release(asset.scene);return}if(asset.animations.some(a=>a.name==='LobbyWalk')){this.motionAssets.set(key,asset);this.viewport.dataset.motionClips=String(this.motionAssets.size);this.invalidate()}else release(asset.scene)}).catch(()=>{});
+    }
+  }
   ensureSeatMotion(key){
     if(this.closed||this.failed||this.reduce.matches||this.savedata||this.seatMotionAssets.has(key)||this.seatLoads.has(key))return;
     const promise=new GLTFLoader().loadAsync(assetUrl(key+'-sit-idle.glb'));
@@ -277,7 +280,7 @@ class LoungeView{
     this.elements=actors.map(actor=>{
       const i=next.get(actor.id),pos=layout[i];return {...pos,key:actor.key,i,id:actor.id,name:actor.name,self:actor.self,look:actor.look,y:pos.seated?(this.meta[actor.key]?.seatOffset??.5):pos.y}
     });
-    for(const o of this.elements){const near=Math.min(2,...this.elements.filter(q=>q.id!==o.id).map(q=>Math.hypot(q.x-o.x,q.z-o.z)));o.drift=Math.max(.035,Math.min(.16,(near-1.04)/3));if(o.seated)this.ensureSeatMotion(o.key)}
+    for(const o of this.elements){const near=Math.min(2,...this.elements.filter(q=>q.id!==o.id).map(q=>Math.hypot(q.x-o.x,q.z-o.z)));o.drift=Math.max(.035,Math.min(.16,(near-1.04)/3));this.ensureGroup(o.key+(o.seated?'-sit':''))}this.deferMotion();
     const all=new Set(actors.map(o=>o.id));
     for(const [id,walker] of this.walkers)if(!all.has(id)){this.removeWalker(walker);this.walkers.delete(id)}
     for(const [id,gear] of this.actorGear)if(!all.has(id)){gear.group.removeFromParent();this.actorGear.delete(id)}
@@ -285,7 +288,7 @@ class LoungeView{
     for(const [id,tag] of this.labels){if(!current.has(id)){tag.remove();this.labels.delete(id)}}
     for(const o of actors){if(!o.name)continue;
       let tag=this.labels.get(o.id);
-      if(!tag){tag=document.createElement('span');tag.className='lobby-world-name';this.labels.set(o.id,tag);this.labelLayer.append(tag)}
+      if(!tag){tag=document.createElement('span');tag.className='lobby-world-name';tag.style.visibility='hidden';this.labels.set(o.id,tag);this.labelLayer.append(tag)}
       tag.toggleAttribute('data-self',o.self===true);
       if(tag.dataset.fullName!==o.name){tag.dataset.fullName=o.name;tag.title=o.name;tag.textContent=Array.from(o.name).slice(0,12).join('')+(Array.from(o.name).length>12?'…':'')}
     }
@@ -375,7 +378,7 @@ class LoungeView{
       if(this.frameSamples.length>=12){
         const sorted=[...this.frameSamples].sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1],median=sorted[Math.floor(sorted.length/2)];
         if(!this.lowQuality&&p95>46&&median>34){this.lowQuality=true;this.frameSamples=[];this.resize()}
-        else if(this.lowQuality&&p95>90&&median>65){this.stillMode=true;animated=false;this.frameSamples=[]}
+        else if(this.lowQuality&&p95>78&&(median>52||sorted.filter(n=>n>72).length>=3)){this.stillMode=true;animated=false;this.frameSamples=[]}
         else this.frameSamples.shift();
       }
     }
@@ -384,7 +387,7 @@ class LoungeView{
     const dummy=new THREE.Object3D(),counts=new Map([...this.groups?.keys()??[]].map(k=>[k,0]));
     const elapsed=this.previousDraw?Math.min(.08,(t-this.previousDraw)/1000):.016;this.previousDraw=t;
     if(this.groups){
-      let shadows=0,movers=0;const labels=[],heads=[];
+      let shadows=0,movers=0,drawn=0;const labels=[],heads=[];
       const desired=animated?[...this.elements.filter(o=>!o.seated&&this.motionAssets.has(o.key))]:[];
       const activeCap=this.mobile?(this.lowQuality?3:6):12;
       const turnLength=8500,epoch=Math.floor(age/turnLength),phase=(age%turnLength)/turnLength;
@@ -402,7 +405,7 @@ class LoungeView{
       const projectLabels=this.labelsDirty||!animated||t-(this.lastLabelAt??0)>(this.mobile?82:45);
       for(const o of this.elements??[]){
         const key=o.key+(o.seated?'-sit':'');
-        const group=this.groups.get(key);if(!group)continue;
+        const group=this.groups.get(key);if(!group){const tag=this.labels.get(o.id);if(tag)tag.style.visibility='hidden';continue;}drawn++;
         let walker=this.walkers.get(o.id);
         if(walker&&(walker.key!==o.key||walker.seated!==o.seated)){this.removeWalker(walker);this.walkers.delete(o.id);walker=null}
         if(ids.has(o.id)&&!walker){walker=this.makeWalker(o);if(walker)this.walkers.set(o.id,walker)}
@@ -433,7 +436,7 @@ class LoungeView{
           }else this.labels.get(o.id)?.style.setProperty('visibility','hidden');
         }
         if(!o.seated){
-          dummy.position.set(o.x+dx,.085,o.z+dz);dummy.rotation.set(0,0,0);dummy.scale.set(1.12,1,.76);dummy.updateMatrix();
+          dummy.position.set(o.x+dx,o.y+.004,o.z+dz);dummy.rotation.set(0,0,0);dummy.scale.set(1.12,1,.76);dummy.updateMatrix();
           this.shadows.setMatrixAt(shadows++,dummy.matrix);
         }
       }
@@ -462,6 +465,7 @@ class LoungeView{
         }
         this.viewport.dataset.visibleTags=String(visible);this.lastLabelAt=t;this.labelsDirty=false;
       }
+      this.viewport.dataset.renderedActors=String(drawn);
       this.viewport.dataset.movingActors=String(movers);this.viewport.dataset.skinnedActors=String(movers);this.viewport.dataset.breathingActors=String(breathing);this.viewport.dataset.paletteCount=String(this.elements.filter(o=>o.look?.fur||o.look?.eye).length);this.viewport.dataset.gearCount=String([...this.actorGear.values()].filter(g=>g.group.visible).length);
     }
     if(this.screen)this.screen.scale.y=this.screenBaseY*(.025+.975*Math.min(1,power*2));

@@ -41,6 +41,7 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
  await expect(page.locator('.seat-middle[data-self]')).toHaveCount(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-actor-count','50');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered-actors','50',{timeout:22000});
  await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-nickname-count','50');
  await expect(page.locator('.lobby-world-name')).toHaveCount(50);
  const metrics=await page.locator('.lobby-gl-view').evaluate(el=>({
@@ -229,7 +230,7 @@ test('50 participants under simulated mobile CPU pressure retain truthful count 
  await page.goto('/Quiz/#/room/'+room);
  const stage=page.locator('.lobby-gl-view');
  await expect(stage).toHaveAttribute('data-rendered','true',{timeout:25000});
- await expect(stage).toHaveAttribute('data-actor-count','50');
+ await expect(stage).toHaveAttribute('data-actor-count','50');await expect(stage).toHaveAttribute('data-rendered-actors','50',{timeout:22000});
  const session=await page.context().newCDPSession(page);await session.send('Emulation.setCPUThrottlingRate',{rate:4});
  const samples=await stage.evaluate(el=>new Promise(resolve=>{
   const frames=[];const obs=new MutationObserver(()=>{const n=Number(el.dataset.frameInterval);if(n>0)frames.push(n)});
@@ -276,4 +277,18 @@ test('lobby edit saves entered name, species and palette/gear then closes before
  starts=Date.now()+4200;await expect(page.locator('[data-lobby-edit]')).toHaveCount(0,{timeout:8000});
  await expect(page.getByText(question.text)).toBeVisible({timeout:10000});
  expect(consoleErrors).toEqual([]);expect(errors).toEqual([]);
+});
+
+// Transfer profile: 20 Mbit/s downstream, 40ms RTT; mock session data.
+test('cold lobby first usable count and progressive real-mesh arrival',async({page},testInfo)=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:50,actors:roster(50).map((r,i)=>({...r,self:i===0}))}}:undefined,'tr');
+ const cdp=await page.context().newCDPSession(page);await cdp.send('Network.enable');await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:40,downloadThroughput:2500000,uploadThroughput:1000000});
+ const start=Date.now();await page.goto('/Quiz/#/room/'+room,{waitUntil:'domcontentloaded'});await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','50');const countMs=Date.now()-start;
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered','true',{timeout:25000});const roomMs=Date.now()-start;
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered-actors','50',{timeout:25000});const fullMs=Date.now()-start;
+ const assets=await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>e.name.includes('/lounge3d/')).map(e=>({file:e.name.split('/').pop(),transfer:e.transferSize,duration:Math.round(e.duration)})));
+ console.log('cold 20Mbps/40ms lobby first count, room frame, 50 drawn:',{countMs,roomMs,fullMs,assets});
+ expect(assets.filter(e=>e.file.endsWith('-walk.glb')||e.file.endsWith('-sit-idle.glb'))).toHaveLength(0);expect(errors).toEqual([]);
+ await page.screenshot({path:testInfo.outputPath('startup-50.png')});await cdp.detach();
 });

@@ -126,6 +126,7 @@ export function maintainLobbyScene(root,previous){
   }
   if(sceneModule){sceneModule.syncLobby3D(root);return}
   if(!root.querySelector('[data-room-viewport],[data-host-viewport]'))return;
+  preloadLobbyFiles(current?['lounge-room','lounge-tv']:['lounge-tv']);
   sceneLoad??=import('./lobby-3d.js').then(module=>{sceneModule=module;return module;}).catch(()=>null);
   sceneLoad.then(module=>{
     if(revision!==sceneRevision)return;
@@ -158,4 +159,19 @@ export function hostTelevision(state,timer,label,roomId=""){
     <div class="lobby-tv-screen ${waiting?'':'lobby-score-screen'}">
     ${counting?`<div class="countdown lobby-tv-count" role="status" aria-label="${escape(label('roomOnAir'))}"><span>${Number(timer.count)||3}</span></div>`:waiting?`<div class="lobby-snow" aria-hidden="true"></div><div class="lobby-signal" aria-hidden="true"><b>Q</b><span>QUIZOO LIVE</span></div>`:`<div class="lobby-screen-score"><div class="lobby-score-head"><h2>${escape(label('roomScoreboard'))}</h2><span>${rows.length} ${escape(label('roomPlayers'))}</span></div>${summary}<ol class="lobby-tv-board">${rowHtml}</ol></div>`}
     </div></div></div>`;
+}
+
+// Start base asset transfer while the lazy Three.js module itself is downloading.
+// No homepage request: this only runs on a real lobby/host route or explicit Join.
+function preloadLobbyFiles(files){
+ if(navigator.connection?.saveData)return;
+ for(const file of files){
+  const href=new URL('lounge3d/'+file+'.glb',document.baseURI).href;
+  if(document.querySelector('link[data-lobby-preload="'+file+'"]'))continue;
+  const link=document.createElement('link');link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';link.href=href;link.dataset.lobbyPreload=file;document.head.append(link);
+ }
+}
+export function preloadLobbyAvatar(avatar){
+ const key=registry[resolveKey(avatar)]?.name;if(!key)return;
+ preloadLobbyFiles(['lounge-room','lounge-tv',key+'-sit']);
 }

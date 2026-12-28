@@ -3,7 +3,7 @@ import {workbench,issue} from "./workbench.js";
 import {quizStudioWords,quizStudioView,parseStudioBackup,studioImportFingerprint,studioImportLimit,normalizeStudioTab} from "./quiz-studio.js";
 import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
-import {lobbyRoom,lobbyWords,maintainLobbyScene,hostTelevision} from "./lobby-room.js";
+import {lobbyRoom,lobbyWords,maintainLobbyScene,hostTelevision,preloadLobbyAvatar} from "./lobby-room.js";
 import "./lobby-room.css";
 import "./arena.css";
 import "./quiz-studio.css";
@@ -3088,6 +3088,7 @@ function saveGuest(e){
 }
 async function joinRoom(e, E = null, t = null, customization = null) {
   if(lobbySceneEnabled&&(!E?.trim()||Array.from(E.trim()).length>60))throw new Error("roomNickname");
+  if(lobbySceneEnabled)preloadLobbyAvatar(t??account.profile?.avatar);
   const a = await rpc(lobbySceneEnabled?"join_lobby":customization ? "join_avatar" : "join", {
     ...(lobbySceneEnabled?{disclose_nickname:true,customization:customization??null}:{}),
     ...(customization ? {customization} : {}),
