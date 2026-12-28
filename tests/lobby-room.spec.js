@@ -17,7 +17,7 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
    if(phase==='question')Object.assign(base,{position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),choice:null});
    if(phase==='question'&&Date.now()>=start)return {...base,question};
    const peers=roster(count);peers[count-1]={...peers[count-1],avatar:'eraser',self:true};
-   return {...base,lobbyScene:{total:count,actors:[peers[count-1],...peers.slice(0,count-1)].slice(0,40)}};
+   return {...base,lobbyScene:{total:count,actors:[peers[count-1],...peers.slice(0,count-1)].slice(0,50)}};
   }
   return undefined;
  },'tr');
@@ -26,21 +26,31 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
  await expect(page.locator('.lobby-actor')).toHaveCount(4);
  await expect(page.locator('.seat-middle[data-self]')).toHaveCount(1);
  await expect(page.locator('.lobby-snow')).toHaveCount(1);
- await expect(page.locator('.living-lobby canvas,.living-lobby [data-cue]')).toHaveCount(0);
+ await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','ready',{timeout:22000});
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered','true',{timeout:22000});
+ await expect(page.locator('.living-lobby canvas')).toHaveCount(1);
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-avatar-height','1.54');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-nickname-count','4');
+ await expect.poll(()=>page.locator('.lobby-world-name').evaluateAll(tags=>tags.filter(t=>getComputedStyle(t).visibility==='visible').length)).toBe(4);
  await page.waitForTimeout(550);
  await page.screenshot({path:testInfo.outputPath('player-4.png')});
  count=75;
  await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','75');
- await expect(page.locator('.lobby-actor')).toHaveCount(40);
- await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','35');
+ await expect(page.locator('.lobby-actor')).toHaveCount(50);
+ await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','25');
  await expect(page.locator('.seat-middle[data-self]')).toHaveCount(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
- const scene=await page.locator('.lobby-set').boundingBox();
- const actors=await page.locator('.lobby-actor').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}}));
- expect(actors.filter(r=>!(r.left>=scene.x-2&&r.right<=scene.x+scene.width+2&&r.bottom<=scene.y+scene.height+2))).toEqual([]);
- const animationCount=await page.locator('.lobby-set').evaluate(el=>el.getAnimations({subtree:true}).length);
- expect(animationCount).toBeLessThanOrEqual(width<=390?15:40);
- if(width===320)expect(animationCount).toBe(0);
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-actor-count','50');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-nickname-count','50');
+ await expect(page.locator('.lobby-world-name')).toHaveCount(50);
+ const metrics=await page.locator('.lobby-gl-view').evaluate(el=>({
+  calls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles),moves:Number(el.dataset.movingActors),pixelRatio:Number(el.dataset.pixelRatio)
+ }));
+ console.log(width+'px real 3D 50 participants',metrics);
+ expect(metrics.calls).toBeGreaterThan(0);expect(metrics.calls).toBeLessThanOrEqual(36);
+ expect(metrics.triangles).toBeGreaterThan(100000);expect(metrics.triangles).toBeLessThanOrEqual(550000);
+ expect(metrics.moves).toBeLessThanOrEqual(width<=390?12:20);
+ if(width===320)expect(metrics.moves).toBe(0);
  await page.screenshot({path:testInfo.outputPath('player-75.png')});
  if(width===390){
   // Headless shell may not emit presentation frames; independent timeout prevents a false hang.
@@ -52,16 +62,16 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
    requestAnimationFrame(tick);
   }));
   const sorted=[...frames].sort((a,b)=>a-b);
-  console.log('390px 40 actors, frame samples=',frames.length,'p95=',frames.length?Math.round(sorted[Math.ceil(sorted.length*.95)-1]):'unavailable','max=',frames.length?Math.round(sorted.at(-1)):'unavailable');
+  console.log('390px 50 actual 3D actors, frame samples=',frames.length,'p95=',frames.length?Math.round(sorted[Math.ceil(sorted.length*.95)-1]):'unavailable','max=',frames.length?Math.round(sorted.at(-1)):'unavailable');
   await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))});
   await expect(page.locator('.living-lobby')).toHaveAttribute('data-hidden','');
-  expect(await page.locator('.lobby-walker').first().evaluate(n=>getComputedStyle(n).animationPlayState)).toBe('paused');
+  await expect(page.locator('.living-lobby canvas')).toHaveCount(1);
   await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))});
   await expect(page.locator('.living-lobby')).not.toHaveAttribute('data-hidden','');
  }
- count=41;
+ count=51;
  await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','1');
- await expect(page.locator('.lobby-actor')).toHaveCount(40);
+ await expect(page.locator('.lobby-actor')).toHaveCount(50);
  armStart=true;
  await expect(page.locator('.lobby-tv-count span')).toHaveText('3',{timeout:7000});
  await page.screenshot({path:testInfo.outputPath('player-3.png')});
@@ -92,6 +102,8 @@ for(const width of [390,1366])test('host presents TV only, countdown then live c
  },'az');
  await page.goto('/Quiz/#/host/'+room);
  await expect(page.locator('.host-lobby-tv')).toBeVisible();
+ await expect(page.locator('[data-host-viewport]')).toHaveAttribute('data-scene-status','ready',{timeout:22000});
+ await expect(page.locator('.host-lobby-tv canvas')).toHaveCount(1);
  await expect(page.locator('.lobby-sofa,.lobby-set,.lobby-actor')).toHaveCount(0);
  await expect(page.locator('.lobby-snow')).toHaveCount(1);
  await expect(page.locator('.pin-display')).toHaveText('012345');
@@ -106,6 +118,7 @@ for(const width of [390,1366])test('host presents TV only, countdown then live c
  await expect(page.locator('.lobby-tv-board [data-status]')).toHaveCount(0);
  await expect(page.getByText(question.text)).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await expect(page.locator('[data-host-viewport]')).toHaveAttribute('data-scene-status','ready');
  await page.screenshot({path:testInfo.outputPath('host-scoreboard.png')});
  phase='intermission';
  await expect(page.locator('.lobby-score-screen [data-status=correct]')).toHaveCount(1);
@@ -117,3 +130,92 @@ for(const width of [390,1366])test('host presents TV only, countdown then live c
  await page.screenshot({path:testInfo.outputPath('host-closed-round.png')});
  expect(errors).toEqual([]);
 })
+
+test('signed-in player must enter room-only nickname on Join, not profile name',async({page})=>{
+ await page.setViewportSize({width:390,height:850});
+ let joinPayload;
+ const errors=await mockSession(page,6,(name,args)=>{
+  if(name==='me')return {role:'teacher',profile:{avatar:'globe',name:'Private Profile Label'}};
+  if(name==='pin')return true;
+  if(name==='join_lobby'){joinPayload=args;return room}
+  if(name==='student_room')return {phase:'lobby',name:'Room Only',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:[{id:'a',avatar:'globe',name:'Room Only',self:true}]}};
+ },'tr');
+ await page.goto('/Quiz/#/');
+ const field=page.locator('input[name=roomNickname]');
+ await expect(field).toBeVisible();await field.fill('Room Only');
+ await page.locator('input[name=pin]').fill('123456');
+ await page.locator('form[data-form=pin] button[type=submit]').click();
+ await expect.poll(()=>joinPayload).toMatchObject({display_name:'Room Only',disclose_nickname:true,room_pin:'123456'});
+ await expect(page.locator('.living-lobby')).toBeVisible();
+ expect(joinPayload.display_name).not.toContain('Private Profile Label');
+ expect(errors).toEqual([]);
+});
+
+test('unavailable WebGL keeps real count and server countdown visible',async({page})=>{
+ await page.setViewportSize({width:390,height:850});
+ await page.addInitScript(()=>{
+   const real=HTMLCanvasElement.prototype.getContext;
+   HTMLCanvasElement.prototype.getContext=function(type,...args){return ['webgl','webgl2','experimental-webgl'].includes(type)?null:real.call(this,type,...args)};
+ });
+ let start=0;
+ const errors=await mockSession(page,10,name=>{
+  if(name!=='student_room')return;
+  const data={name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:[{id:'a',name:'Aylin',avatar:'globe',self:true}]}};
+  if(!start)return {...data,phase:'lobby'};
+  const active=Date.now()>=start;
+  return {...data,phase:'question',position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),choice:null,...(active?{question}: {})};
+ },'tr');
+ await page.goto('/Quiz/#/room/'+room);
+ await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','unavailable');
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','1');
+ await expect(page.locator('.living-lobby canvas')).toHaveCount(0);
+ start=Date.now()+4200;
+ await expect(page.locator('.lobby-tv-count span')).toHaveText('3',{timeout:8000});
+ const c=await page.locator('.lobby-tv-count').evaluate(el=>({width:el.getBoundingClientRect().width,clip:getComputedStyle(el).clipPath}));
+ expect(c.width).toBeGreaterThan(16);expect(c.clip).toBe('none');
+ await expect(page.getByText(question.text)).toBeVisible({timeout:10000});
+ expect(errors).toEqual([]);
+});
+
+test('actual host TV enters with depth and settles front-on',async({page},testInfo)=>{
+ await page.setViewportSize({width:1366,height:850});
+ await page.emulateMedia({reducedMotion:'no-preference',colorScheme:'dark'});
+ const errors=await mockSession(page,6,name=>{
+  if(name==='me')return {role:'teacher',profile:{name:'Owner',avatar:'globe'}};
+  if(name==='host_room')return {title:'Room fixture',pin:'123456',phase:'lobby',scoreVersion:3,total:3,position:0,serverTime:new Date().toISOString(),roster:[],answeredCount:0,report:[]};
+ },'az');
+ await page.addInitScript(()=>{window.__lobbyAngles=[];new MutationObserver(records=>{for(const r of records){if(r.target instanceof HTMLElement&&r.target.matches('.lobby-gl-view'))window.__lobbyAngles.push(Number(r.target.dataset.tvAngle));}}).observe(document,{subtree:true,attributes:true,attributeFilter:['data-tv-angle']})});
+ await page.goto('/Quiz/#/host/'+room);
+ const stage=page.locator('.host-lobby-tv .lobby-gl-view');
+ await expect(stage).toHaveAttribute('data-rendered','true',{timeout:25000});
+ await expect(stage).toHaveAttribute('data-tv-power','1.00',{timeout:4000});
+ await expect(stage).toHaveAttribute('data-tv-angle','0.000');
+ expect(await page.evaluate(()=>window.__lobbyAngles.some(a=>a>.01))).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('host-tv-final.png')});
+ expect(errors).toEqual([]);
+});
+
+
+test('50 participants under simulated mobile CPU pressure retain truthful count and bounded quality',async({page},testInfo)=>{
+ await page.setViewportSize({width:390,height:850});
+ await page.emulateMedia({reducedMotion:'no-preference',colorScheme:'dark'});
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:75,actors:roster(50).map((r,i)=>({...r,self:i===0}))}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);
+ const stage=page.locator('.lobby-gl-view');
+ await expect(stage).toHaveAttribute('data-rendered','true',{timeout:25000});
+ await expect(stage).toHaveAttribute('data-actor-count','50');
+ const session=await page.context().newCDPSession(page);await session.send('Emulation.setCPUThrottlingRate',{rate:4});
+ const samples=await stage.evaluate(el=>new Promise(resolve=>{
+  const frames=[];const obs=new MutationObserver(()=>{const n=Number(el.dataset.frameInterval);if(n>0)frames.push(n)});
+  obs.observe(el,{attributes:true,attributeFilter:['data-frame-interval']});
+  setTimeout(()=>{obs.disconnect();resolve({frames,quality:el.dataset.quality,moves:Number(el.dataset.movingActors),calls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles)})},2200);
+ }));
+ await session.send('Emulation.setCPUThrottlingRate',{rate:1});await session.detach();
+ const sorted=samples.frames.sort((a,b)=>a-b);
+ console.log('390px CPU4x actual draw interval samples',sorted.length,'p95',sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:'unavailable','max',sorted.at(-1),'quality',samples.quality,'moves',samples.moves);
+ expect(samples.moves).toBeLessThanOrEqual(12);expect(samples.calls).toBeLessThanOrEqual(36);expect(samples.triangles).toBeLessThanOrEqual(550000);
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','75');
+ await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','25');
+ await page.screenshot({path:testInfo.outputPath('mobile-cpu4x.png')});
+ expect(errors).toEqual([]);
+});

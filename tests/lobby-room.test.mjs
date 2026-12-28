@@ -2,23 +2,24 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {lobbyModel,lobbyRoom,hostTelevision} from '../src/lobby-room.js';
 const make=n=>Array.from({length:n},(_,i)=>({id:'p'+String(i).padStart(3,'0'),avatar:['globe','lamp','calculator','eraser','book','pen'][i%6],name:'Duplicate'}));
-test('actual players, stable ID, three seats; 40 cap and honest overflow',()=>{
- for(const n of [0,1,3,4,40,41,75]) {
+test('actual players, stable ID, three seats; 50 cap and honest overflow',()=>{
+ for(const n of [0,1,3,4,40,50,51,75]) {
   const state={roster:make(n),phase:'lobby'};
   const m=lobbyModel(state,true);
-  assert.equal(m.visible.length,Math.min(n,40));
+  assert.equal(m.visible.length,Math.min(n,50));
   assert.equal(m.total,n);
-  assert.equal(m.overflow,Math.max(0,n-40));
+  assert.equal(m.overflow,Math.max(0,n-50));
   const html=lobbyRoom(state,null,{host:true,label:k=>k,roomId:'safe'});
-  assert.equal((html.match(/data-lobby-actor=/g)||[]).length,Math.min(n,40));
+  assert.equal((html.match(/data-lobby-actor=/g)||[]).length,Math.min(n,50));
   assert.equal((html.match(/class="lobby-actor lobby-seated/g)||[]).length,Math.min(n,3));
-  assert.equal((html.match(/class="lobby-actor lobby-walker/g)||[]).length,Math.max(0,Math.min(n,40)-3));
-  assert.doesNotMatch(html,/data-cue|data-look|glb|canvas|Duplicate/);
+  assert.equal((html.match(/class="lobby-actor lobby-walker/g)||[]).length,Math.max(0,Math.min(n,50)-3));
+  assert.doesNotMatch(html,/data-cue|data-look|glb|canvas/);
+  assert.equal((html.match(/data-model=/g)||[]).length,Math.min(n,50));
  }
- const peers=make(41); peers[40].self=true;
- const state={avatar:'pen',name:'<img onerror=x>',lobbyScene:{total:41,actors:peers.slice(1)},phase:'lobby'};
+ const peers=make(51); peers[50].self=true;
+ const state={avatar:'pen',name:'<img onerror=x>',lobbyScene:{total:51,actors:peers.slice(1)},phase:'lobby'};
  const m=lobbyModel(state);
- assert.equal(m.visible[0].id,'p040');assert.equal(m.overflow,1);
+ assert.equal(m.visible[0].id,'p050');assert.equal(m.overflow,1);
  assert.match(lobbyRoom(state,null,{label:k=>k}),/&lt;img onerror=x&gt;/);
  assert.equal(lobbyModel({avatar:'book'}).total,null);
  assert.equal(lobbyModel({avatar:'book'}).visible[0].self,true);
@@ -42,4 +43,13 @@ test('host TV never shows stale active-round correctness or response time',()=>{
  const closed=hostTelevision({phase:'intermission',scoreboard:[row]},null,k=>k);
  assert.match(closed,/data-status="correct"/);
  assert.match(closed,/2\.40 s/);
+});
+
+test('public nickname is escaped and actor identity remains distinct',()=>{
+ const rows=[{id:'a',avatar:'kairo',name:'<img onerror=x>',self:true},{id:'b',avatar:'velis',name:'<img onerror=x>'}];
+ const h=lobbyRoom({phase:'lobby',lobbyScene:{total:2,actors:rows}},null,{label:k=>k,roomId:'safe'});
+ assert.match(h,/data-model="kairo"/);assert.match(h,/data-model="velis"/);
+ assert.match(h,/data-nickname="&lt;img onerror=x&gt;"/);
+ assert.doesNotMatch(h,/<img onerror=x>/);
+ assert.equal((h.match(/data-lobby-actor=/g)||[]).length,2);
 });

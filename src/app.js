@@ -1186,7 +1186,7 @@ function homeView(e) {
      <div class="lineup">${lineup()}</div>
    </div>
    <form data-form="pin"><label for="room-pin">${label("join")}</label>
-   <div class="pin-box"><input id="room-pin" name="pin" aria-label="${label("enterPin")}" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000">
+   ${lobbySceneEnabled&&signedIn()&&account.profile?roomNicknameInput()+roomNicknameNotice():""}<div class="pin-box"><input id="room-pin" name="pin" aria-label="${label("enterPin")}" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000">
    <button type="submit">${label("continue")}</button></div></form>
   </section>
   <div class="paths${v3 && !practiceEnabled?" quiz-paths":""}">
@@ -1292,8 +1292,14 @@ function createRoomView(e) {
   </div>`
   );
 }
+function roomNicknameNotice(){
+  return '<small class="lobby-name-consent">'+escapeHtml(label("roomNicknameConsent"))+'</small>';
+}
+function roomNicknameInput(){
+  return input("roomNickname","roomNickname","",'required maxlength="60" autocomplete="nickname"');
+}
 function profileView(e = {}, E = false, t = null) {
-  const identity=input("name","name",e.name,'required maxlength="60" autocomplete="nickname"')+(E?"":framePicker(e.frame));
+  const identity=input("name","name",e.name,'required maxlength="60" autocomplete="nickname"')+(E?"":framePicker(e.frame))+(lobbySceneEnabled&&(E||pendingPin)?(E?"":roomNicknameInput())+roomNicknameNotice():"");
   return studioForm(E?guestProfile():e,label,E?"guest":"profile",identity)+
     `<div data-profile-history>${t?historyView(t):""}</div>`;
 }
@@ -1896,7 +1902,7 @@ function analysisView(e, E) {
 }
 function hostRoom(e, E, t, a = "") {
   const showLivingLobby=lobbySceneEnabled&&["lobby","question","finished"].includes(e.phase);
-  if(e.phase==="intermission")return competition.pause(e,manual,timerState(e,clockOffset).expired,modeButton(),e.question ? promptMarkup(e.question) : "",lobbySceneEnabled?hostTelevision(e,E,label):"");
+  if(e.phase==="intermission")return competition.pause(e,manual,timerState(e,clockOffset).expired,modeButton(),e.question ? promptMarkup(e.question) : "",lobbySceneEnabled?hostTelevision(e,E,label,routeId):"");
   const n = ["lobby", "question"].includes(e.phase),
     o = e.phase === "finished",
     r = o
@@ -1953,7 +1959,7 @@ function hostRoom(e, E, t, a = "") {
       "host-controls",
     ) +
     card(
-      `${showLivingLobby?hostTelevision(e,E,label):""}<div class="split" ${showLivingLobby&&e.phase==="question"?'hidden':""}><h2 data-rankings tabindex="-1">${label("participants")} · ${e.roster.length}</h2>
+      `${showLivingLobby?hostTelevision(e,E,label,routeId):""}<div class="split" ${showLivingLobby&&e.phase==="question"?'hidden':""}><h2 data-rankings tabindex="-1">${label("participants")} · ${e.roster.length}</h2>
       ${o && e.roster.length ? button("exportResults", "export-results", "secondary") : ""}
       ${o && studioReportHandoffEnabled && /^[0-9a-f-]{36}$/i.test(routeId)?`<a class="button secondary" href="https://studio.quizoo.sezarlabs.com/#/studio-report/${routeId}" target="_blank" rel="noopener noreferrer">${escapeHtml(label("roomStudioReport"))}</a>`:""}
       ${n && e.scoreVersion === 2 ? `<span>${label("connected")} · ${l} / ${label("disconnected")} · ${e.roster.length - l}</span>` : ""}
@@ -3079,7 +3085,9 @@ function saveGuest(e){
   feature=null;
 }
 async function joinRoom(e, E = null, t = null, customization = null) {
-  const a = await rpc(customization ? "join_avatar" : "join", {
+  if(lobbySceneEnabled&&(!E?.trim()||Array.from(E.trim()).length>60))throw new Error("roomNickname");
+  const a = await rpc(lobbySceneEnabled?"join_lobby":customization ? "join_avatar" : "join", {
+    ...(lobbySceneEnabled?{disclose_nickname:true,customization:customization??null}:{}),
     ...(customization ? {customization} : {}),
     room_pin: e,
     display_name: E,
@@ -3091,7 +3099,7 @@ async function joinRoom(e, E = null, t = null, customization = null) {
   }
   (clearPending(), navigate("room/" + a));
 }
-async function checkPin(e) {
+async function checkPin(e,nickname=null) {
   if (!session) {
     try {
       ({ session: session } = await unwrap(supabase?.auth.signInAnonymously()));
@@ -3109,7 +3117,7 @@ async function checkPin(e) {
   }
   signedIn()
     ? account.profile
-      ? await joinRoom(e)
+      ? await joinRoom(e,lobbySceneEnabled?nickname:null)
       : ((pendingPin = e),
         sessionStorage.setItem("quiz-pending-pin", e),
         navigate("profile"))
@@ -3138,7 +3146,7 @@ const forms = {
       );
       await afterSignIn(E.session);
     },
-    pin: async (e) => checkPin(e.pin),
+    pin: async (e) => checkPin(e.pin,e.roomNickname??null),
     localAvatar: async e=>{
       saveGuest(e);
       navigate("");
@@ -3155,7 +3163,7 @@ const forms = {
         avatar_frame: e.frame,
       }),
         await loadAccount(),
-        pendingPin ? await joinRoom(pendingPin) : navigate(landingPage()));
+        pendingPin ? await joinRoom(pendingPin,lobbySceneEnabled?e.roomNickname:null) : navigate(landingPage()));
     },
     login: async (e) => {
       const E = await unwrap(supabase?.auth.signInWithPassword(e));

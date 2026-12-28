@@ -6,6 +6,8 @@ export const lobbyWords = {
   roomOnAir:['Oyun başlayır','Oyun başlıyor','თამაში იწყება'],
   roomPlayers:['oyunçu qoşulub','oyuncu katıldı','მოთამაშე შემოვიდა'],
   roomMore:['digər oyunçu','diğer oyuncu','სხვა მოთამაშე'],
+  roomNickname:['Otaq üçün ləqəb','Oda takma adı','ოთახის მეტსახელი'],
+  roomNicknameConsent:['Qoşulanda otaqdakı digər oyunçular yazdığın ləqəbi görəcəklər. Şəxsi məlumat yazma.','Katıldığında odadaki diğer oyuncular girdiğin takma adı görecek. Kişisel bilgi yazma.','შეერთებისას სხვა მოთამაშეები შენს შეყვანილ მეტსახელს დაინახავენ. არ მიუთითო პირადი ინფორმაცია.'],
   roomYou:['Sən','Sen','შენ'],
   roomEmpty:['İlk oyunçunu gözləyirik','İlk oyuncuyu bekliyoruz','პირველ მოთამაშეს ველოდებით'],
   roomCountUnavailable:['Oyunçu sayı yüklənir','Oyuncu sayısı yükleniyor','მოთამაშეთა რაოდენობა იტვირთება'],
@@ -21,12 +23,12 @@ export const lobbyWords = {
   roomStudioReport:['Studio hesabatını aç','Studio raporunu aç','Studio-ს ანგარიშის გახსნა']
 };
 
-const cap=40;
+const cap=50;
 const validId=id=>typeof id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
 const actorsOf=rows=>{
   const unique=new Map();
   for(const row of Array.isArray(rows)?rows:[]){
-    if(validId(row?.id) && !unique.has(row.id)) unique.set(row.id,{id:row.id,avatar:resolveKey(row.avatar),self:row.self===true});
+    if(validId(row?.id) && !unique.has(row.id)) unique.set(row.id,{id:row.id,avatar:resolveKey(row.avatar),self:row.self===true,name:typeof row.name==='string'?Array.from(row.name.trim()).slice(0,60).join(''):''});
   }
   return [...unique.values()].sort((a,b)=>a.id.localeCompare(b.id));
 };
@@ -36,7 +38,7 @@ export function lobbyModel(state,host=false){
   let total=host?actors.length:safeTotal(state.lobbyScene?.total);
   if(!host && !actors.some(a=>a.self)){
     // An older backend exposes only the player's own avatar. Never invent peers or a total.
-    const self={id:'self',avatar:resolveKey(state.avatar),self:true};
+    const self={id:'self',avatar:resolveKey(state.avatar),self:true,name:typeof state.name==='string'?Array.from(state.name.trim()).slice(0,60).join(''):''};
     actors=[self,...actors.filter(a=>a.id!==self.id)];
     total=null;
   }
@@ -49,23 +51,9 @@ export function lobbyModel(state,host=false){
 }
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const seated=['middle','left','right'];
-function actorMarkup(actor,index,label,count,now=Date.now()){
+function actorMarkup(actor,index,label){
   const seat=seated[index];
-  const key=index-3;
-  const sparse=count<=12;
-  const columns=sparse?Math.min(5,Math.max(1,count-3)):8;
-  const col=key%columns,row=Math.floor(key/columns);
-  const rowCount=Math.min(columns,count-3-row*columns);
-  const x=sparse?50+(col-(rowCount-1)/2)*17:Math.max(9.2,Math.min(90.8,9.2+col*11.65+(row%2===0?-2.1:2.1)+((index*17)%7-3)*.65));
-  const y=sparse?65+row*15:57+row*7.6+((index*7)%5-2)*1.1;
-  const period=6200+(index%5)*460,lag=-((now+(index*947))%period);
-  const stride=(index%2?1:-1)*(sparse?9+index%4:3+index%3);
-  const scale=sparse?1:0.86+row*.042;
-  const style=seat?'':`style="--actor-x:${x}%;--actor-y:${y}%;--period:${period}ms;--phase:${lag}ms;--stride:${stride}px;--depth:${row+10};--actor-scale:${scale}"`;
-  return `<div class="lobby-actor ${seat?'lobby-seated seat-'+seat:'lobby-walker'+(count<=12?' lobby-walker-sparse':'')}" data-lobby-actor="${escape(actor.id)}" ${actor.self?'data-self="true"':''} ${style}>
-    <div class="lobby-character"><img src="${registry[actor.avatar].poster}" alt="" draggable="false" decoding="async" width="512" height="512"></div>
-    ${actor.self?`<i class="lobby-remote" aria-hidden="true"></i><span class="lobby-self">${escape(label('roomYou'))}</span>`:''}
-  </div>`;
+  return `<span class="lobby-actor ${seat?'lobby-seated seat-'+seat:'lobby-walker'}" data-lobby-actor="${escape(actor.id)}" data-model="${escape(registry[actor.avatar].name)}" data-nickname="${escape(actor.name)}" ${actor.self?'data-self="true"':''}></span>`;
 }
 export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
   const {visible,total,overflow}=lobbyModel(state,host);
@@ -75,35 +63,40 @@ export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
   return `<section class="living-lobby" data-lobby-room="${escape(roomId)}" data-lobby-phase="${counting?'countdown':'waiting'}" aria-label="${escape(label('livingRoom'))}">
     <div class="lobby-scene-head"><div><span class="lobby-kicker"><i aria-hidden="true"></i>${escape(label('livingRoom'))}</span><h2>${escape(host?label('livingRoom'):state.name||label('livingRoom'))}</h2></div><span class="lobby-online" role="status" data-lobby-total="${total===null?'unknown':total}">${escape(count)}</span></div>
     <div class="lobby-set" aria-label="${escape(label('roomScreen'))}">
-      <div class="lobby-wall" aria-hidden="true"><div class="lobby-window"><i></i><i></i><i></i></div><i class="lobby-wall-art"></i><div class="lobby-lamp"><i></i></div></div>
-      <div class="lobby-tv"><div class="lobby-tv-top"><span>QUIZOO</span><i aria-hidden="true"></i></div><div class="lobby-tv-screen">
-      ${counting?`<div class="countdown lobby-tv-count" role="status" aria-label="${escape(label('roomOnAir'))}"><span>${Number(timer.count)||3}</span></div>`:`<div class="lobby-snow" aria-hidden="true"></div><div class="lobby-signal" aria-hidden="true"><b>Q</b><span>QUIZOO LIVE</span></div>`}
-      </div><div class="lobby-tv-bottom" aria-hidden="true"><i></i><i></i><i></i></div></div>
-      <div class="lobby-floor" aria-hidden="true"><i class="lobby-rug"></i></div>
-      <div class="lobby-sofa" aria-hidden="true"><div class="lobby-back"><i></i><i></i><i></i></div><div class="lobby-seat"></div><i class="lobby-arm left"></i><i class="lobby-arm right"></i><i class="lobby-sofa-base"></i></div>
-      ${!host&&visible.some(p=>p.self)?`<span class="sr-only">${escape(label("roomSelfSeat"))}</span>`:""}<div class="lobby-actor-layer" aria-hidden="true">${visible.map((p,i)=>actorMarkup(p,i,label,visible.length)).join('')}</div>
+      <div class="lobby-room-viewport" data-room-viewport data-scene-status="loading">
+        <div class="lobby-room-fallback">
+          <strong>${escape(label('livingRoom'))}</strong>
+          <span>${escape(status)}</span>
+        </div>
+      </div>
+      ${counting?`<div class="countdown lobby-tv-count sr-only" role="status" aria-label="${escape(label('roomOnAir'))}"><span>${Number(timer.count)||3}</span></div>`:`<span class="lobby-snow sr-only" aria-hidden="true"></span>`}
+      ${!host&&visible.some(p=>p.self)?`<span class="sr-only">${escape(label("roomSelfSeat"))}</span>`:""}
+      ${visible.some(p=>p.name)?`<ul class="sr-only" aria-label="${escape(label('roomPlayers'))}">${visible.filter(p=>p.name).map(p=>`<li>${escape(p.name)}</li>`).join('')}</ul>`:''}
+      <div class="lobby-actor-layer" aria-hidden="true" hidden>${visible.map((p,i)=>actorMarkup(p,i,label)).join('')}</div>
       ${visible.length===0?`<div class="lobby-empty">${escape(label('roomEmpty'))}</div>`:''}
     </div>
     <div class="lobby-scene-foot"><span><i aria-hidden="true"></i>${escape(status)}</span>${overflow?`<span class="lobby-overflow" data-lobby-overflow="${overflow}">+${overflow} ${escape(label('roomMore'))}</span>`:''}</div>
   </section>`;
 }
-export function maintainLobbyScene(root,previous){
+let sceneModule, sceneLoad, sceneRevision=0;
+export function maintainLobbyScene(root){
+  const revision=++sceneRevision;
   const current=root.querySelector('[data-lobby-room]');
-  if(!current)return;
-  if(previous?.dataset.lobbyRoom===current.dataset.lobbyRoom){
-    // Preserve unchanged actor nodes (identity is room-scoped, not a name).
-    const old=new Map([...previous.querySelectorAll('[data-lobby-actor]')].map(n=>[n.dataset.lobbyActor,n]));
-    for(const next of current.querySelectorAll('[data-lobby-actor]')){
-      const before=old.get(next.dataset.lobbyActor);
-      if(before && before.className===next.className && before.dataset.self===next.dataset.self && before.querySelector('img')?.getAttribute('src')===next.querySelector('img')?.getAttribute('src') && before.getAttribute('style')?.split(';').slice(0,2).join(';')===next.getAttribute('style')?.split(';').slice(0,2).join(';'))next.replaceWith(before);
-    }
-    current.dataset.powered='true';
+  if(current){
+    current.toggleAttribute('data-hidden',document.hidden);
+    current.toggleAttribute('data-save-data',navigator.connection?.saveData===true);
   }
-  current.toggleAttribute('data-hidden',typeof document!=='undefined' && document.hidden);
-  current.toggleAttribute('data-save-data',navigator.connection?.saveData===true);
+  if(sceneModule){sceneModule.syncLobby3D(root);return}
+  if(!root.querySelector('[data-room-viewport],[data-host-viewport]'))return;
+  sceneLoad??=import('./lobby-3d.js').then(module=>{sceneModule=module;return module;}).catch(()=>null);
+  sceneLoad.then(module=>{
+    if(revision!==sceneRevision)return;
+    if(module)module.syncLobby3D(root);
+    else root.querySelectorAll('[data-room-viewport],[data-host-viewport]').forEach(node=>node.dataset.sceneStatus='unavailable');
+  });
 }
 
-export function hostTelevision(state,timer,label){
+export function hostTelevision(state,timer,label,roomId=""){
   const counting=state.phase==='question'&&timer?.countdown===true;
   const waiting=state.phase==='lobby'||counting;
   const closed=state.phase==='intermission';
@@ -123,7 +116,8 @@ export function hostTelevision(state,timer,label){
     const correctness=closedStatus?`<small data-status="${closedStatus}">${escape(label(closedStatus))} · +${fmt(r.points)}${known(r.responseMs)===null?'':` · ${(r.responseMs/1000).toFixed(2)} s`}</small>`:!closed&&typeof r.answered==='boolean'?`<small>${escape(label(r.answered?'roomAnswered':'roomWaitingAnswer'))}</small>`:'';
     return `<li data-tv-rank="${rank}"><b>${rank}</b><div><strong>${escape(r.name)}</strong>${correctness}</div><b>${score===null?'—':score}</b></li>`;
   }).join('');
-  return `<div class="host-lobby-tv" data-host-tv="${waiting?'waiting':'scoreboard'}"><div class="lobby-tv host-screen"><div class="lobby-tv-top"><span>QUIZOO</span><i aria-hidden="true"></i></div>
-    <div class="lobby-tv-screen ${waiting?'':'lobby-score-screen'}">${counting?`<div class="countdown lobby-tv-count" role="status" aria-label="${escape(label('roomOnAir'))}"><span>${Number(timer.count)||3}</span></div>`:waiting?`<div class="lobby-snow" aria-hidden="true"></div><div class="lobby-signal" aria-hidden="true"><b>Q</b><span>QUIZOO LIVE</span></div>`:`<div class="lobby-screen-score"><div class="lobby-score-head"><h2>${escape(label('roomScoreboard'))}</h2><span>${rows.length} ${escape(label('roomPlayers'))}</span></div>${summary}<ol class="lobby-tv-board">${rowHtml}</ol></div>`}
-    </div><div class="lobby-tv-bottom" aria-hidden="true"><i></i><i></i><i></i></div></div></div>`;
+  return `<div class="host-lobby-tv" data-host-tv="${waiting?'waiting':'scoreboard'}" data-host-room="${escape(roomId)}"><div class="host-screen-3d" data-host-viewport data-scene-status="loading">
+    <div class="lobby-tv-screen ${waiting?'':'lobby-score-screen'}">
+    ${counting?`<div class="countdown lobby-tv-count" role="status" aria-label="${escape(label('roomOnAir'))}"><span>${Number(timer.count)||3}</span></div>`:waiting?`<div class="lobby-snow" aria-hidden="true"></div><div class="lobby-signal" aria-hidden="true"><b>Q</b><span>QUIZOO LIVE</span></div>`:`<div class="lobby-screen-score"><div class="lobby-score-head"><h2>${escape(label('roomScoreboard'))}</h2><span>${rows.length} ${escape(label('roomPlayers'))}</span></div>${summary}<ol class="lobby-tv-board">${rowHtml}</ol></div>`}
+    </div></div></div>`;
 }

@@ -11,8 +11,7 @@ export default defineConfig({
     launchOptions: {
       executablePath: process.env.QUIZ_CHROMIUM || undefined,
       // Mock suites serve only the local preview. Unhandled requests cannot hit the V2 stack.
-      args: process.env.QUIZ_MOCK_ONLY==='true'
-        ? ['--proxy-server=http://127.0.0.1:1','--proxy-bypass-list=<-loopback>;127.0.0.1:43883'] : [],
+      args: [...(process.env.QUIZ_MOCK_ONLY==='true'?['--proxy-server=http://127.0.0.1:1','--proxy-bypass-list=<-loopback>;127.0.0.1:43883']:[]), ...(process.env.QUIZ_LOBBY_WEBGL_TEST==='true'?['--enable-unsafe-swiftshader']:[])],
     },
   },
   webServer: {
