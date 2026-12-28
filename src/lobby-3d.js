@@ -8,29 +8,55 @@ const HEIGHT=1.54, CAP=50;
 const stationary=[
   [0,.5,1.48,Math.PI],[-1.30,.5,1.48,Math.PI],[1.30,.5,1.48,Math.PI]
 ];
-const sparse=[
-  [-3.15,.08,2.33,.35],[3.15,.08,2.33,-.52],
-  [-3.15,.08,-.15,1.13],[3.15,.08,-.25,-1.13],
-  [-2.75,.08,-2.12,2.01],[2.88,.08,-2.02,-1.75],
-  [-3.70,.08,-2.30,.61],[3.70,.08,-2.42,-.52],[-1.75,.08,3.70,.65]
-];
+// Conservative actual GLB envelopes: sampled walk + every allowed accessory
+// reach <= .747m; seated idle <= .627m. Rounded to .80/.65m including margin.
+export const WALK_RADIUS=.80,SEAT_RADIUS=.65;
+export const ROOM_KEEPOUTS=Object.freeze([
+ [-2.44,2.44,1.43,2.81],    // couch
+ [-1.225,1.225,-1.57,-.75], // coffee table
+ [-2.355,2.355,-4.51,-3.61],// media console
+ [-6.9,-5.9,-2.445,-1.155],[5.9,6.9,-2.445,-1.155], // side cabinets
+ [-6.74,-6.06,-3.64,-2.96],[6.06,6.74,-3.64,-2.96]  // floor lamps
+]);
+export function roomClearance(x,z){return Math.min(7.4-Math.abs(x),z+4.81,15.19-z,...ROOM_KEEPOUTS.map(([l,r,t,b])=>Math.hypot(Math.max(l-x,0,x-r),Math.max(t-z,0,z-b))))}
+const slot=(x,z)=>[x,.08,z,x>0?-1.08:1.08];
+const sparse=[slot(-4.5,1.85),slot(4.5,1.85),slot(-2.7,.05),slot(2.7,.05),slot(-4.5,-1.75),slot(4.5,-1.75),slot(-4.5,.05),slot(4.5,.05),slot(-.9,5.45)];
 const dense=[];
-for(let row=0;row<6;row++){
-  const z=[-3.05,-1.55,-.20,1.35,3.0,4.60][row];
-  // The side cabinet occupies the far outside at z~-1.8.
-  for(const x of [-3.10,3.10,-4.55,4.55,-5.8,5.8]){
-    if((row===1||row===5)&&Math.abs(x)>5)continue; // side cabinet gap and frustum edge
-    dense.push([x,.08,z,x>0?-1.08:1.08]);
-  }
+for(const z of [-3.55,-1.75,.05,1.85,3.65,5.45,7.25,9.05])for(const x of [-6.3,-4.5,-2.7,-.9,.9,2.7,4.5,6.3])if(roomClearance(x,z)>=.84)dense.push(slot(x,z));
+dense.push(slot(0,-2.58));
+const portraitDense=[];
+for(const z of [-2,-.2,1.6])for(const x of [-5.4,-3.6,3.6,5.4])if(roomClearance(x,z)>=.84)portraitDense.push(slot(x,z));
+for(const x of [-3.6,3.6])portraitDense.push(slot(x,-3.8));
+for(const z of [3.4,5.2])for(const x of [-5.4,5.4])portraitDense.push(slot(x,z));
+for(const z of [3.75,5.55,7.35,9.15,10.95,12.75])for(const x of [-3.6,-1.8,0,1.8,3.6])portraitDense.push([x,.08,z,Math.PI+(x>0?.25:-.25)]);
+portraitDense.push(slot(0,-2.58));
+// Make sparse positions the prefix of each dense grid: join/leave doesn't
+// relocate existing players when crossing 12. Rotate device intentionally relayouts.
+const portraitSparse=[slot(-3.6,1.6),slot(3.6,1.6),slot(-3.6,-.2),slot(3.6,-.2),slot(-3.6,-2),slot(3.6,-2),slot(-5.4,-.2),slot(5.4,-.2),slot(0,5.55)];
+function priorFirst(prior,all){const pick=new Set(prior.map(a=>a[0]+','+a[2]));return [...prior,...all.filter(a=>!pick.has(a[0]+','+a[2]))]}
+const desktopSlots=priorFirst(sparse,dense),portraitSlots=priorFirst(portraitSparse,portraitDense);
+export function chooseWalkActors(actors,epoch,cap){
+ if(!actors.length||cap<=0)return [];
+ const ordered=[...actors].sort((a,b)=>a.i-b.i),offset=(epoch*cap)%ordered.length;
+ return [...ordered.slice(offset),...ordered.slice(0,offset)].slice(0,cap);
 }
-for(const z of [3.65,5.15])for(const x of [-2.80,-1.40,0,1.40,2.80])dense.push([x,.08,z,Math.PI+(x>0?.28:-.28)]);
-for(const x of [-.85,.85])dense.push([x,.08,6.45,Math.PI]);
-for(const x of [-1.7,0,1.7])dense.push([x,.08,-3.0,x>0?-.4:.4]);
 
-export function avatarLayout(count){
+// Every path remains inside its reserved circle, including elliptical z excursion.
+export function safeDrift(actor,actors){
+ if(actor.seated)return 0;
+ let budget=roomClearance(actor.x,actor.z)-WALK_RADIUS-.03;
+ for(const other of actors){if(other===actor||other.id&&actor.id===other.id)continue;
+  const required=WALK_RADIUS+(other.seated?SEAT_RADIUS:WALK_RADIUS)+.03;
+  const gap=Math.hypot(actor.x-other.x,actor.z-other.z)-required;
+  budget=Math.min(budget,gap/(other.seated?1:2));
+ }
+ return Math.max(0,Math.min(.12,budget/1.22));
+}
+export function walkOffset(t,i,drift,envelope){const p=t*.0013+i*1.71;return {p,dx:Math.sin(p)*drift*envelope,dz:Math.cos(p)*drift*1.22*envelope};}
+export function avatarLayout(count,portrait=false){
   const n=Math.max(0,Math.min(CAP,Math.trunc(count)||0));
   return Array.from({length:n},(_,i)=>{
-    const [x,y,z,yaw]=i<3?stationary[i]:(n<=12?sparse:dense)[i-3];
+    const [x,y,z,yaw]=i<3?stationary[i]:(portrait?portraitSlots:desktopSlots)[i-3];
     return {x,y:i<3?y:(Math.abs(x)<3.02&&z>-2.30&&z<2.81?.065:.012),z,yaw,seated:i<3,height:HEIGHT};
   });
 }
@@ -210,23 +236,25 @@ class LoungeView{
     const aspect=w/h;
     if(this.mode==='room'){
       this.camera.aspect=aspect;
-      const sparse=this.state.actors.length<=12;
-      const shift=.17*aspect,verticalOffset=2*shift;
-      this.camera.position.set(0,4.30,sparse?11.5:13.40);
-      this.camera.lookAt(0,4.03,-4.30);this.camera.updateMatrixWorld(true);
+      const sparse=this.state.actors.length<=12&&(this.elements??[]).every(o=>o.i<12);
+      const portrait=aspect<.70,shift=portrait?.015:Math.min(.28,.17*aspect),verticalOffset=2*shift;
+      if(this.portrait!==portrait){this.portrait=portrait;if(this.groups)this.updateActors();}
+      const topMargin=Math.min(.34,110/h),bottomMargin=Math.min(.34,112/h);
+      this.camera.position.set(0,portrait?(sparse?9.3:12.3):4.30,portrait?(sparse?8.9:13.1):(sparse?11.5:13.40));
+      this.camera.lookAt(0,portrait?.8:4.03,portrait?(sparse?-.1:3.5):-4.30);this.camera.updateMatrixWorld(true);
       // Rectilinear perspective with vertical lens shift; preserve a straight TV.
-      let slope=(sparse?.60:.72)/aspect;
+      let slope=(portrait?(sparse?.49:.43):(sparse?.60:.72))/aspect;
       for(const o of this.elements??[]){
         const r=o.seated?.61:.72;
         for(const x of [o.x-r,o.x+r])for(const z of [o.z-r,o.z+r])for(const y of [o.y,o.y+1.64]){
           const v=new THREE.Vector3(x,y,z).applyMatrix4(this.camera.matrixWorldInverse),depth=Math.max(.3,-v.z);
-          slope=Math.max(slope,Math.abs(v.x)/(depth*aspect*.94),Math.abs(v.y)/(depth*(v.y<0?.94+verticalOffset:Math.max(.1,.94-verticalOffset))));
+          slope=Math.max(slope,Math.abs(v.x)/(depth*aspect*.94),Math.abs(v.y)/(depth*(v.y<0?.94-2*bottomMargin+verticalOffset:Math.max(.1,.94-2*topMargin-verticalOffset))));
         }
       }
-      this.camera.fov=Math.min(95,THREE.MathUtils.radToDeg(2*Math.atan(slope)));
+      this.camera.fov=Math.min(130,THREE.MathUtils.radToDeg(2*Math.atan(slope)));
       this.camera.setViewOffset(w,h,0,h*shift,w,h);
     }else{
-      const halfW=2.08,halfH=Math.max(1.16,halfW/aspect);
+      const halfW=2.025,halfH=Math.max(1.16,halfW/aspect);
       this.camera.left=-halfH*aspect;this.camera.right=halfH*aspect;this.camera.top=halfH;this.camera.bottom=-halfH;
       // Project the true 3D display plane into DOM coordinates.
       const screenW=3.78,screenH=2.04;
@@ -274,8 +302,8 @@ class LoungeView{
 
   updateActors(){
     if(!this.groups)return;
-    const actors=this.state.actors,limit=actors.length<=12?12:50;
-    const layout=avatarLayout(limit),used=new Set(),next=new Map();
+    const actors=this.state.actors,limit=50;
+    const layout=avatarLayout(limit,this.portrait),used=new Set(),next=new Map();
     // The viewer always sits in the center. Other seats and walking slots survive polling/reorder.
     if(actors.length){next.set(actors[0].id,0);used.add(0)}
     for(const a of actors.slice(1)){const slot=this.slots.get(a.id);if(slot>0&&slot<limit&&!used.has(slot)){next.set(a.id,slot);used.add(slot)}}
@@ -287,7 +315,7 @@ class LoungeView{
     this.elements=actors.map(actor=>{
       const i=next.get(actor.id),pos=layout[i];return {...pos,key:actor.key,i,id:actor.id,name:actor.name,self:actor.self,look:actor.look,y:pos.seated?(this.meta[actor.key]?.seatOffset??.5):pos.y}
     });
-    for(const o of this.elements){const near=Math.min(2,...this.elements.filter(q=>q.id!==o.id).map(q=>Math.hypot(q.x-o.x,q.z-o.z)));o.drift=Math.max(.035,Math.min(.16,(near-1.04)/3));this.ensureGroup(o.key+(o.seated?'-sit':''))}this.deferMotion();
+    for(const o of this.elements){o.drift=safeDrift(o,this.elements);this.ensureGroup(o.key+(o.seated?'-sit':''))}this.deferMotion();
     const all=new Set(actors.map(o=>o.id));
     for(const [id,walker] of this.walkers)if(!all.has(id)){this.removeWalker(walker);this.walkers.delete(id)}
     for(const [id,gear] of this.actorGear)if(!all.has(id)){gear.group.removeFromParent();this.actorGear.delete(id)}
@@ -400,12 +428,9 @@ class LoungeView{
       const turnLength=8500,epoch=Math.floor(age/turnLength),phase=(age%turnLength)/turnLength;
       const fade=Math.min(1,phase/.10,(1-phase)/.12);
       const walkEnvelope=fade*fade*(3-2*fade);
-      if(desired.length){const offset=(epoch*activeCap)%desired.length;desired.push(...desired.splice(0,offset));}
       this.viewport.dataset.motionEpoch=String(epoch);
-      // Round-robin species so each selected character gets its own real walk when active.
-      const chosen=[],seen=new Set();
-      for(const o of desired){if(!seen.has(o.key)&&chosen.length<activeCap){chosen.push(o);seen.add(o.key)}}
-      for(const o of desired){if(chosen.length>=activeCap)break;if(!chosen.includes(o))chosen.push(o)}
+      // Round-robin physical slots ensures every individual gets a walk turn.
+      const chosen=chooseWalkActors(desired,epoch,activeCap);
       const seated=animated?this.elements.filter(o=>o.seated&&this.seatMotionAssets.has(o.key)):[];
       const ids=new Set([...chosen,...seated].map(o=>o.id));let breathing=0;
       for(const [id,w] of this.walkers)if(!ids.has(id)){this.removeWalker(w);this.walkers.delete(id)}
@@ -418,7 +443,7 @@ class LoungeView{
         if(ids.has(o.id)&&!walker){walker=this.makeWalker(o);if(walker)this.walkers.set(o.id,walker)}
         const moving=!!walker&&!o.seated;
         const drift=o.drift??.10;
-        const p=t*.0013+o.i*1.71,dx=moving?Math.sin(p)*drift*walkEnvelope:0,dz=moving?Math.cos(p)*drift*1.22*walkEnvelope:0;
+        const {p,dx,dz}=walkOffset(t,o.i,drift,moving?walkEnvelope:0);
         dummy.position.set(o.x+dx,o.y,o.z+dz);
         const tangent=Math.atan2(Math.cos(p),-Math.sin(p)*1.22);const yaw=moving?o.yaw+Math.atan2(Math.sin(tangent-o.yaw),Math.cos(tangent-o.yaw))*walkEnvelope:o.yaw;
         dummy.rotation.set(0,yaw,0);dummy.scale.setScalar(1);dummy.updateMatrix();
@@ -462,7 +487,7 @@ class LoungeView{
           for(let j=0;j<3;j++){
             y=l.y-j*l.h*.75;
             const center=y-l.h/2;
-            if(y<l.h||l.x-l.w/2<2||l.x+l.w/2>this.width-2)continue;
+            if(y<l.h+110||y>this.height-112||l.x-l.w/2<2||l.x+l.w/2>this.width-2)continue;
             if(occupied.some(k=>overlaps(k,l.x,center,l.w,l.h)))continue;
             if(!l.priority&&heads.some(k=>k.id!==l.id&&overlaps(k,l.x,center,l.w,l.h)))continue;
             valid=true;occupied.push({x:l.x,y:center,w:l.w,h:l.h});break;

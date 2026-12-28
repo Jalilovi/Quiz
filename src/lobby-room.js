@@ -6,7 +6,7 @@ export const lobbyWords = {
   roomOnAir:['Oyun başlayır','Oyun başlıyor','თამაში იწყება'],
   roomPlayers:['oyunçu','oyuncu','მოთამაშე'],
   roomMore:['digər oyunçu','oyuncu daha','სხვა მოთამაშე'],
-  roomEdit:['Avatarı və ləqəbi düzəlt','Avatar ve takma adı düzenle','ავატარისა და მეტსახელის შეცვლა'],
+  roomEdit:['Avatar və ləqəb','Avatar ve takma ad','ავატარი და მეტსახელი'],
   roomEditNotice:['Dəyişdirdiyin ləqəb və görünüş bu otaqdakı oyunçulara görünəcək.','Değiştirdiğin takma ad ve görünüm bu odadaki oyunculara görünür.','შეცვლილი მეტსახელი და გარეგნობა ამ ოთახის მოთამაშეებს გამოუჩნდებათ.'],
   roomMotion:['Hərəkəti azalt','Hareketi azalt','მოძრაობის შემცირება'],
   roomPeople:['Oyunçular','Oyuncular','მოთამაშეები'],
@@ -126,6 +126,7 @@ export function maintainLobbyScene(root,previous){
     if(names&&previous?.dataset.lobbyRoom===current.dataset.lobbyRoom&&previous.querySelector('.lobby-names')?.open)names.open=true;
     for(const button of current.querySelectorAll('[data-lobby-focus]'))button.addEventListener('click',()=>{current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-focus',{detail:button.dataset.lobbyFocus}));});
     current.querySelector('[data-lobby-quality]')?.addEventListener('click',()=>current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-quality')));
+    for(const panel of current.querySelectorAll('.lobby-tools details'))if(!panel.dataset.hudBound){panel.dataset.hudBound='yes';panel.addEventListener('toggle',()=>{if(panel.open){for(const other of panel.closest('.lobby-tools').querySelectorAll('details[open]'))if(other!==panel)other.open=false;}});}
     current.toggleAttribute('data-hidden',document.hidden);
     current.toggleAttribute('data-save-data',navigator.connection?.saveData===true);
   }

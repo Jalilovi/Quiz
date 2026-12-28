@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {avatarLayout} from '../src/lobby-3d.js';
+import {avatarLayout,safeDrift,roomClearance,walkOffset,chooseWalkActors,WALK_RADIUS,SEAT_RADIUS} from '../src/lobby-3d.js';
 const keys=['kairo','velis','raven','lynx','orion','zyne'];
 async function load(f){const b=await fs.readFile(new URL('../public/lounge3d/'+f+'.glb',import.meta.url));return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')}
 test('50 real actors fit distinct physical slots, actual cap and equal height',()=>{
@@ -33,3 +33,26 @@ test('six real Blender skinned walk and seated idle assets have physical bounds,
  assert.equal(signatures.size,6);
 });
 
+
+test('all 50 true-sized actors have stable nonintersecting room slots and deterministic gait turns',()=>{
+ for(const portrait of [false,true]){
+  const full=avatarLayout(50,portrait);assert.equal(full.length,50);
+  for(const count of [1,3,4,12,13,40,50,75]){
+   const slots=avatarLayout(count,portrait);assert.deepEqual(slots,full.slice(0,Math.min(count,50)),'join/leave threshold keeps anchors');
+   const actors=slots.map((o,i)=>({...o,i,id:'peer-'+((i*73)%97),key:keys[(i*5)%keys.length]}));
+   actors.forEach(o=>o.drift=safeDrift(o,actors));
+   for(const o of actors.filter(a=>!a.seated))assert.ok(roomClearance(o.x,o.z)+1e-7>=WALK_RADIUS+o.drift*1.22+.03,'furniture/wall keepout for '+o.i);
+   for(let i=0;i<actors.length;i++)for(let j=i+1;j<actors.length;j++){const a=actors[i],b=actors[j],required=(a.seated?SEAT_RADIUS:WALK_RADIUS)+(b.seated?SEAT_RADIUS:WALK_RADIUS)+1.22*(a.drift+b.drift)+(a.seated&&b.seated?0:.03);assert.ok(Math.hypot(a.x-b.x,a.z-b.z)+1e-7>=required,'nonintersect envelope '+portrait+' '+i+'/'+j);}
+   for(const cap of [3,6,12]){const candidates=actors.filter(a=>!a.seated),seen=new Set(),epochs=Math.ceil(candidates.length/cap)+1;
+    for(let epoch=0;epoch<epochs;epoch++){const chosen=chooseWalkActors(candidates,epoch,cap),active=new Set(chosen.map(a=>a.id));chosen.forEach(a=>seen.add(a.id));assert.ok(chosen.length<=cap);
+     for(let i=0;i<=16;i++){const phase=i/16,fade=Math.min(1,phase/.10,(1-phase)/.12),envelope=fade*fade*(3-2*fade),t=(epoch+phase)*8500;
+      const positions=actors.map(a=>{const {dx,dz}=walkOffset(t,a.i,a.drift,active.has(a.id)?envelope:0);if(i===0||i===16)assert.ok(Math.hypot(dx,dz)<1e-7);return {...a,x:a.x+dx,z:a.z+dz}});
+      for(const a of positions.filter(a=>!a.seated))assert.ok(roomClearance(a.x,a.z)>=WALK_RADIUS-.00001);
+      for(let a=0;a<positions.length;a++)for(let b=a+1;b<positions.length;b++){let q=positions[a],u=positions[b];assert.ok(Math.hypot(q.x-u.x,q.z-u.z)+1e-7>=(q.seated?SEAT_RADIUS:WALK_RADIUS)+(u.seated?SEAT_RADIUS:WALK_RADIUS));}
+     }
+    }
+    assert.equal(seen.size,candidates.length,'every real participant receives a walking turn');
+   }
+  }
+ }
+});

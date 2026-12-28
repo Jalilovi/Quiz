@@ -25,7 +25,7 @@ for(const width of [320,390,1366])test('player room, true presence, actual count
  await expect(page.locator('.living-lobby')).toBeVisible();
  await expect(page.locator('#view > .living-lobby')).toHaveCount(1);
  await expect(page.locator('.living-lobby-card')).toHaveCount(0);
- const stageBox=await page.locator('.living-lobby .lobby-set').boundingBox();expect(stageBox.width).toBeGreaterThan(width<=390?width-30:width*.72);
+ const stageBox=await page.locator('.living-lobby .lobby-set').boundingBox();expect(stageBox.x).toBeCloseTo(0,0);expect(stageBox.y).toBeCloseTo(0,0);expect(stageBox.width).toBeCloseTo(width,0);expect(stageBox.height).toBeCloseTo(850,0);await expect(page.locator('footer')).toBeHidden();
  await expect(page.locator('.lobby-actor')).toHaveCount(4);
  await expect(page.locator('.lobby-scene-foot')).toContainText('Başlamayı bekliyoruz');
  await expect(page.locator('.lobby-scene-foot')).not.toContainText('Televizyon hazır');
@@ -117,6 +117,7 @@ for(const width of [320,390,1366])test('host presents TV only, countdown then li
  await expect(page.locator('[data-host-viewport]')).toHaveAttribute('data-scene-status','ready',{timeout:22000});
  await expect(page.locator('.host-lobby-tv canvas')).toHaveCount(1);
  const tvBox=await page.locator('.host-lobby-tv').boundingBox();expect(tvBox.width).toBeGreaterThan(width<=390?width-45:width*.46);
+ await expect(page.locator('footer')).toBeHidden();const hostStage=await page.locator('.host-room-layout').boundingBox();expect(hostStage.x).toBeCloseTo(0,0);expect(hostStage.width).toBeCloseTo(width,0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
  await expect(page.locator('.lobby-sofa,.lobby-set,.lobby-actor')).toHaveCount(0);
  await expect(page.locator('.lobby-snow')).toHaveCount(1);
