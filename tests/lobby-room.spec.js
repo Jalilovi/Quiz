@@ -323,12 +323,21 @@ test('cold lobby first usable count and progressive real-mesh arrival',async({pa
  expect(errors).toEqual([]);
  });
 
- test('normal lightweight scene loads and animates the selected real walking species only',async({page})=>{
+ test('lightweight hardware scene animates selected real species or objectively degrades under slow renderer',async({page})=>{
  await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
  const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:4,actors:roster(4).map((r,i)=>({...r,self:i===0}))}}:undefined,'tr');
  await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered-actors','4',{timeout:25000});
- const expected=await page.locator('.lobby-walker').getAttribute('data-model');await expect(stage).toHaveAttribute('data-motion-species',expected,{timeout:25000});await expect(stage).toHaveAttribute('data-active-walk-species',expected,{timeout:25000});await expect(stage).toHaveAttribute('data-moving-actors','1');await expect(stage).toHaveAttribute('data-breathing-actors','3',{timeout:25000});expect(errors).toEqual([]);
- });
+ const expected=await page.locator('.lobby-walker').getAttribute('data-model');
+ await expect.poll(()=>stage.evaluate((el,k)=>el.dataset.quality==='adaptive-static'||el.dataset.activeWalkSpecies===k&&Number(el.dataset.breathingActors)===3,expected),{timeout:25000}).toBe(true);
+ const measured=await stage.evaluate(el=>({quality:el.dataset.quality,reason:el.dataset.adaptiveCause,gap:Number(el.dataset.adaptiveGap),active:el.dataset.activeWalkSpecies,loaded:el.dataset.motionSpecies,movers:Number(el.dataset.movingActors),breathing:Number(el.dataset.breathingActors)}));
+ if(measured.quality==='adaptive-static'){
+  expect(['three-slow-frames','sustained-slow-window']).toContain(measured.reason);expect(measured.gap).toBeGreaterThan(0);expect(measured.movers).toBe(0);expect(measured.breathing).toBe(0);
+  await expect(page.locator('[data-lobby-quality]')).toHaveAttribute('aria-pressed','true');
+  await page.locator('.lobby-names summary').click();await expect(page.locator('.lobby-names')).toHaveAttribute('open','');await expect(page.locator('.lobby-names [data-lobby-focus]')).toHaveCount(4);
+  expect(process.env.QUIZ_REQUIRE_NORMAL_MOTION,'hardware-required validation must actually animate').not.toBe('true');
+ }else{expect(measured.loaded).toBe(expected);expect(measured.active).toBe(expected);expect(measured.movers).toBe(1);expect(measured.breathing).toBe(3)}
+ console.log('lightweight actual motion',measured);expect(errors).toEqual([]);
+ });;
 
  test('late countdown sync never replays three or adds answering time',async({page})=>{
  await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});

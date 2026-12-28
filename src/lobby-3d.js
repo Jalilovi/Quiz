@@ -116,6 +116,15 @@ function meshFrom(root){
  return {geometry:geo,material};
 }
 
+// Shared CPU-side rig contract; deterministic on any GPU, and used by actual scene.
+export function createLobbyMotionRig(asset,seated=false,slot=0){
+  const clip=asset?.animations?.find(a=>a.name===(seated?'LobbySitIdle':'LobbyWalk'));
+  if(!clip||!asset?.scene)return null;
+  const model=cloneSkeleton(asset.scene),mixer=new THREE.AnimationMixer(model),action=mixer.clipAction(clip);
+  action.play();action.time=(slot*.13)%clip.duration;
+  return {model,mixer,action};
+}
+
 function readState(root,host){
   const actors=host?[]:[...root.querySelectorAll('[data-lobby-actor]')].slice(0,CAP)
     .map(node=>({id:node.dataset.lobbyActor,key:MODEL_KEYS.includes(node.dataset.model)?node.dataset.model:'zyne',name:node.dataset.nickname||'',self:node.dataset.self==='true',look:safeLook(node.dataset.look)}));
@@ -341,10 +350,9 @@ class LoungeView{
 
   makeWalker(o){
     const asset=(o.seated?this.seatMotionAssets:this.motionAssets).get(o.key);if(!asset)return null;
-    const model=cloneSkeleton(asset.scene),owned=[];
+    const rig=createLobbyMotionRig(asset,o.seated,o.i);if(!rig)return null;const {model,mixer,action}=rig,owned=[];
     model.traverse(x=>{if(x.isMesh){x.frustumCulled=false;x.receiveShadow=true;setMask(x.geometry);x.material=paletteMaterial(x.material,false);owned.push(x.material)}});
     const group=new THREE.Group();group.add(model);this.scene.add(group);
-    const mixer=new THREE.AnimationMixer(model),action=mixer.clipAction(asset.animations.find(a=>a.name===(o.seated?'LobbySitIdle':'LobbyWalk')));action.play();action.time=(o.i*.13)%action.getClip().duration;
     return {group,model,mixer,action,owned,key:o.key,seated:o.seated};
   }
 
@@ -449,11 +457,11 @@ class LoungeView{
       this.severeGaps=gap>150?this.severeGaps+1:0;
       this.frameSamples.push(Math.min(gap,3000));
       if(this.severeGaps>=3){
-        this.stillMode=true;animated=false;this.frameSamples=[];this.updateQualityButton();this.resize()
+        this.stillMode=true;animated=false;this.viewport.dataset.adaptiveCause='three-slow-frames';this.viewport.dataset.adaptiveGap=String(Math.round(gap));this.frameSamples=[];this.updateQualityButton();this.resize()
       }else if(this.frameSamples.length>=6){
         const sorted=[...this.frameSamples].sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1],median=sorted[Math.floor(sorted.length/2)];
         if(!this.lowQuality&&p95>60&&median>45){this.lowQuality=true;this.frameSamples=[];this.resize()}
-        else if(this.lowQuality&&(median>90||sorted.filter(n=>n>100).length>=4)){this.stillMode=true;animated=false;this.frameSamples=[];this.updateQualityButton();this.resize()}
+        else if(this.lowQuality&&(median>90||sorted.filter(n=>n>100).length>=4)){this.stillMode=true;animated=false;this.viewport.dataset.adaptiveCause='sustained-slow-window';this.viewport.dataset.adaptiveGap=String(Math.round(median));this.frameSamples=[];this.updateQualityButton();this.resize()}
         else this.frameSamples.shift();
       }
     }

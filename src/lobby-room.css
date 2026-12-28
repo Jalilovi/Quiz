@@ -270,3 +270,7 @@
 /* Camera enters the actual TV; the unrelated waiting HUD gently clears the shot. */
 #view>.living-lobby:has(.lobby-gl-view[data-cinematic-immersive]) :is(.lobby-scene-head,.lobby-scene-foot,.lobby-tools),#app:has(.living-lobby .lobby-gl-view[data-cinematic-immersive])>header{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .18s ease,visibility 0s .18s}
 @media(prefers-reduced-motion:reduce){#view>.living-lobby:has(.lobby-gl-view[data-cinematic-immersive]) :is(.lobby-scene-head,.lobby-scene-foot,.lobby-tools){transition:none}}
+
+/* R10: host actions and real lobby controls maintain touch-sized targets. */
+#view[data-page=host] .host-room-layout:has(.host-lobby-tv) :is(.host-controls,.host-roster) :is(button,input,select,summary){min-height:44px;min-width:44px}
+#view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-controls [data-action=copy-pin]{min-height:44px}

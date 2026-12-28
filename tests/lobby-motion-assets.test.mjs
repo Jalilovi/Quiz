@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {avatarLayout,safeDrift,roomClearance,walkOffset,chooseWalkActors,WALK_RADIUS,SEAT_RADIUS} from '../src/lobby-3d.js';
+import {avatarLayout,safeDrift,roomClearance,walkOffset,chooseWalkActors,WALK_RADIUS,SEAT_RADIUS,createLobbyMotionRig} from '../src/lobby-3d.js';
 const keys=['kairo','velis','raven','lynx','orion','zyne'];
 async function load(f){const b=await fs.readFile(new URL('../public/lounge3d/'+f+'.glb',import.meta.url));return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')}
 test('50 real actors fit distinct physical slots, actual cap and equal height',()=>{
@@ -55,4 +55,19 @@ test('all 50 true-sized actors have stable nonintersecting room slots and determ
    }
   }
  }
+});
+
+test('deterministic production motion rig selection advances all six distinct walking and seated clips independently of GPU',async()=>{
+ for(const key of keys){for(const seated of [false,true]){
+  const asset=await load(key+(seated?'-sit-idle':'-walk'));
+  const a=createLobbyMotionRig(asset,seated,0),b=createLobbyMotionRig(asset,seated,2);
+  assert.ok(a&&b);assert.equal(a.action.getClip().name,seated?'LobbySitIdle':'LobbyWalk');
+  const root=a.model.getObjectByName(seated?'Chest':'LegL');assert.ok(root,key);
+  const other=b.model.getObjectByName(seated?'Chest':'LegL');assert.notEqual(root,other);
+  a.mixer.update(0);b.mixer.update(0);const before=root.quaternion.clone(),scale=root.scale.clone(),otherBefore=other.quaternion.clone();
+  a.mixer.update(a.action.getClip().duration*.29);
+  assert.ok(before.angleTo(root.quaternion)>1e-4||scale.distanceTo(root.scale)>1e-4,key+' actual pose changes');
+  assert.deepEqual(otherBefore.toArray(),other.quaternion.toArray(),'independent cloned skeleton');
+  a.mixer.stopAllAction();b.mixer.stopAllAction();a.mixer.uncacheRoot(a.model);b.mixer.uncacheRoot(b.model);
+ }}
 });

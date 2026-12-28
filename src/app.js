@@ -2478,6 +2478,9 @@ function setView(e, E = "") {
     (view.innerHTML = e),
     maintainLobbyScene(view,oldLobbyScene),
     mountStudio(view.querySelector("form.v3"),label));
+  // Long mobile question content can scroll; keep its single authoritative timer reachable.
+  const playerScene=view.querySelector('.scene-question');
+  if(playerScene)requestAnimationFrame(()=>{if(playerScene.isConnected)playerScene.toggleAttribute('data-scroll-assist',playerScene.scrollHeight>innerHeight+8)});
   if (!view.querySelector("form.v3")) refreshCast(view);
   feedback(view);
   const r = [page, routeId, E].join(":");
