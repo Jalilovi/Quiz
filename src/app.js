@@ -3,6 +3,8 @@ import {workbench,issue} from "./workbench.js";
 import {quizStudioWords,quizStudioView,parseStudioBackup,studioImportFingerprint,studioImportLimit,normalizeStudioTab} from "./quiz-studio.js";
 import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
+import {lobbyRoom,lobbyWords,maintainLobbyScene,hostTelevision} from "./lobby-room.js";
+import "./lobby-room.css";
 import "./arena.css";
 import "./quiz-studio.css";
 import "./live-player.css";
@@ -17,6 +19,8 @@ import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
 import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
+const lobbySceneEnabled = v3 && import.meta.env.VITE_LOBBY_SCENE === "true";
+const studioReportHandoffEnabled = lobbySceneEnabled && import.meta.env.VITE_STUDIO_REPORT_HANDOFF === "true";
 const quizStudioEnabled = v3 && import.meta.env.VITE_QUIZ_STUDIO === "true";
 import {examMonitor,examWords,examStatus,isExamLock,lockedScene} from "./exam.js";
 import "./exam.css";
@@ -218,6 +222,7 @@ const avatarKeys = Object.keys(cast),
   },
   dictionary = {
     ...examWords,
+    ...lobbyWords,
     ...editorWords,
     ...managementWords,
     ...studioWords,
@@ -1793,6 +1798,8 @@ function roomQuestionBody(e,E,t){
 }
 function studentRoom(e, E, t) {
   if(isExamLock(e))return lockedScene(e,label,escapeHtml,avatarMarkup);
+  if(lobbySceneEnabled && (e.phase==="lobby" || (e.phase==="question" && e.position===1 && E?.countdown)))
+    return card(lobbyRoom(e,E,{label,roomId:routeId}),"lobby waiting-lobby living-lobby-card");
   if (e.phase==="intermission") return gameScreen(e,"result");
   if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return gameScreen(e,"waiting");
   if(v3 && e.phase==="question" && !E.countdown && e.question) {
@@ -1888,7 +1895,8 @@ function analysisView(e, E) {
   );
 }
 function hostRoom(e, E, t, a = "") {
-  if(e.phase==="intermission")return competition.pause(e,manual,timerState(e,clockOffset).expired,modeButton(),e.question ? promptMarkup(e.question) : "");
+  const showLivingLobby=lobbySceneEnabled&&["lobby","question","finished"].includes(e.phase);
+  if(e.phase==="intermission")return competition.pause(e,manual,timerState(e,clockOffset).expired,modeButton(),e.question ? promptMarkup(e.question) : "",lobbySceneEnabled?hostTelevision(e,E,label):"");
   const n = ["lobby", "question"].includes(e.phase),
     o = e.phase === "finished",
     r = o
@@ -1929,11 +1937,11 @@ function hostRoom(e, E, t, a = "") {
     r +
     `<div class="${n ? "host-room-layout" : ""}">` +
     card(
-      `${n && (e.phase === "lobby" || E.countdown) ? avatarMarkup(selected().avatar, "plain", "idle") : ""}<h1>${escapeHtml(e.title)}</h1>
+      `${n && !showLivingLobby && (e.phase === "lobby" || E.countdown) ? avatarMarkup(selected().avatar, "plain", "idle") : ""}<h1>${escapeHtml(e.title)}</h1>
     ${
       n
         ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div>${v3?button("copyPin","copy-pin","secondary"):""}</div>
-      ${e.phase === "question" ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
+      ${e.phase === "question" && !(showLivingLobby && E.countdown) ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
       ${v3 && e.phase==="question" ? `<div class="host-progress"><strong>${label("question")} ${e.position} / ${e.total}</strong><progress max="${e.total}" value="${e.position}" aria-label="${label("question")}"></progress><span class="reply-total">${label("answered")} · ${e.answeredCount ?? e.roster.filter(f=>f.answered).length} / ${e.roster.length}</span></div>` : ""}
       ${v3 && e.phase==="question" && !E.countdown && e.question ? `<div class="question-stage">${promptMarkup(e.question)}</div>` : ""}
       <div class="actions">${button(e1, "advance", "primary", e.phase === "lobby" || (E.expired && e.scoreVersion!==3) ? "" : "disabled")}
@@ -1945,12 +1953,13 @@ function hostRoom(e, E, t, a = "") {
       "host-controls",
     ) +
     card(
-      `<div class="split"><h2 data-rankings tabindex="-1">${label("participants")} · ${e.roster.length}</h2>
+      `${showLivingLobby?hostTelevision(e,E,label):""}<div class="split" ${showLivingLobby&&e.phase==="question"?'hidden':""}><h2 data-rankings tabindex="-1">${label("participants")} · ${e.roster.length}</h2>
       ${o && e.roster.length ? button("exportResults", "export-results", "secondary") : ""}
+      ${o && studioReportHandoffEnabled && /^[0-9a-f-]{36}$/i.test(routeId)?`<a class="button secondary" href="https://studio.quizoo.sezarlabs.com/#/studio-report/${routeId}" target="_blank" rel="noopener noreferrer">${escapeHtml(label("roomStudioReport"))}</a>`:""}
       ${n && e.scoreVersion === 2 ? `<span>${label("connected")} · ${l} / ${label("disconnected")} · ${e.roster.length - l}</span>` : ""}
       ${!v3 && e.phase === "question" ? `<span>${label("answered")} · ${e.answeredCount ?? e.roster.filter((f) => f.answered).length}</span>` : ""}</div>
       ${
-        e.roster.length
+        (showLivingLobby&&e.phase==="question")?"":e.roster.length
           ? input(
               "searchPlayers",
               "roster-search",
@@ -1961,7 +1970,7 @@ function hostRoom(e, E, t, a = "") {
               .map(
                 (
                   f,
-                ) => `<li data-player="${escapeHtml(f.id)}" data-name="${escapeHtml(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${avatarMarkup(f.avatar, f.frame, "", f.look || {})}
+                ) => `<li ${showLivingLobby?'class="lobby-roster-entry"':""} data-player="${escapeHtml(f.id)}" data-name="${escapeHtml(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${showLivingLobby?"":avatarMarkup(f.avatar, f.frame, "", f.look || {})}
         <div><strong>${escapeHtml(f.name)}</strong>${f.guest ? `<small>${label("guest")}</small>` : ""}</div></div>
         ${
           e.phase === "lobby" || (!o && (v3 || e.answeredCount!=null))
@@ -2441,6 +2450,7 @@ function renderProfileLink() {
 let $8, X1, e8, C8;
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 function setView(e, E = "") {
+  const oldLobbyScene=view.querySelector("[data-lobby-room]");
   const t = view.contains(document.activeElement)
       ? document.activeElement
       : null,
@@ -2458,6 +2468,7 @@ function setView(e, E = "") {
     ? o.removeAttribute("aria-current")
     : o.setAttribute("aria-current", "page"),
     (view.innerHTML = e),
+    maintainLobbyScene(view,oldLobbyScene),
     mountStudio(view.querySelector("form.v3"),label));
   if (!view.querySelector("form.v3")) refreshCast(view);
   feedback(view);
@@ -2565,6 +2576,7 @@ function setView(e, E = "") {
       },
     );
 }
+document.addEventListener("visibilitychange",()=>view.querySelector("[data-lobby-room]")?.toggleAttribute("data-hidden",document.hidden));
 motionQuery.addEventListener("change", () => {
   motionQuery.matches &&
     view
@@ -2583,7 +2595,7 @@ function onRosterChange() {
       const a = t.dataset.player;
       seenPlayers.has(a) ||
         (seenPlayers.add(a),
-        t.querySelector(".avatar").classList.add("avatar-arrived"));
+        t.querySelector(".avatar")?.classList.add("avatar-arrived"));
     }
   }
   const e = "quiz-celebrated:" + routeId,
