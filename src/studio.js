@@ -172,7 +172,7 @@ export function mountStudio(form, label) {
       refreshCast(form);
       return;
     }
-    pad.innerHTML = `<span class="avatar" data-character="${key}" data-cue="${selected && ["calculator","lamp","eraser"].includes(key)?"select":"idle"}" data-look='${JSON.stringify(look)}'>${artwork(key, true)}</span>`;
+    pad.innerHTML = `<span class="avatar" data-character="${key}" data-cue="${selected && Object.hasOwn(registry,key) && !matchMedia("(prefers-reduced-motion: reduce)").matches && navigator.connection?.saveData!==true?"select":"idle"}" data-look='${JSON.stringify(look)}'>${artwork(key, true)}</span>`;
     rotate(yaw);
     refreshCast(form);
   }

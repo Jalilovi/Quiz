@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {lobbyModel,lobbyRoom,hostTelevision} from '../src/lobby-room.js';
+import {lobbyModel,lobbyRoom,hostTelevision,safeLobbyReaction} from '../src/lobby-room.js';
 const make=n=>Array.from({length:n},(_,i)=>({id:'p'+String(i).padStart(3,'0'),avatar:['globe','lamp','calculator','eraser','book','pen'][i%6],name:'Duplicate'}));
 test('actual players, stable ID, three seats; 50 cap and honest overflow',()=>{
  for(const n of [0,1,3,4,40,50,51,75]) {
@@ -52,4 +52,12 @@ test('public nickname is escaped and actor identity remains distinct',()=>{
  assert.match(h,/data-nickname="&lt;img onerror=x&gt;"/);
  assert.doesNotMatch(h,/<img onerror=x>/);
  assert.equal((h.match(/data-lobby-actor=/g)||[]).length,2);
+});
+
+test('reaction rendering is finite, same-lobby gated and expired/malformed never displayed',()=>{
+ const now=Date.now(),good={code:'heart',expiresAt:new Date(now+2800).toISOString()};assert.equal(safeLobbyReaction(good,now).code,'heart');assert.equal(safeLobbyReaction({...good,code:'<script>'},now),null);assert.equal(safeLobbyReaction({...good,expiresAt:new Date(now-1).toISOString()},now),null);
+ const actors=[{id:'actual',avatar:'globe',self:true,reaction:good},{id:'peer',avatar:'lamp',reaction:{...good,code:'x'}}],state={phase:'lobby',lobbyScene:{total:2,actors,reactionsEnabled:true,reactionRevision:0}};
+ let html=lobbyRoom(state,null,{label:k=>k,serverNow:now});assert.match(html,/data-lobby-reactions/);assert.equal((html.match(/data-reaction-code=/g)||[]).length,1);assert.equal((html.match(/data-action="lobby-react"/g)||[]).length,6);
+ html=lobbyRoom({...state,lobbyScene:{...state.lobbyScene,reactionsEnabled:false}},null,{label:k=>k,serverNow:now});assert.doesNotMatch(html,/data-lobby-reactions|data-reaction-code/);
+ html=lobbyRoom({...state,phase:'question'},{countdown:true,count:1,countdownMs:500},{label:k=>k,serverNow:now});assert.doesNotMatch(html,/data-lobby-reactions|data-reaction-code/);
 });

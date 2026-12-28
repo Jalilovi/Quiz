@@ -3,7 +3,7 @@ import {workbench,issue} from "./workbench.js";
 import {quizStudioWords,quizStudioView,parseStudioBackup,studioImportFingerprint,studioImportLimit,normalizeStudioTab} from "./quiz-studio.js";
 import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
-import {lobbyRoom,lobbyWords,maintainLobbyScene,hostTelevision,preloadLobbyAvatar} from "./lobby-room.js";
+import {lobbyRoom,lobbyWords,maintainLobbyScene,hostTelevision,preloadLobbyAvatar,lobbyReactions} from "./lobby-room.js";
 import "./lobby-room.css";
 import "./arena.css";
 import "./quiz-studio.css";
@@ -1806,7 +1806,7 @@ function roomQuestionBody(e,E,t){
 function studentRoom(e, E, t) {
   if(isExamLock(e))return lockedScene(e,label,escapeHtml,avatarMarkup);
   if(lobbySceneEnabled && (e.phase==="lobby" || (e.phase==="question" && e.position===1 && E?.countdown)))
-    return lobbyRoom(e,E,{label,roomId:routeId});
+    return lobbyRoom(e,E,{label,roomId:routeId,serverNow:Date.now()+clockOffset});
   if (e.phase==="intermission") return gameScreen(e,"result");
   if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return gameScreen(e,"waiting");
   if(v3 && e.phase==="question" && !E.countdown && e.question) {
@@ -2458,6 +2458,7 @@ let $8, X1, e8, C8;
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 function setView(e, E = "") {
   const oldLobbyScene=view.querySelector("[data-lobby-room]");
+  const oldReactionFocus=oldLobbyScene?.querySelector("[data-lobby-reactions]")?.contains(document.activeElement)?document.activeElement.dataset.id||"summary":null;
   const oldTv=view.querySelector("[data-host-room]"),oldTvScroll=oldTv?.querySelector(".lobby-tv-board")?.scrollTop??0,oldTvKey=$8;
   const t = view.contains(document.activeElement)
       ? document.activeElement
@@ -2478,6 +2479,7 @@ function setView(e, E = "") {
     (view.innerHTML = e),
     maintainLobbyScene(view,oldLobbyScene),
     mountStudio(view.querySelector("form.v3"),label));
+  if(oldReactionFocus){const next=view.querySelector("[data-lobby-room]");if(next?.dataset.lobbyRoom===oldLobbyScene?.dataset.lobbyRoom&&next.dataset.lobbyPhase==="waiting"){const panel=next.querySelector("[data-lobby-reactions]");const target=oldReactionFocus==="summary"?panel?.querySelector("summary"):panel?.querySelector("[data-id=\""+CSS.escape(oldReactionFocus)+"\"]:not(:disabled)");(target||panel?.querySelector("summary"))?.focus({preventScroll:true});}}
   // Long mobile question content can scroll; keep its single authoritative timer reachable.
   const playerScene=view.querySelector('.scene-question');
   if(playerScene)requestAnimationFrame(()=>{if(playerScene.isConnected)playerScene.toggleAttribute('data-scroll-assist',playerScene.scrollHeight>innerHeight+8)});
@@ -2856,6 +2858,14 @@ async function syncRoom(e = revision, urgent = false) {
     if (e !== revision) return;
     clockOffset = Date.parse(t.serverTime) - (E + Date.now()) / 2;
     const { serverTime: a, ...n } = t;
+    // A room poll issued before our confirmed reaction can return an older CAS
+    // revision. Keep the confirmed self event only, never peers or disabled flag.
+    const prevLobby=roomState?.lobbyScene,nextLobby=n.lobbyScene;
+    if(page==="room"&&n.phase==="lobby"&&roomState?.phase==="lobby"&&prevLobby?.reactionsEnabled===true&&nextLobby?.reactionsEnabled===true&&Number.isSafeInteger(prevLobby.reactionRevision)&&Number.isSafeInteger(nextLobby.reactionRevision)&&nextLobby.reactionRevision<prevLobby.reactionRevision){
+      const own=prevLobby.actors?.find(a=>a.self)?.reaction;
+      n.lobbyScene={...nextLobby,reactionRevision:prevLobby.reactionRevision,actors:(nextLobby.actors??[]).map(a=>a.self?{...a,reaction:own}:a)};
+    }
+
     page === "room" &&
       n.phase === "question" &&
       n.position === roomState?.position &&
@@ -2922,6 +2932,7 @@ async function route() {
     navigate("");
     return;
   }
+  if(lobbySceneEnabled&&page==="room"&&session?.user&&/^[a-f0-9-]{36}$/i.test(routeId??""))preloadLobbyAvatar(selected().avatar);
   previousRound=null;
   manual=false;
   if(v3 && page==="host") try { manual=sessionStorage.getItem("quiz-manual:"+routeId)==="true"; } catch {}
@@ -3850,10 +3861,40 @@ app.addEventListener("submit", (e) => {
           : "network";
   runAction(() => forms[E](t), a);
 });
+// Reactions never use the main action busy lock: a slow reaction request
+// must not delay a phase change or the student's first answer.
+let pendingLobbyReaction=null;
+async function sendLobbyReaction(code){
+ const scene=roomState?.lobbyScene,room=routeId,token=revision,expected=scene?.reactionRevision;
+ if(page!=='room'||roomState?.phase!=='lobby'||scene?.reactionsEnabled!==true||!Object.hasOwn(lobbyReactions,code)||!Number.isSafeInteger(expected)||expected<0||pendingLobbyReaction?.room===room)return;
+ const req={room,token};pendingLobbyReaction=req;let reactionTimeout;
+ const picker=view.querySelector('[data-lobby-reactions]');picker?.querySelectorAll('button').forEach(b=>b.disabled=true);
+ try{
+  const result=await Promise.race([rpc('lobby_react',{room,code,expected_revision:expected}),new Promise((_,reject)=>{reactionTimeout=setTimeout(()=>reject(new Error('reaction_timeout')),5000)})]);
+  if(token!==revision||routeId!==room||roomState?.phase!=='lobby')return;
+  const latest=roomState.lobbyScene;
+  if(latest?.reactionsEnabled===true&&Number.isSafeInteger(result?.revision)&&result.revision>=(latest.reactionRevision??0)&&result.code===code&&typeof result.expiresAt==='string'){
+   roomState={...roomState,lobbyScene:{...latest,reactionRevision:result.revision,actors:(latest.actors??[]).map(a=>a.self?{...a,reaction:{code:result.code,expiresAt:result.expiresAt}}:a)}};
+   if(picker)picker.open=false;render();
+   for(const status of view.querySelectorAll('[data-reaction-status],[data-reaction-live]'))status.textContent=label('roomReactionSent');
+  }
+  await syncRoom(token,true).catch(()=>{});
+ }catch{
+  if(token===revision&&routeId===room&&roomState?.phase==='lobby'){await syncRoom(token,true).catch(()=>{});for(const status of view.querySelectorAll('[data-reaction-status],[data-reaction-live]'))status.textContent=label('roomReactionFailed');}
+ }finally{
+  clearTimeout(reactionTimeout);if(pendingLobbyReaction===req)pendingLobbyReaction=null;
+  if(token===revision&&routeId===room&&roomState?.phase==='lobby'){
+   const own=roomState.lobbyScene?.actors?.find(a=>a.self)?.reaction;
+   const locked=own&&Date.parse(own.expiresAt)>Date.now()+clockOffset;
+   view.querySelectorAll('[data-lobby-reactions] button').forEach(b=>b.disabled=!!locked);
+  }
+ }
+}
 app.addEventListener("click", (e) => {
   const E = e.target.closest("button[data-action]");
   if (!E) return;
   const { action: t } = E.dataset;
+  if(t==="lobby-react"){void sendLobbyReaction(E.dataset.id);return;}
   t === "theme"
     ? ((preferences.theme = currentTheme() === "dark" ? "light" : "dark"),
       localStorage.setItem("quiz-theme", preferences.theme),

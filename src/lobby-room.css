@@ -274,3 +274,21 @@
 /* R10: host actions and real lobby controls maintain touch-sized targets. */
 #view[data-page=host] .host-room-layout:has(.host-lobby-tv) :is(.host-controls,.host-roster) :is(button,input,select,summary){min-height:44px;min-width:44px}
 #view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-controls [data-action=copy-pin]{min-height:44px}
+/* Right-hand reaction dock, rendered only when the server authorizes this room member. */
+#view>.living-lobby .lobby-reactions{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));top:40%;z-index:6;min-width:48px;color:#fff;margin:0;border:0;padding:0;background:none}
+#view>.living-lobby .lobby-reactions>summary{display:grid;place-items:center;list-style:none;width:48px;height:48px;border:1px solid #e0caff77;border-radius:1rem;background:#34234de8;box-shadow:0 4px 16px #140d28a0;font-size:1.38rem;cursor:pointer}
+#view>.living-lobby .lobby-reactions>summary::-webkit-details-marker{display:none}
+.lobby-reaction-picker{position:absolute;right:0;top:calc(100% + 8px);padding:10px;border:1px solid #e0caff66;border-radius:.9rem;background:#261a36f5;color:#fff;box-shadow:0 8px 24px #120b25aa;width:174px}
+.lobby-reaction-picker strong{font-size:.82rem;display:block;margin-bottom:.5rem}
+.lobby-reaction-grid{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:4px}
+.lobby-reaction-grid button{min-width:44px;min-height:44px;padding:0;font-size:1.35rem;background:#483362;color:white;border:1px solid #b79be655;border-radius:.55rem}
+.lobby-reaction-grid button:disabled{opacity:.48}
+.lobby-reaction-picker :is(button,summary):focus-visible,.lobby-reactions>summary:focus-visible{outline:3px solid white;outline-offset:2px}
+.lobby-reaction-status{font-size:.68rem;display:block;margin-top:.4rem;min-height:1em}
+.lobby-world-reactions{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden}
+.lobby-reaction-bubble{position:absolute;display:grid;place-items:center;width:36px;height:36px;transform:translate(-50%,-50%);border-radius:50%;font-size:1.45rem;background:#33234aee;border:1px solid #e5d6ffbb;box-shadow:0 3px 10px #160b2a80}
+.lobby-reaction-bubble[data-self]{border:2px solid #fff;background:#6543a6}
+@media(max-width:520px){#view>.living-lobby .lobby-reactions{right:calc(8px + env(safe-area-inset-right,0px));top:36%}.lobby-reaction-bubble{width:31px;height:31px;font-size:1.18rem}}
+@media(max-height:650px){.lobby-reaction-picker{top:auto;bottom:calc(100% + 6px)}}
+@media(prefers-reduced-motion:no-preference){.lobby-reaction-bubble{animation:lobby-react-in .16s ease-out}@keyframes lobby-react-in{from{opacity:0;scale:.8}to{opacity:1;scale:1}}}
+#view>.living-lobby:has(.lobby-gl-view[data-cinematic-immersive]) .lobby-reactions{visibility:hidden;pointer-events:none}

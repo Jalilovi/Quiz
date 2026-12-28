@@ -25,21 +25,34 @@ export const lobbyWords = {
   roomResponse:['Cavab vaxtı','Cevap süresi','პასუხის დრო'],
   roomScoreUnknown:['Məlumat yoxdur','Veri yok','მონაცემები არ არის'],
   roomSelfSeat:['Sənin avatarın divanın ortasındadır','Avatarın kanepenin ortasında','შენი ავატარი დივნის შუაშია'],
+  roomReactions:['Reaksiyalar','Tepkiler','რეაქციები'],
+  roomReactionWave:['Salam','Selam','გამარჯობა'],roomReactionHeart:['Ürək','Kalp','გული'],
+  roomReactionLaugh:['Gülüş','Kahkaha','სიცილი'],roomReactionWow:['Təəccüb','Şaşkınlık','გაოცება'],
+  roomReactionClap:['Alqış','Alkış','ტაში'],roomReactionFire:['Alov','Ateş','ცეცხლი'],
+  roomReactionWait:['Bir az gözlə','Biraz bekle','ცოტა მოიცადე'],
+  roomReactionSent:['Reaksiya göndərildi','Tepki gönderildi','რეაქცია გაიგზავნა'],
+  roomReactionFailed:['Reaksiya göndərilmədi, yenidən yoxla','Tepki gönderilemedi, tekrar dene','რეაქცია ვერ გაიგზავნა, სცადე ხელახლა'],
   roomStudioReport:['Studio hesabatını aç','Studio raporunu aç','Studio-ს ანგარიშის გახსნა']
 };
 
+export const lobbyReactions=Object.freeze({wave:{emoji:'👋',label:'roomReactionWave'},heart:{emoji:'❤️',label:'roomReactionHeart'},laugh:{emoji:'😂',label:'roomReactionLaugh'},wow:{emoji:'😮',label:'roomReactionWow'},clap:{emoji:'👏',label:'roomReactionClap'},fire:{emoji:'🔥',label:'roomReactionFire'}});
+export function safeLobbyReaction(value,serverNow=Date.now()){
+ if(!value||!Object.hasOwn(lobbyReactions,value.code)||typeof value.expiresAt!=='string')return null;
+ const remaining=Date.parse(value.expiresAt)-serverNow;
+ return Number.isFinite(remaining)&&remaining>0&&remaining<=3500?{code:value.code,deadline:performance.now()+Math.min(remaining,3000)}:null;
+}
 const cap=50;
 const validId=id=>typeof id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
-const actorsOf=rows=>{
+const actorsOf=(rows,serverNow,allowReactions=false)=>{
   const unique=new Map();
   for(const row of Array.isArray(rows)?rows:[]){
-    if(validId(row?.id) && !unique.has(row.id)) unique.set(row.id,{id:row.id,avatar:resolveKey(row.avatar),self:row.self===true,name:typeof row.name==='string'?Array.from(row.name.trim()).slice(0,60).join(''):'',look:clean(resolveKey(row.avatar),row.look)});
+    if(validId(row?.id) && !unique.has(row.id)) unique.set(row.id,{id:row.id,avatar:resolveKey(row.avatar),self:row.self===true,name:typeof row.name==='string'?Array.from(row.name.trim()).slice(0,60).join(''):'',look:clean(resolveKey(row.avatar),row.look),reaction:allowReactions?safeLobbyReaction(row.reaction,serverNow):null});
   }
   return [...unique.values()].sort((a,b)=>a.id.localeCompare(b.id));
 };
 const safeTotal=n=>Number.isSafeInteger(n)&&n>=0 ? n : null;
-export function lobbyModel(state,host=false){
-  let actors=actorsOf(host?state.roster:state.lobbyScene?.actors);
+export function lobbyModel(state,host=false,serverNow=Date.now()){
+  let actors=actorsOf(host?state.roster:state.lobbyScene?.actors,serverNow,!host&&state.phase==='lobby'&&state.lobbyScene?.reactionsEnabled===true);
   let total=host?actors.length:safeTotal(state.lobbyScene?.total);
   if(!host && !actors.some(a=>a.self)){
     // An older backend exposes only the player's own avatar. Never invent peers or a total.
@@ -59,7 +72,7 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 const seated=['middle','left','right'];
 function actorMarkup(actor,index,label){
   const seat=seated[index];
-  return `<span class="lobby-actor ${seat?'lobby-seated seat-'+seat:'lobby-walker'}" data-lobby-actor="${escape(actor.id)}" data-model="${escape(registry[actor.avatar].name)}" data-nickname="${escape(actor.name)}" data-look="${escape(JSON.stringify(actor.look??{}))}" ${actor.self?'data-self="true"':''}></span>`;
+  return `<span class="lobby-actor ${seat?'lobby-seated seat-'+seat:'lobby-walker'}" data-lobby-actor="${escape(actor.id)}" data-model="${escape(registry[actor.avatar].name)}" data-nickname="${escape(actor.name)}" data-look="${escape(JSON.stringify(actor.look??{}))}" ${actor.reaction?'data-reaction-code="'+escape(actor.reaction.code)+'" data-reaction-deadline="'+actor.reaction.deadline+'"':''} ${actor.self?'data-self="true"':''}></span>`;
 }
 const paletteList={fur:['#e5c5a8','#e9d6ed','#c8d2e7','#8a6eb6','#4c677e','#ba7770'],eye:['#7f4b2e','#3f9289','#167ab5','#7751bd','#c69b31','#4a804b']};
 function editMarkup(state,label,visible){
@@ -81,8 +94,14 @@ function namesMarkup(actors,label){
  return '<details class="lobby-names"><summary>'+escape(label("roomPeople"))+' · '+named.length+'</summary><ul>'+named.map(p=>'<li><button type="button" data-lobby-focus="'+escape(p.id)+'">'+escape(p.name)+'</button></li>').join('')+'</ul></details>';
 }
 
-export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
-  const {visible,total,overflow}=lobbyModel(state,host);
+function reactionMarkup(state,label,visible){
+ const self=visible.find(a=>a.self),revision=state.lobbyScene?.reactionRevision;
+ if(state.phase!=='lobby'||state.lobbyScene?.reactionsEnabled!==true||!self||self.id==='self'||!Number.isSafeInteger(revision)||revision<0)return '';
+ const locked=!!self.reaction;
+ return '<details class="lobby-reactions" data-lobby-reactions><summary aria-label="'+escape(label('roomReactions'))+'" title="'+escape(label('roomReactions'))+'">💬</summary><div class="lobby-reaction-picker"><strong>'+escape(label('roomReactions'))+'</strong><div class="lobby-reaction-grid">'+Object.entries(lobbyReactions).map(([code,r])=>'<button type="button" data-action="lobby-react" data-id="'+code+'" aria-label="'+escape(label(r.label))+'" title="'+escape(label(r.label))+'" '+(locked?'disabled':'')+'>'+r.emoji+'</button>').join('')+'</div><span data-reaction-status role="status" class="lobby-reaction-status">'+escape(locked?label('roomReactionWait'):'')+'</span></div></details><span class="sr-only" data-reaction-live role="status"></span>';
+}
+export function lobbyRoom(state,timer,{host=false,label,roomId='',serverNow=Date.now()}={}){
+  const {visible,total,overflow}=lobbyModel(state,host,serverNow);
   const counting=state.phase==='question' && timer?.countdown===true;
   const status=label(counting?'roomOnAir':'roomWaiting');
   const count=total===null?label('roomCountUnavailable'):`${total} ${label('roomPlayers')}`;
@@ -100,6 +119,7 @@ export function lobbyRoom(state,timer,{host=false,label,roomId=''}={}){
       <div class="lobby-actor-layer" aria-hidden="true" hidden>${visible.map((p,i)=>actorMarkup(p,i,label)).join('')}</div>
       ${visible.length===0?`<div class="lobby-empty">${escape(label('roomEmpty'))}</div>`:''}
     </div>
+    ${!host?reactionMarkup(state,label,visible):''}
     <div class="lobby-scene-foot"><span><i aria-hidden="true"></i>${escape(status)}</span>${overflow?`<span class="lobby-overflow" data-lobby-overflow="${overflow}">+${overflow} ${escape(label('roomMore'))}</span>`:''}</div>
     <div class="lobby-tools" aria-label="${escape(label('livingRoom'))}">
       ${namesMarkup(visible,label)}
@@ -113,6 +133,8 @@ export function maintainLobbyScene(root,previous){
   const revision=++sceneRevision;
   const current=root.querySelector('[data-lobby-room]');
   if(current){
+    const reactions=current.querySelector('[data-lobby-reactions]');
+    if(reactions){if(previous?.dataset.lobbyRoom===current.dataset.lobbyRoom&&previous.querySelector('[data-lobby-reactions]')?.open)reactions.open=true;reactions.addEventListener('keydown',e=>{if(e.key==='Escape'){reactions.open=false;reactions.querySelector('summary').focus();e.preventDefault()}});reactions.addEventListener('toggle',()=>{if(reactions.open)for(const p of current.querySelectorAll('.lobby-tools details[open]'))p.open=false})}
     const oldEdit=previous?.querySelector('[data-lobby-edit][open]');
     const nextEdit=current.querySelector('[data-lobby-edit]');
     if(oldEdit&&nextEdit&&previous.dataset.lobbyRoom===current.dataset.lobbyRoom&&current.dataset.lobbyPhase==='waiting')nextEdit.replaceWith(oldEdit);
@@ -126,7 +148,7 @@ export function maintainLobbyScene(root,previous){
     if(names&&previous?.dataset.lobbyRoom===current.dataset.lobbyRoom&&previous.querySelector('.lobby-names')?.open)names.open=true;
     for(const button of current.querySelectorAll('[data-lobby-focus]'))button.addEventListener('click',()=>{current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-focus',{detail:button.dataset.lobbyFocus}));});
     current.querySelector('[data-lobby-quality]')?.addEventListener('click',()=>current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-quality')));
-    for(const panel of current.querySelectorAll('.lobby-tools details'))if(!panel.dataset.hudBound){panel.dataset.hudBound='yes';panel.addEventListener('toggle',()=>{if(panel.open){for(const other of panel.closest('.lobby-tools').querySelectorAll('details[open]'))if(other!==panel)other.open=false;}});}
+    for(const panel of current.querySelectorAll('.lobby-tools details'))if(!panel.dataset.hudBound){panel.dataset.hudBound='yes';panel.addEventListener('toggle',()=>{if(panel.open){if(reactions)reactions.open=false;for(const other of panel.closest('.lobby-tools').querySelectorAll('details[open]'))if(other!==panel)other.open=false;}});}
     current.toggleAttribute('data-hidden',document.hidden);
     current.toggleAttribute('data-save-data',navigator.connection?.saveData===true);
   }
@@ -169,6 +191,7 @@ export function hostTelevision(state,timer,label,roomId=""){
 
 // Start base asset transfer while the lazy Three.js module itself is downloading.
 // No homepage request: this only runs on a real lobby/host route or explicit Join.
+function warmLobbyModule(){if(!sceneModule&&!sceneLoad&&!navigator.connection?.saveData)sceneLoad=import('./lobby-3d.js').then(module=>{sceneModule=module;return module;}).catch(()=>null)}
 function preloadLobbyFiles(files){
  if(navigator.connection?.saveData)return;
  for(const file of files){
@@ -179,5 +202,5 @@ function preloadLobbyFiles(files){
 }
 export function preloadLobbyAvatar(avatar){
  const key=registry[resolveKey(avatar)]?.name;if(!key)return;
- preloadLobbyFiles(['lounge-room','lounge-tv',key+'-sit']);
+ preloadLobbyFiles(['lounge-room','lounge-tv',key+'-sit']);warmLobbyModule();
 }

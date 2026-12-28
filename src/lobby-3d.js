@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 
+const REACTION_EMOJI=Object.freeze({wave:'👋',heart:'❤️',laugh:'😂',wow:'😮',clap:'👏',fire:'🔥'});
 const MODEL_KEYS=['kairo','velis','raven','lynx','orion','zyne'];
 const WALK_SPEED={kairo:.49,velis:.80,raven:.50,lynx:.63,orion:.17,zyne:.53};
 const HEIGHT=1.54, CAP=50;
@@ -36,6 +37,24 @@ portraitDense.push(slot(0,-2.58));
 const portraitSparse=[slot(-3.6,1.6),slot(3.6,1.6),slot(-3.6,-.2),slot(3.6,-.2),slot(-3.6,-2),slot(3.6,-2),slot(-5.4,-.2),slot(5.4,-.2),slot(0,5.55)];
 function priorFirst(prior,all){const pick=new Set(prior.map(a=>a[0]+','+a[2]));return [...prior,...all.filter(a=>!pick.has(a[0]+','+a[2]))]}
 const desktopSlots=priorFirst(sparse,dense),portraitSlots=priorFirst(portraitSparse,portraitDense);
+// Clear front aisle: the center goes first, then outer occupants approach
+// from their own side without crossing the occupied center seat.
+export function seatArrivalPlan(slot){
+ if(!Number.isInteger(slot)||slot<0||slot>2)return null;
+ const x=stationary[slot][0],side=Math.sign(x),startX=side*3.8,approachX=x+side*.16,startZ=slot===0?.12:.25;
+ const walkSide=Math.abs(approachX-startX)/.82,walkBack=(.55-startZ)/.55,turn=.32,sit=.70;
+ return {slot,x,side,startX,approachX,startZ,walkSide,walkBack,turn,sit,duration:walkSide+walkBack+turn+sit};
+}
+const smooth=t=>{t=THREE.MathUtils.clamp(t,0,1);return t*t*(3-2*t)};
+export function seatArrivalPose(plan,elapsed,seatY=.5){
+ const t=Math.max(0,Math.min(plan.duration,elapsed)),{startX,startZ,approachX,x,side,walkSide,walkBack,turn,sit}=plan;
+ if(t<walkSide){const p=t/walkSide;return {x:THREE.MathUtils.lerp(startX,approachX,p),y:.08,z:startZ,yaw:-side*Math.PI/2*(1-smooth((p-.86)/.14)),phase:'walk',blend:0,radius:WALK_RADIUS,speed:.82}}
+ if(t<walkSide+walkBack){const p=(t-walkSide)/walkBack;return {x:approachX,y:.08,z:THREE.MathUtils.lerp(startZ,.55,p),yaw:0,phase:'walk',blend:0,radius:WALK_RADIUS,speed:.55}}
+ if(t<walkSide+walkBack+turn){const p=(t-walkSide-walkBack)/turn;return {x:approachX,y:.08,z:.55,yaw:Math.PI*smooth(p),phase:'turn',blend:0,radius:WALK_RADIUS,speed:0}}
+ const p=THREE.MathUtils.clamp((t-walkSide-walkBack-turn)/sit,0,1),e=smooth(p);
+ return {x:THREE.MathUtils.lerp(approachX,x,smooth((p-.65)/.35)),y:THREE.MathUtils.lerp(.08,seatY,e),z:THREE.MathUtils.lerp(.55,1.48,e),yaw:Math.PI,phase:p>=1?'done':'sit',blend:e,radius:THREE.MathUtils.lerp(WALK_RADIUS,SEAT_RADIUS,smooth(p/.72)),speed:0};
+}
+
 export function chooseWalkActors(actors,epoch,cap){
  if(!actors.length||cap<=0)return [];
  const ordered=[...actors].sort((a,b)=>a.i-b.i),offset=(epoch*cap)%ordered.length;
@@ -127,7 +146,7 @@ export function createLobbyMotionRig(asset,seated=false,slot=0){
 
 function readState(root,host){
   const actors=host?[]:[...root.querySelectorAll('[data-lobby-actor]')].slice(0,CAP)
-    .map(node=>({id:node.dataset.lobbyActor,key:MODEL_KEYS.includes(node.dataset.model)?node.dataset.model:'zyne',name:node.dataset.nickname||'',self:node.dataset.self==='true',look:safeLook(node.dataset.look)}));
+    .map(node=>({id:node.dataset.lobbyActor,key:MODEL_KEYS.includes(node.dataset.model)?node.dataset.model:'zyne',name:node.dataset.nickname||'',self:node.dataset.self==='true',look:safeLook(node.dataset.look),reaction:Object.hasOwn(REACTION_EMOJI,node.dataset.reactionCode)&&Number(node.dataset.reactionDeadline)>performance.now()?{code:node.dataset.reactionCode,deadline:Number(node.dataset.reactionDeadline)}:null}));
   const count=Number(root.querySelector('.lobby-tv-count span')?.textContent);
   return {actors,count:[1,2,3].includes(count)?count:null,deadline:host?0:Number(root.dataset.lobbyDeadline)||0,scoreboard:host&&root.dataset.hostTv==='scoreboard'};
 }
@@ -140,11 +159,12 @@ class LoungeView{
     this.lowQuality=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;this.frameSamples=[];this.stillMode=false;this.manualStill=false;this.severeGaps=0;
     this.viewport=document.createElement('div');this.viewport.className='lobby-gl-view';
     this.viewport.setAttribute('aria-hidden','true');this.viewport.dataset.scene3d=mode;
-    this.labelLayer=document.createElement('div');this.labelLayer.className='lobby-world-names';this.labels=new Map();this.viewport.append(this.labelLayer);
+    this.labelLayer=document.createElement('div');this.labelLayer.className='lobby-world-names';this.labels=new Map();this.viewport.append(this.labelLayer);this.reactionLayer=document.createElement('div');this.reactionLayer.className='lobby-world-reactions';this.reactionBubbles=new Map();this.viewport.append(this.reactionLayer);
     this.viewport.addEventListener('lobby-focus',e=>{this.focusId=e.detail;this.labelsDirty=true;this.invalidate()});
     this.viewport.addEventListener('lobby-quality',()=>{if(this.manualStill||this.stillMode){this.manualStill=false;this.stillMode=false;this.frameSamples=[];this.severeGaps=0;this.lastDraw=0;}else this.manualStill=true;this.resize();this.updateQualityButton();this.invalidate()});
     this.scene=new THREE.Scene();
     this.scene.background=mode==='room'?new THREE.Color(0x3e3549):null;
+    this.arrivals=new Map();this.arrivalWalkAssets=new Map();this.arrivalLoads=new Map();this.arrivalCompleted=0;this.arrivalFallback=0;this.seenSeats=new Set();try{for(const id of JSON.parse(sessionStorage.getItem("quiz-seat-arrivals:"+key)||"[]"))this.seenSeats.add(id)}catch{}
     this.motionAssets=new Map();this.seatMotionAssets=new Map();this.seatLoads=new Map();this.walkers=new Map();this.gearCache=new Map();this.actorGear=new Map();this.slots=new Map();
     this.scene.add(new THREE.HemisphereLight(0xf6efff,0xab9db5,mode==='room'?1.25:2.15));
     if(mode==='room')for(const x of [-6.4,6.4]){const l=new THREE.PointLight(0xffcf9b,8,5.5,2);l.position.set(x,2.58,-3.3);this.scene.add(l)}
@@ -207,7 +227,7 @@ class LoungeView{
         loaded[0].value.scene.traverse(o=>{if(o.isMesh){const wall=/Endless.*wall.*gradient/i.test(o.name),thin=/Oak.*inlay|Rug.*stitch/i.test(o.name),panel=/Mulberry.*acoustic/i.test(o.name);o.castShadow=!wall&&!thin&&!/Ceiling|cove/i.test(o.name);o.receiveShadow=!wall&&!thin&&!panel;}});
         this.scene.add(loaded[0].value.scene);
         tv=loaded[1].value.scene;tv.traverse(o=>{if(o.isMesh&&o.name!=='TV_DISPLAY_DYNAMIC'){o.castShadow=true;o.receiveShadow=true}});this.scene.add(tv);
-        this.groups=new Map();this.groupLoads=new Map();this.motionLoads=new Map();
+        this.firstRoomPaint=false;this.groups=new Map();this.groupLoads=new Map();this.motionLoads=new Map();
         const geo=new THREE.PlaneGeometry(.92,.92);geo.rotateX(-Math.PI/2);
         const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;
         const ctx=canvas.getContext('2d');const gradient=ctx.createRadialGradient(32,32,4,32,32,31);
@@ -314,6 +334,50 @@ class LoungeView{
     }).catch(()=>{});
   }
 
+  finishArrival(id,completed=false){
+    const a=this.arrivals.get(id);if(!a)return;
+    if(a.walker)this.removeWalker(a.walker);this.arrivals.delete(id);if(completed)this.arrivalCompleted++;else this.arrivalFallback++;this.labelsDirty=true;
+  }
+  updateSeatArrivals(){
+    // Three actual seated occupants only. Crowded or weak devices keep the existing safe seated idle.
+    const safe=this.elements.length<=3&&this.state.count===null&&!this.reduce.matches&&!this.savedata&&!this.stillMode&&!this.manualStill;
+    const ids=new Set(this.elements.map(a=>a.id));
+    for(const [id,a] of this.arrivals)if(!safe||!ids.has(id)||this.elements.find(o=>o.id===id)?.key!==a.key)this.finishArrival(id);
+    for(const o of this.elements.filter(a=>a.seated)){
+      if(this.seenSeats.has(o.id))continue;this.seenSeats.add(o.id);
+      if(!safe)continue;
+      const plan=seatArrivalPlan(o.i);if(!plan)continue;
+      this.arrivals.set(o.id,{plan,key:o.key,queuedAt:performance.now(),startAt:null,walker:null});
+      this.ensureGroup(o.key);this.ensureSeatMotion(o.key);
+      if(!this.arrivalLoads.has(o.key)){
+        const pending=new GLTFLoader().loadAsync(assetUrl(o.key+'-walk.glb'));this.arrivalLoads.set(o.key,pending);
+        pending.then(asset=>{if(this.closed||this.failed){release(asset.scene);return}if(asset.animations.some(a=>a.name==='LobbyWalk')){this.arrivalWalkAssets.set(o.key,asset);this.invalidate()}else release(asset.scene)}).catch(()=>{});
+      }
+    }
+    try{sessionStorage.setItem("quiz-seat-arrivals:"+this.key,JSON.stringify([...this.seenSeats].slice(-50)))}catch{}
+  }
+  advanceSeatArrivals(t,allowed){
+    if(!allowed||this.elements.length>3||this.state.count!==null){for(const id of [...this.arrivals.keys()])this.finishArrival(id);this.viewport.dataset.arrivalActive='';this.viewport.dataset.arrivalPhase='done';this.viewport.dataset.arrivalQueued='0';this.viewport.dataset.arrivalCompleted=String(this.arrivalCompleted);this.viewport.dataset.arrivalFallback=String(this.arrivalFallback);return}
+    let active=[...this.arrivals.entries()].find(([,a])=>a.startAt!==null);
+    if(active){
+      const [id,a]=active,o=this.elements.find(o=>o.id===id);
+      if(!o||t-a.startAt>=a.plan.duration*1000){this.finishArrival(id,!!o);active=null;}
+    }
+    if(!active){
+      const first=[...this.arrivals.entries()].sort((a,b)=>a[1].plan.slot-b[1].plan.slot)[0];
+      if(first){
+        const [id,a]=first,o=this.elements.find(o=>o.id===id),walk=this.arrivalWalkAssets.get(a.key),seat=this.seatMotionAssets.get(a.key);
+        if(walk&&seat&&this.groups.has(a.key)&&o){
+          a.walker=this.makeWalker({...o,seated:false},walk);
+          const clip=seat.animations.find(c=>c.name==='LobbySitIdle');
+          if(a.walker&&clip){a.sitAction=a.walker.mixer.clipAction(clip);a.sitAction.play();a.sitAction.paused=true;a.sitAction.setEffectiveWeight(0);a.startAt=t;active=first}else this.finishArrival(id);
+        }else if(performance.now()-a.queuedAt>3500)this.finishArrival(id);
+      }
+    }
+    const a=active?.[1];this.viewport.dataset.arrivalActive=a?.key??'';this.viewport.dataset.arrivalPhase=a?seatArrivalPose(a.plan,(t-a.startAt)/1000).phase:this.arrivals.size?'queued':'done';
+    this.viewport.dataset.arrivalQueued=String(this.arrivals.size);this.viewport.dataset.arrivalCompleted=String(this.arrivalCompleted);this.viewport.dataset.arrivalFallback=String(this.arrivalFallback);
+  }
+
   updateActors(){
     if(!this.groups)return;
     const actors=this.state.actors,limit=50;
@@ -327,9 +391,9 @@ class LoungeView{
     }
     this.slots=next;
     this.elements=actors.map(actor=>{
-      const i=next.get(actor.id),pos=layout[i];return {...pos,key:actor.key,i,id:actor.id,name:actor.name,self:actor.self,look:actor.look,y:pos.seated?(this.meta[actor.key]?.seatOffset??.5):pos.y}
+      const i=next.get(actor.id),pos=layout[i];return {...pos,key:actor.key,i,id:actor.id,name:actor.name,self:actor.self,look:actor.look,reaction:actor.reaction,y:pos.seated?(this.meta[actor.key]?.seatOffset??.5):pos.y}
     });
-    for(const o of this.elements){o.drift=safeDrift(o,this.elements);this.ensureGroup(o.key+(o.seated?'-sit':''))}this.deferMotion();
+    for(const o of this.elements){o.drift=safeDrift(o,this.elements);if(this.firstRoomPaint||o.self)this.ensureGroup(o.key+(o.seated?'-sit':''))}this.updateSeatArrivals();this.deferMotion();
     const all=new Set(actors.map(o=>o.id));
     for(const [id,walker] of this.walkers)if(!all.has(id)){this.removeWalker(walker);this.walkers.delete(id)}
     for(const [id,gear] of this.actorGear)if(!all.has(id)){gear.group.removeFromParent();this.actorGear.delete(id)}
@@ -343,13 +407,38 @@ class LoungeView{
     }
     this.labelsDirty=true;
     for(const tag of this.labels.values()){tag.__w=tag.offsetWidth;tag.__h=tag.offsetHeight}
+    this.refreshReactions();
     this.viewport.dataset.nicknameCount=String(current.size);
     this.viewport.dataset.actorCount=String(actors.length);
     this.viewport.dataset.avatarHeight=String(HEIGHT);
   }
 
-  makeWalker(o){
-    const asset=(o.seated?this.seatMotionAssets:this.motionAssets).get(o.key);if(!asset)return null;
+  refreshReactions(){
+    clearTimeout(this.reactionTimer);
+    const now=performance.now(),active=new Map((this.state.count===null?this.elements:[]).filter(o=>o.reaction?.deadline>now).map(o=>[o.id,o]));
+    for(const [id,bubble] of this.reactionBubbles)if(!active.has(id)){bubble.remove();this.reactionBubbles.delete(id)}
+    for(const [id,o] of active){
+      let bubble=this.reactionBubbles.get(id);if(!bubble){bubble=document.createElement('span');bubble.className='lobby-reaction-bubble';bubble.setAttribute('aria-hidden','true');bubble.style.visibility='hidden';this.reactionLayer.append(bubble);this.reactionBubbles.set(id,bubble)}
+      bubble.textContent=REACTION_EMOJI[o.reaction.code];bubble.toggleAttribute('data-self',o.self===true);
+    }
+    const nearest=Math.min(...[...active.values()].map(o=>o.reaction.deadline));
+    if(Number.isFinite(nearest))this.reactionTimer=setTimeout(()=>{if(!this.closed&&!this.failed){this.refreshReactions();this.labelsDirty=true;this.invalidate()}},Math.max(5,nearest-now+10));
+    this.viewport.dataset.reactionCount=String(active.size);
+  }
+  projectReactions(heads){
+    const now=performance.now(),items=heads.filter(h=>this.reactionBubbles.has(h.id)).sort((a,b)=>Number(this.elements.find(o=>o.id===b.id)?.self)-Number(this.elements.find(o=>o.id===a.id)?.self)),used=[];
+    for(const bubble of this.reactionBubbles.values())bubble.style.visibility='hidden';
+    for(const h of items){
+      const o=this.elements.find(o=>o.id===h.id),bubble=this.reactionBubbles.get(h.id);if(!o?.reaction||o.reaction.deadline<=now||used.length>=8)continue;
+      const x=h.x,y=h.y-(this.mobile?35:46),radius=this.mobile?18:20;
+      if(x-radius<2||x+radius>this.width-2||y-radius<108||y+radius>this.height-112||used.some(p=>Math.hypot(p.x-x,p.y-y)<radius*2))continue;
+      bubble.style.left=x+'px';bubble.style.top=y+'px';bubble.style.visibility='visible';used.push({x,y});
+    }
+    this.viewport.dataset.visibleReactions=String(used.length);
+  }
+
+  makeWalker(o,override){
+    const asset=override??(o.seated?this.seatMotionAssets:this.motionAssets).get(o.key);if(!asset)return null;
     const rig=createLobbyMotionRig(asset,o.seated,o.i);if(!rig)return null;const {model,mixer,action}=rig,owned=[];
     model.traverse(x=>{if(x.isMesh){x.frustumCulled=false;x.receiveShadow=true;setMask(x.geometry);x.material=paletteMaterial(x.material,false);owned.push(x.material)}});
     const group=new THREE.Group();group.add(model);this.scene.add(group);
@@ -474,6 +563,7 @@ class LoungeView{
     const dummy=new THREE.Object3D(),counts=new Map([...this.groups?.keys()??[]].map(k=>[k,0]));
     const elapsed=this.previousDraw?Math.min(.08,(t-this.previousDraw)/1000):.016;this.previousDraw=t;
     if(this.groups){
+      this.advanceSeatArrivals(t,actorMotion);
       let shadows=0,movers=0,drawn=0;const labels=[],heads=[];
       const desired=actorMotion?[...this.elements.filter(o=>!o.seated&&this.motionAssets.has(o.key))]:[];
       const activeCap=this.mobile?(this.lowQuality?3:6):(this.lowQuality?6:12);
@@ -483,35 +573,38 @@ class LoungeView{
       this.viewport.dataset.motionEpoch=String(epoch);
       // Round-robin physical slots ensures every individual gets a walk turn.
       const chosen=chooseWalkActors(desired,epoch,activeCap);
-      const seated=actorMotion?this.elements.filter(o=>o.seated&&this.seatMotionAssets.has(o.key)):[];
+      const seated=actorMotion?this.elements.filter(o=>o.seated&&!this.arrivals.has(o.id)&&this.seatMotionAssets.has(o.key)):[];
       const ids=new Set([...chosen,...seated].map(o=>o.id));let breathing=0;const walkingSpecies=new Set();
       for(const [id,w] of this.walkers)if(!ids.has(id)){this.removeWalker(w);this.walkers.delete(id)}
       const projectLabels=this.labelsDirty||!animated||t-(this.lastLabelAt??0)>(this.mobile?82:45);
       for(const o of this.elements??[]){
-        const key=o.key+(o.seated?'-sit':'');
+        const arrival=this.arrivals.get(o.id),arrivalPose=arrival?seatArrivalPose(arrival.plan,arrival.startAt===null?0:(t-arrival.startAt)/1000,o.y):null;
+        const key=o.key+(o.seated&&!arrival?'-sit':'');
         const group=this.groups.get(key);if(!group){const tag=this.labels.get(o.id);if(tag)tag.style.visibility='hidden';continue;}drawn++;
-        let walker=this.walkers.get(o.id);
-        if(walker&&(walker.key!==o.key||walker.seated!==o.seated)){this.removeWalker(walker);this.walkers.delete(o.id);walker=null}
-        if(ids.has(o.id)&&!walker){walker=this.makeWalker(o);if(walker)this.walkers.set(o.id,walker)}
+        let walker=arrival?.walker??this.walkers.get(o.id);
+        if(!arrival&&walker&&(walker.key!==o.key||walker.seated!==o.seated)){this.removeWalker(walker);this.walkers.delete(o.id);walker=null}
+        if(!arrival&&ids.has(o.id)&&!walker){walker=this.makeWalker(o);if(walker)this.walkers.set(o.id,walker)}
         const moving=!!walker&&!o.seated;
         const drift=o.drift??.10;
         const {p,dx,dz}=walkOffset(t,o.i,drift,moving?walkEnvelope:0);
-        dummy.position.set(o.x+dx,o.y,o.z+dz);
+        const px=arrivalPose?.x??o.x+dx,py=arrivalPose?.y??o.y,pz=arrivalPose?.z??o.z+dz;
+        dummy.position.set(px,py,pz);
         const tangent=Math.atan2(Math.cos(p),-Math.sin(p)*1.22);const yaw=moving?o.yaw+Math.atan2(Math.sin(tangent-o.yaw),Math.cos(tangent-o.yaw))*walkEnvelope:o.yaw;
-        dummy.rotation.set(0,yaw,0);dummy.scale.setScalar(1);dummy.updateMatrix();
+        dummy.rotation.set(0,arrivalPose?.yaw??yaw,0);dummy.scale.setScalar(1);dummy.updateMatrix();
         if(walker){
           walker.group.position.copy(dummy.position);walker.group.rotation.copy(dummy.rotation);
+          if(arrivalPose&&arrival?.sitAction){walker.action.setEffectiveTimeScale(arrivalPose.speed?Math.max(.25,Math.min(1.5,arrivalPose.speed/WALK_SPEED[o.key])):0);walker.action.setEffectiveWeight(1-arrivalPose.blend);arrival.sitAction.setEffectiveWeight(arrivalPose.blend);}
           if(moving){const speed=1.3*drift*Math.hypot(Math.cos(p),Math.sin(p)*1.22);walker.action.setEffectiveTimeScale(Math.max(.30,Math.min(1.35,speed/WALK_SPEED[o.key])));walker.action.setEffectiveWeight(walkEnvelope)}
-          walker.mixer.update(elapsed);if(o.seated)breathing++;else{movers++;walkingSpecies.add(o.key)}
+          walker.mixer.update(elapsed);if(arrival){if(arrivalPose.phase==='walk')movers++;}else if(o.seated)breathing++;else{movers++;walkingSpecies.add(o.key)}
           for(const m of walker.owned){fillLook(m.userData.lobbyFur,o.look,'fur');fillLook(m.userData.lobbyEye,o.look,'eye')}
         }else{
           const n=counts.get(key);group.setMatrixAt(n,dummy.matrix);counts.set(key,n+1);
           const fur=new THREE.Vector4(),eye=new THREE.Vector4();fillLook(fur,o.look,'fur');fillLook(eye,o.look,'eye');
           group.geometry.getAttribute('lobbyFur').setXYZW(n,...fur.toArray());group.geometry.getAttribute('lobbyEye').setXYZW(n,...eye.toArray());
         }
-        this.gearFor(o,dummy.matrix,walker);
+        this.gearFor(arrival?{...o,seated:false}:o,dummy.matrix,walker);
         if(projectLabels){
-          const head=new THREE.Vector3(o.x+dx,o.y+HEIGHT,o.z+dz).project(this.camera);
+          const head=new THREE.Vector3(px,py+HEIGHT,pz).project(this.camera);
           if(head.z<1&&Math.abs(head.x)<1.04&&Math.abs(head.y)<1.04){
             const x=(head.x*.5+.5)*this.width,y=(-head.y*.5+.5)*this.height;
             heads.push({id:o.id,x,y,w:this.mobile?10:22,h:this.mobile?15:30});
@@ -519,8 +612,8 @@ class LoungeView{
             if(tag)labels.push({tag,id:o.id,self:o.self,priority:o.id===this.focusId?3:o.self?2:0,depth:head.z,x,y:y-4,w:Math.max(tag.__w||0,Math.min(this.mobile?47:80,(tag.textContent.length+2)*(this.mobile?4.3:5.7))),h:Math.max(tag.__h||0,this.mobile?11:15)});
           }else this.labels.get(o.id)?.style.setProperty('visibility','hidden');
         }
-        if(!o.seated){
-          dummy.position.set(o.x+dx,o.y+.004,o.z+dz);dummy.rotation.set(0,0,0);dummy.scale.set(1.12,1,.76);dummy.updateMatrix();
+        if(!o.seated||arrivalPose&&arrivalPose.phase!=='sit'){
+          dummy.position.set(px,py+.004,pz);dummy.rotation.set(0,0,0);dummy.scale.set(1.12,1,.76);dummy.updateMatrix();
           this.shadows.setMatrixAt(shadows++,dummy.matrix);
         }
       }
@@ -547,7 +640,7 @@ class LoungeView{
           l.tag.style.visibility=valid?'visible':'hidden';
           if(valid){visible++;l.tag.style.transform='translate3d('+Math.round(l.x)+'px,'+Math.round(y)+'px,0) translate(-50%,-100%)'}
         }
-        this.viewport.dataset.visibleTags=String(visible);this.lastLabelAt=t;this.labelsDirty=false;
+        this.projectReactions(heads);this.viewport.dataset.visibleTags=String(visible);this.lastLabelAt=t;this.labelsDirty=false;
       }
       this.viewport.dataset.renderedActors=String(drawn);
       this.viewport.dataset.activeWalkSpecies=[...walkingSpecies].sort().join(',');this.viewport.dataset.movingActors=String(movers);this.viewport.dataset.skinnedActors=String(movers);this.viewport.dataset.breathingActors=String(breathing);this.viewport.dataset.paletteCount=String(this.elements.filter(o=>o.look?.fur||o.look?.eye).length);this.viewport.dataset.gearCount=String([...this.actorGear.values()].filter(g=>g.group.visible).length);
@@ -559,6 +652,11 @@ class LoungeView{
     this.viewport.dataset.triangles=String(this.renderer.info.render.triangles);
     this.viewport.dataset.pixelRatio=String(this.renderer.getPixelRatio());
     this.viewport.dataset.rendered='true';
+    if(this.mode==='room'&&!this.firstRoomPaint){
+      this.firstRoomPaint=true;
+      // Let the real room/TV present before decoding remaining real avatars.
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!this.closed&&!this.failed)for(const o of this.elements??[])this.ensureGroup(o.key+(o.seated?'-sit':''))}));
+    }
     if(animated&&(power<1||counting&&cinematic>=0||!counting&&(this.mode==='room'&&(this.elements?.length??0)>0)))this.invalidate();
   }
 
@@ -570,11 +668,11 @@ class LoungeView{
 
   cleanup(){
     cancelAnimationFrame(this.frame);this.frame=0;
-    this.resizeObserver?.disconnect();this.countObserver?.disconnect();
+    this.resizeObserver?.disconnect();this.countObserver?.disconnect();clearTimeout(this.reactionTimer);
     if(this.visibility)document.removeEventListener('visibilitychange',this.visibility);
     if(this.motion)this.reduce.removeEventListener('change',this.motion);
     if(this.onLoss)this.renderer?.domElement.removeEventListener('webglcontextlost',this.onLoss);
-    for(const w of this.walkers.values())this.removeWalker(w);for(const g of this.motionAssets.values())release(g.scene);for(const g of this.seatMotionAssets.values())release(g.scene);for(const g of this.gearCache.values())if(g.scene)release(g.scene);release(this.scene);this.staticShadow?.shadow.dispose();this.screenStatic?.dispose();this.screenMaterial?.dispose();this.countMaterial?.dispose();this.displayTexture?.dispose();
+    for(const id of [...this.arrivals.keys()])this.finishArrival(id);for(const a of this.arrivalWalkAssets.values())release(a.scene);for(const w of this.walkers.values())this.removeWalker(w);for(const g of this.motionAssets.values())release(g.scene);for(const g of this.seatMotionAssets.values())release(g.scene);for(const g of this.gearCache.values())if(g.scene)release(g.scene);release(this.scene);this.staticShadow?.shadow.dispose();this.screenStatic?.dispose();this.screenMaterial?.dispose();this.countMaterial?.dispose();this.displayTexture?.dispose();
     this.renderer?.dispose();
   }
 

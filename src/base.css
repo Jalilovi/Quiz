@@ -4305,3 +4305,7 @@ input[type="checkbox"]:active {
     transition: none !important;
   }
 }
+/* Static, readable fallback when scripts are disabled; existing loader stays unchanged otherwise. */
+body:has(.quiz-noscript) #signature{display:none!important}
+.quiz-noscript{max-width:32rem;margin:20vh auto;padding:1.5rem;text-align:center;color:CanvasText;background:Canvas}
+.quiz-noscript h1{font-size:1.8rem;margin:0 0 .75rem}
