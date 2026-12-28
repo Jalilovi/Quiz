@@ -636,7 +636,7 @@ select, #app select {
 [data-form=editor] [aria-invalid=true] {outline:2px solid #df4268}
 @media(prefers-reduced-motion:no-preference){
   @keyframes cast-select {from{translate:0 3%;opacity:.82;scale:.975}to{translate:0 0;opacity:1;scale:1}}
-  :is(.v3-drag,.lead-actor)>.avatar[data-cue=select]:is([data-character=calculator],[data-character=lamp],[data-character=eraser]){
+  :is(.v3-drag,.lead-actor)>.avatar[data-cue=select i]{
     animation:cast-select .32s cubic-bezier(.22,.7,.28,1);transform-origin:50% 86%
   }
 }
