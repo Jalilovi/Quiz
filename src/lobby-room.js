@@ -91,7 +91,9 @@ function editMarkup(state,label,visible){
 function namesMarkup(actors,label){
  const named=actors.filter(p=>p.name);
  if(!named.length)return '';
- return '<details class="lobby-names"><summary>'+escape(label("roomPeople"))+' · '+named.length+'</summary><ul>'+named.map(p=>'<li><button type="button" data-lobby-focus="'+escape(p.id)+'">'+escape(p.name)+'</button></li>').join('')+'</ul></details>';
+ const reacting=named.filter(p=>p.reaction);
+ const count=reacting.length?'<span data-roster-reactions class="lobby-roster-reaction-count" aria-label="'+escape(label('roomReactions'))+'">💬 '+reacting.length+'</span>':'';
+ return '<details class="lobby-names"><summary>'+escape(label("roomPeople"))+' · '+named.length+count+'</summary><ul>'+named.map(p=>'<li><button type="button" data-lobby-focus="'+escape(p.id)+'"><span>'+escape(p.name)+'</span>'+(p.reaction?'<span class="lobby-roster-reaction" role="img" aria-label="'+escape(label(lobbyReactions[p.reaction.code].label))+'" data-roster-reaction-deadline="'+p.reaction.deadline+'">'+lobbyReactions[p.reaction.code].emoji+'</span>':'')+'</button></li>').join('')+'</ul></details>';
 }
 
 function reactionMarkup(state,label,visible){
@@ -146,6 +148,10 @@ export function maintainLobbyScene(root,previous){
     }
     const names=current.querySelector('.lobby-names');
     if(names&&previous?.dataset.lobbyRoom===current.dataset.lobbyRoom&&previous.querySelector('.lobby-names')?.open)names.open=true;
+    if(names)for(const badge of names.querySelectorAll('[data-roster-reaction-deadline]')){
+      setTimeout(()=>{if(!badge.isConnected)return;badge.remove();const count=names.querySelector('[data-roster-reactions]'),remaining=names.querySelectorAll('[data-roster-reaction-deadline]').length;
+        if(count){if(remaining)count.textContent='💬 '+remaining;else count.remove()}},Math.max(0,Number(badge.dataset.rosterReactionDeadline)-performance.now()+10));
+    }
     for(const button of current.querySelectorAll('[data-lobby-focus]'))button.addEventListener('click',()=>{current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-focus',{detail:button.dataset.lobbyFocus}));});
     current.querySelector('[data-lobby-quality]')?.addEventListener('click',()=>current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-quality')));
     for(const panel of current.querySelectorAll('.lobby-tools details'))if(!panel.dataset.hudBound){panel.dataset.hudBound='yes';panel.addEventListener('toggle',()=>{if(panel.open){if(reactions)reactions.open=false;for(const other of panel.closest('.lobby-tools').querySelectorAll('details[open]'))if(other!==panel)other.open=false;}});}

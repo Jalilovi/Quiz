@@ -425,14 +425,27 @@ class LoungeView{
     if(Number.isFinite(nearest))this.reactionTimer=setTimeout(()=>{if(!this.closed&&!this.failed){this.refreshReactions();this.labelsDirty=true;this.invalidate()}},Math.max(5,nearest-now+10));
     this.viewport.dataset.reactionCount=String(active.size);
   }
-  projectReactions(heads){
+  projectReactions(heads,nameRects=[]){
     const now=performance.now(),items=heads.filter(h=>this.reactionBubbles.has(h.id)).sort((a,b)=>Number(this.elements.find(o=>o.id===b.id)?.self)-Number(this.elements.find(o=>o.id===a.id)?.self)),used=[];
     for(const bubble of this.reactionBubbles.values())bubble.style.visibility='hidden';
+    if(!items.length){this.viewport.dataset.visibleReactions='0';return}
+    const root=this.target.closest('.living-lobby'),viewRect=this.viewport.getBoundingClientRect();
+    const hud=[...root?.querySelectorAll('.lobby-scene-head>*,.lobby-scene-foot,.lobby-tools,.lobby-reactions>summary')??[],document.querySelector('#app>header')].filter(Boolean).map(el=>{const r=el.getBoundingClientRect();return {left:r.left-viewRect.left,right:r.right-viewRect.left,top:r.top-viewRect.top,bottom:r.bottom-viewRect.top}});
     for(const h of items){
       const o=this.elements.find(o=>o.id===h.id),bubble=this.reactionBubbles.get(h.id);if(!o?.reaction||o.reaction.deadline<=now||used.length>=8)continue;
-      const x=h.x,y=h.y-(this.mobile?35:46),radius=this.mobile?18:20;
-      if(x-radius<2||x+radius>this.width-2||y-radius<108||y+radius>this.height-112||used.some(p=>Math.hypot(p.x-x,p.y-y)<radius*2))continue;
-      bubble.style.left=x+'px';bubble.style.top=y+'px';bubble.style.visibility='visible';used.push({x,y});
+      const radius=this.mobile?16:19,base=h.y-(this.mobile?35:46),away=Math.sign(h.x-(used[0]?.x??this.width/2))||1;
+      // Keep the bubble close to its real head, with a pointer back to the
+      // exact anchor. Try short vertical/horizontal offsets before suppressing.
+      const dx=[0,away*7,away*12,-away*7],dy=[0,-16,-27,-39,5];let place=null;
+      for(const yy of dy){for(const xx of dx){const x=h.x+xx,y=base+yy;
+        if(x-radius<2||x+radius>this.width-2||y-radius<4||y+radius>this.height-4||y+radius>h.y-12)continue;
+        if(hud.some(r=>x+radius>r.left&&x-radius<r.right&&y+radius>r.top&&y-radius<r.bottom))continue;
+        if(nameRects.some(p=>Math.abs(p.x-x)<p.w/2+radius+1&&Math.abs(p.y-y)<p.h/2+radius+1))continue;
+        if(used.some(p=>Math.hypot(p.x-x,p.y-y)<radius*2+1))continue;
+        place={x,y,dx:xx};break;
+      }if(place)break;}
+      if(!place)continue;
+      bubble.style.left=place.x+'px';bubble.style.top=place.y+'px';bubble.style.setProperty('--reaction-tail-x',(-place.dx)+'px');bubble.style.visibility='visible';used.push(place);
     }
     this.viewport.dataset.visibleReactions=String(used.length);
   }
@@ -640,7 +653,7 @@ class LoungeView{
           l.tag.style.visibility=valid?'visible':'hidden';
           if(valid){visible++;l.tag.style.transform='translate3d('+Math.round(l.x)+'px,'+Math.round(y)+'px,0) translate(-50%,-100%)'}
         }
-        this.projectReactions(heads);this.viewport.dataset.visibleTags=String(visible);this.lastLabelAt=t;this.labelsDirty=false;
+        this.projectReactions(heads,occupied);this.viewport.dataset.visibleTags=String(visible);this.lastLabelAt=t;this.labelsDirty=false;
       }
       this.viewport.dataset.renderedActors=String(drawn);
       this.viewport.dataset.activeWalkSpecies=[...walkingSpecies].sort().join(',');this.viewport.dataset.movingActors=String(movers);this.viewport.dataset.skinnedActors=String(movers);this.viewport.dataset.breathingActors=String(breathing);this.viewport.dataset.paletteCount=String(this.elements.filter(o=>o.look?.fur||o.look?.eye).length);this.viewport.dataset.gearCount=String([...this.actorGear.values()].filter(g=>g.group.visible).length);

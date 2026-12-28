@@ -28,10 +28,10 @@ test('reduced motion seats immediately and actual 1/2/3 roster never invents pee
  for(n of [2,3]){await expect(page.locator('.lobby-actor')).toHaveCount(n);await expect(stage).toHaveAttribute('data-rendered-actors',String(n),{timeout:25000});await expect(stage).toHaveAttribute('data-arrival-queued','0');}
  expect(errors).toEqual([]);
 });
-test('server-authorized finite reaction, 44px picker, real own bubble, expiry and phase removal',async({page},testInfo)=>{
- await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});let rev=0,own=null,peer=null,calls=[],phase='lobby',start=0;
+for(const width of [320,390])test('server-authorized finite reaction, 44px picker, real own and peer bubble, expiry and phase removal '+width,async({page},testInfo)=>{
+ await page.setViewportSize({width,height:width===320?568:850});await page.emulateMedia({reducedMotion:'reduce'});let rev=0,own=null,peer=null,calls=[],phase='lobby',start=0;
  const errors=await mockSession(page,10,(name,body)=>{
- if(name==='lobby_react'){calls.push(body);expect(body).toEqual({room,code:'heart',expected_revision:0});rev++;own={code:'heart',expiresAt:new Date(Date.now()+3000).toISOString()};return {...own,revision:rev};}
+ if(name==='lobby_react'){calls.push(body);expect(body).toEqual({room,code:'heart',expected_revision:0});rev++;own={code:'heart',expiresAt:new Date(Date.now()+3000).toISOString()};peer={code:'wave',expiresAt:new Date(Date.now()+3000).toISOString()};return {...own,revision:rev};}
  if(name==='student_room'){const peers=actors(4);if(own&&Date.parse(own.expiresAt)>Date.now())peers[0].reaction=own;if(peer&&Date.parse(peer.expiresAt)>Date.now())peers[1].reaction=peer;peers[2].reaction={code:'<img onerror=x>',expiresAt:new Date(Date.now()+3000).toISOString()};
  const base=snapshot(peers,{phase,lobbyScene:{total:4,actors:peers,reactionsEnabled:phase==='lobby',reactionRevision:rev}});
  if(phase==='question')Object.assign(base,{position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),choice:null,...(Date.now()>=start?{question:q}:{})});return base;}
@@ -41,9 +41,8 @@ test('server-authorized finite reaction, 44px picker, real own bubble, expiry an
  await summary.focus();await page.keyboard.press('Enter');await expect(panel).toHaveAttribute('open','');await expect(panel.locator('button')).toHaveCount(6);
  await expect.poll(()=>panel.locator('button').evaluateAll(els=>els.every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44}))).toBe(true);
  await page.screenshot({path:testInfo.outputPath('reaction-picker.png')});await page.keyboard.press('Escape');await expect(panel).not.toHaveAttribute('open','');await summary.click();await panel.locator('[data-id=heart]').click();
- await expect.poll(()=>calls.length).toBe(1);await expect(stage.locator('.lobby-reaction-bubble[data-self]')).toHaveText('❤️');await expect(stage.locator('.lobby-reaction-bubble[data-self]')).toBeVisible();await expect(stage.locator('.lobby-reaction-bubble')).toHaveCount(1);await page.screenshot({path:testInfo.outputPath('reaction-own.png')});
- peer={code:'wave',expiresAt:new Date(Date.now()+3000).toISOString()};await expect(stage.locator('.lobby-reaction-bubble').filter({hasText:'👋'})).toHaveCount(1);
- await expect(stage.locator('.lobby-reaction-bubble[data-self]')).toHaveCount(0,{timeout:6500});expect(calls.length).toBe(1);
+ await expect.poll(()=>calls.length).toBe(1);await expect(stage.locator('.lobby-reaction-bubble[data-self]')).toHaveText('❤️');await expect(stage.locator('.lobby-reaction-bubble[data-self]')).toBeVisible();await expect(stage.locator('.lobby-reaction-bubble').filter({hasText:'👋'})).toBeVisible();await expect(stage).toHaveAttribute('data-visible-reactions','2');await expect(page.locator('[data-roster-reactions]')).toContainText('2');await expect(page.locator('[data-roster-reaction-deadline]')).toHaveCount(2);await page.screenshot({path:testInfo.outputPath('reaction-own-peer.png')});
+ await expect(stage.locator('.lobby-reaction-bubble[data-self]')).toHaveCount(0,{timeout:6500});await expect(page.locator('[data-roster-reaction-deadline]')).toHaveCount(0,{timeout:6500});expect(calls.length).toBe(1);
  phase='question';start=Date.now()+3000;await expect(panel).toHaveCount(0);await expect(stage.locator('.lobby-reaction-bubble')).toHaveCount(0);await expect(page.getByText(q.text)).toBeVisible({timeout:10000});expect(errors).toEqual([]);
 });
 test('flag off never exposes reaction control or malformed actor effects',async({page})=>{
