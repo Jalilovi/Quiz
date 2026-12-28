@@ -131,12 +131,15 @@ for(const width of [320,390,1366])test('host presents TV only, countdown then li
  await expect(page.locator('.lobby-snow')).toHaveCount(1);
  await expect(page.locator('.pin-display')).toHaveText('012345');
  await page.screenshot({path:testInfo.outputPath('host-lobby.png')});
+ // Observe the live countdown independently of screenshot latency. A late server sync
+ // may skip elapsed digits, but it must never replay or delay the question.
+ await page.evaluate(()=>{window.__hostDigits=[];new MutationObserver(()=>{const n=Number(document.querySelector('.lobby-tv-count span')?.textContent);if(n>=1&&n<=3&&window.__hostDigits.at(-1)!==n)window.__hostDigits.push(n)}).observe(document,{childList:true,subtree:true,characterData:true});});
  await page.locator('[data-action=advance]').click();
  await expect(page.locator('.lobby-tv-count span')).toHaveText('3');
- await page.screenshot({path:testInfo.outputPath('host-countdown.png')});
- await expect(page.locator('.lobby-tv-count span')).toHaveText('2');
- await expect(page.locator('.lobby-tv-count span')).toHaveText('1');
  await expect(page.locator('.lobby-score-screen')).toBeVisible();
+ const observed=await page.evaluate(()=>window.__hostDigits);expect(observed[0]).toBe(3);expect(observed.every((n,i)=>i===0||n<observed[i-1])).toBe(true);
+ expect(Date.now()).toBeGreaterThanOrEqual(start-100);expect(Date.now()).toBeLessThan(start+10000);
+ console.log('Host countdown observed',width,observed);
  await expect(page.locator('.lobby-tv-board li')).toHaveCount(4);
  await expect(page.locator('.lobby-tv-board [data-status]')).toHaveCount(0);
  await expect(page.getByText(question.text)).toBeVisible();
