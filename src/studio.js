@@ -172,7 +172,8 @@ export function mountStudio(form, label) {
       refreshCast(form);
       return;
     }
-    pad.innerHTML = `<span class="avatar" data-character="${key}" data-cue="${selected && ["calculator","lamp","eraser"].includes(key)?"select":"idle"}" data-look='${JSON.stringify(look)}'>${artwork(key, true)}</span>`;
+    const autoSelect=selected && !matchMedia("(prefers-reduced-motion: reduce)").matches && registry[key].animations.includes("Select");
+    pad.innerHTML = `<span class="avatar" data-character="${key}" data-cue="${autoSelect?"Select":"idle"}" ${autoSelect?"data-auto-select":""} data-look='${JSON.stringify(look)}'>${artwork(key, true)}</span>`;
     rotate(yaw);
     refreshCast(form);
   }
@@ -202,6 +203,7 @@ export function mountStudio(form, label) {
       else delete look[part];
       update();
     } else if (motion) {
+      delete pad.firstElementChild.dataset.autoSelect;
       pad.firstElementChild.dataset.cue = motion;
       refreshCast(form);
       menu.querySelector("summary").focus();
