@@ -56,7 +56,7 @@ export function quizStudioGate({label:L,escapeHtml:h,button,authMirror,authPendi
 }
 const validId=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 
-export function quizStudioView(dashboard,shelf,tab,{label:L,escapeHtml:h,button,link,backHref='#/'}){
+export function quizStudioView(dashboard,shelf,tab,{label:L,escapeHtml:h,button,link,backHref='#/',reportsEnabled=false}){
  tab=normalizeStudioTab(tab);
  const quizzes=(Array.isArray(dashboard?.quizzes)?dashboard.quizzes:[]).filter(x=>validId(x?.id));
  const rooms=(Array.isArray(dashboard?.rooms)?dashboard.rooms:[]).filter(x=>validId(x?.id));
@@ -67,7 +67,7 @@ export function quizStudioView(dashboard,shelf,tab,{label:L,escapeHtml:h,button,
  const qlist=(limit=quizzes.length)=>quizzes.slice(0,limit).map(q=>row(q.title,L('qsServer')+(Array.isArray(q.questions)?' · '+q.questions.length+' '+L('question'):''),'quizzes',
    button('edit','edit-quiz','secondary',`data-id="${q.id}"`)+button('openRoom','open-room','secondary',`data-id="${q.id}"`))).join('');
  const dlist=()=>drafts.map(({id,data,time})=>row(data.title,data.questions.length+' '+L('question')+' · '+(Number.isFinite(time)?new Date(time).toLocaleDateString():''),'drafts',button('recoverDraft','recover-draft','secondary',`data-id="${id}"`)+button('discardDraft','discard-draft','subtle',`data-id="${id}"`))).join('');
- const roomList=()=>rooms.map(r=>row(r.title,[r.pin?'PIN '+String(r.pin).slice(0,6):'',L(({lobby:'participants',question:'question',intermission:'question',finished:'results',closed:'closed'})[r.phase]||'rooms')].filter(Boolean).join(' · '),'sessions',link('open','host/'+r.id,'button secondary'))).join('');
+ const roomList=()=>rooms.map(r=>row(r.title,[r.pin?'PIN '+String(r.pin).slice(0,6):'',L(({lobby:'participants',question:'question',intermission:'question',finished:'results',closed:'closed'})[r.phase]||'rooms')].filter(Boolean).join(' · '),'sessions',reportsEnabled&&r.phase==='finished'?link('srTitle','studio-report/'+r.id,'button primary'):link('open','host/'+r.id,'button secondary'))).join('');
  const newButton=button('newQuiz','new-quiz','primary');
  const importArea=`<section class="qs-import"><p>${L('qsImportHint')}</p><label class="qs-file-label"><span>${L('qsImport')}</span><input data-qs-import type="file" accept=".json,application/json" aria-label="${h(L('qsImport'))}"></label></section>`;
  const search=()=>`<label class="qs-search"><span>${L('qsSearch')}</span><input type="search" name="qs-search" placeholder="${h(L('qsSearch'))}" autocomplete="off"></label><p role="status" data-qs-search-empty hidden>${L('qsEmpty')}</p>`;

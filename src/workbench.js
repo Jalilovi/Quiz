@@ -32,9 +32,10 @@ export function workbench(draft,index,preview,notice,ui){
  const q=draft.questions[index], total=draft.questions.length
  const nav=draft.questions.map((item,i)=>{
   const ready=!issue(item)
+  const shortText=item.text.trim().slice(0,65)||L('question')+' '+(i+1)
   return `<button type="button" class="wb-index" data-index="${i}" data-drag-question="${i}" draggable="${!preview}"
-    aria-current="${i===index?'step':'false'}" aria-label="${L('question')} ${i+1} · ${L(ready?'completeItem':'missingItem')} · ${h(item.text.trim().slice(0,65))}">
-    <b>${i+1}</b><span>${h(item.text.trim().slice(0,65)||L('question')+' '+(i+1))}</span><i aria-hidden="true">${ready?'✓':'…'}</i></button>`
+    aria-current="${i===index?'step':'false'}" aria-description="${L(ready?'completeItem':'missingItem')}">
+    <b>${i+1}</b><span>${h(shortText)}</span><i aria-hidden="true">${ready?'✓':'…'}</i></button>`
  }).join('')
  const tool=name=>`${icon(name)}<span>${L(name)}</span>`
  const action=(name,disabled=false)=>`<button type="button" class="${name==='add'?'secondary':'subtle'}" data-action="editor-${name}"

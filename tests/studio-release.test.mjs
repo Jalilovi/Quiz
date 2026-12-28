@@ -18,6 +18,10 @@ test('standalone config is separate, app-only, public-key and exact-origin const
  assert.equal(p.target,'production');
  assert.equal(p.values.VITE_QUIZ_STUDIO_CANONICAL_ONLY,'true');
  assert.equal(p.values.VITE_STUDIO_AUTH_READY,'false');
+ assert.equal(p.values.VITE_STUDIO_REPORTS,'false');
+ assert.throws(()=>studioBuildConfig({...local,QUIZOO_STUDIO_BUILD_TARGET:'production',QUIZOO_URL:prod,VITE_STUDIO_REPORTS:'true',VITE_STUDIO_AUTH_READY:'true'}));
+ assert.throws(()=>studioBuildConfig({...local,QUIZOO_STUDIO_BUILD_TARGET:'production',QUIZOO_URL:prod,VITE_STUDIO_REPORTS:'true',QUIZOO_STUDIO_REPORTS_REVIEWED:'true'}));
+ assert.equal(studioBuildConfig({...local,QUIZOO_STUDIO_BUILD_TARGET:'production',QUIZOO_URL:prod,VITE_STUDIO_REPORTS:'true',VITE_STUDIO_AUTH_READY:'true',QUIZOO_STUDIO_REPORTS_REVIEWED:'true'}).values.VITE_STUDIO_REPORTS,'true');
  assert.equal(studioBuildConfig({...local,QUIZOO_STUDIO_BUILD_TARGET:'production',QUIZOO_URL:prod,VITE_STUDIO_AUTH_READY:'true'}).values.VITE_STUDIO_AUTH_READY,'true');
  assert.throws(()=>studioBuildConfig({...local,VITE_STUDIO_AUTH_READY:'maybe'}));
  for(const bad of [{QUIZOO_PUBLISHABLE_KEY:'sb_secret_synthetic'},{QUIZOO_URL:'https://site.invalid/'},

@@ -2,6 +2,7 @@ import {editHistory,copyQuiz,backupQuiz,editorWords} from "./editor-kit.js";
 import {workbench,issue} from "./workbench.js";
 import {quizStudioWords,quizStudioView,quizStudioGate,parseStudioBackup,studioImportFingerprint,studioImportLimit,normalizeStudioTab} from "./quiz-studio.js";
 import {draftShelf} from "./drafts.js";
+import {studioReportWords,studioReportView,validateStudioReport,validStudioRoomId} from "./studio-report.js";
 import {arena} from "./arena.js";
 import "./arena.css";
 import "./quiz-studio.css";
@@ -19,6 +20,7 @@ import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
 const quizStudioEnabled = v3 && import.meta.env.VITE_QUIZ_STUDIO === "true";
 const quizStudioStandalone = quizStudioEnabled && import.meta.env.VITE_QUIZ_STUDIO_APP === "true";
+const studioReportsEnabled = quizStudioStandalone && import.meta.env.VITE_STUDIO_REPORTS === "true";
 const mainQuizooUrl = "https://quizoo.sezarlabs.com/";
 const studioCanonicalUrl = "https://studio.quizoo.sezarlabs.com/";
 const studioCanonicalOnly = quizStudioStandalone && import.meta.env.VITE_QUIZ_STUDIO_CANONICAL_ONLY === "true";
@@ -229,6 +231,7 @@ const avatarKeys = Object.keys(cast),
     ...managementWords,
     ...studioWords,
     ...quizStudioWords,
+    ...studioReportWords,
     leading: ["Lidersən!", "Lidersin!", "ლიდერი ხარ!"],
     podiumFinish: ["İlk üçlükdəsən!", "İlk üçtesin!", "სამეულში ხარ!"],
     bestScore: ["Ən yüksək bal!", "En yüksek puan!", "უმაღლესი ქულა!"],
@@ -2239,7 +2242,7 @@ function X8(e) {
     );
 }
 function languageMenu(e) {
-  return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${escapeHtml(label("language"))} · ${escapeHtml(languages[e])}">
+  return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${escapeHtml(e.toUpperCase())} · ${escapeHtml(label("language"))} · ${escapeHtml(languages[e])}">
     <svg class="language-globe" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.2"/><path d="M3 12h18"/></svg>
     <span class="language-label">${escapeHtml(languages[e])}</span><span class="short-lang">${escapeHtml(e.toUpperCase())}</span><span class="menu-chevron" aria-hidden="true"></span></summary>
     <div class="preferences-panel language-options" role="menu" aria-label="${escapeHtml(label("language"))}">${Object.entries(
@@ -2364,6 +2367,11 @@ let session,
   authMode = "login",
   authEmail = "",
   dashboard = null,
+  studioReport = null,
+  studioReportFailure = false,
+  studioReportTab = "summary",
+  studioReportWrongOnly = false,
+  studioReportRequest = 0,
   draft = null,
   previewing = !1,
   catalog = null,
@@ -2459,7 +2467,7 @@ function setView(e, E = "") {
     n = view.querySelector('.question-card .choice[aria-pressed="true"]')
       ?.dataset.id;
   view.toggleAttribute("data-competition", v3);
-  app.toggleAttribute("data-quiz-studio-view",quizStudioEnabled&&page==="quiz-studio");
+  app.toggleAttribute("data-quiz-studio-view",quizStudioEnabled&&["quiz-studio","studio-report"].includes(page));
   app.toggleAttribute("data-quiz-studio-standalone",quizStudioStandalone);
   ((view.dataset.page = page || "home"), renderProfileLink());
   const o = header.querySelector(".brand");
@@ -2644,13 +2652,25 @@ function render() {
         ? account.profile
           ? canHost()
             ? dashboard
-              ? quizStudioView(dashboard,draftShelf(session.user.id).list(),routeId,{label,escapeHtml,button,link,backHref:quizStudioStandalone?mainQuizooUrl:"#/"})
+              ? quizStudioView(dashboard,draftShelf(session.user.id).list(),routeId,{label,escapeHtml,button,link,backHref:quizStudioStandalone?mainQuizooUrl:"#/",reportsEnabled:studioReportsEnabled})
               : card(placeholder(message ? "retry" : "loading")+(message?button("retry","retry"):""))
             : card(heading("quizStudio")+placeholder("verifyAccount"),"narrow")
           : profileView()
         : quizStudioStandalone
           ? quizStudioGate({label,escapeHtml,button,authMirror:studioAuthMirror,authPending:studioAuthPending,studioCanonicalUrl,mainQuizooUrl})
           : card(heading("quizStudio")+placeholder("qsLogin")+button("login","host-login","primary"),"narrow");
+      break;
+    case "studio-report":
+      e = !studioReportsEnabled || !validStudioRoomId(routeId)
+        ? card(heading("srTitle")+placeholder("srUnavailable"),"narrow")
+        : !signedIn()
+          ? card(heading("srTitle")+placeholder("srAccess")+button("login","host-login","primary"),"narrow")
+          : !account.profile ? profileView()
+          : !canHost()||studioReportFailure
+            ? card(heading("srTitle")+placeholder("srUnavailable")+link("qsSessions","quiz-studio/sessions","button secondary"),"narrow")
+            : studioReport
+              ? studioReportView(studioReport,{label,escapeHtml,tab:studioReportTab,locale:preferences.language,wrongOnly:studioReportWrongOnly,roomId:routeId})
+              : card(heading("srTitle")+placeholder("loading"),"narrow");
       break;
     case "create-quiz":
     case "create-room":
@@ -2829,6 +2849,21 @@ async function loadDashboard(e) {
     JSON.stringify(E) !== JSON.stringify(dashboard) &&
     ((dashboard = E), render());
 }
+async function loadStudioReport(e = revision, offset=0, participant=null, tab="summary") {
+  if(!studioReportsEnabled||page!=="studio-report"||!signedIn()||!canHost()||!validStudioRoomId(routeId))return;
+  const request=++studioReportRequest,owner=session.user.id,room=routeId;
+  const current=()=>e===revision&&request===studioReportRequest&&routeId===room&&page==="studio-report"&&session?.user?.id===owner&&signedIn()&&canHost();
+  try {
+    const data=validateStudioReport(await rpc("studio_report",{room,player_offset:offset,participant}));
+    if(!current())return;
+    if(data.playerOffset!==offset||(participant===null ? data.detail!==null : data.detail?.id!==participant))throw Error("report mismatch");
+    studioReport=data;studioReportFailure=false;studioReportTab=tab;studioReportWrongOnly=false;render();
+    if(tab==="detail")view.querySelector("[data-report-detail]")?.focus();
+  } catch {
+    if(!current())return;
+    studioReport=null;studioReportFailure=true;render();
+  }
+}
 async function syncRoom(e = revision, urgent = false) {
   if (e !== revision || !["room", "host"].includes(page)) return;
   const gate = roomSyncGate;
@@ -2879,6 +2914,7 @@ async function syncRoom(e = revision, urgent = false) {
 async function route() {
   examWatch?.reset();
   const e = ++revision;
+  studioReport=null;studioReportFailure=false;studioReportTab="summary";studioReportWrongOnly=false;++studioReportRequest;
   if (
     (app.querySelector("dialog[open]")?.close(),
     C8?.skipTransition(),
@@ -2924,6 +2960,10 @@ async function route() {
     if(!quizStudioEnabled)return navigate("");
     if(routeId!==normalizeStudioTab(routeId))return navigate("quiz-studio/"+normalizeStudioTab(routeId));
     if(signedIn() && !account.profile)sessionStorage.setItem("quiz-create-after-login","studio");
+  }
+  if(page==="studio-report"){
+    if(!studioReportsEnabled||!validStudioRoomId(routeId))return navigate("quiz-studio/sessions");
+    if(signedIn()&&!account.profile)sessionStorage.setItem("quiz-create-after-login","report:"+routeId);
   }
   if(!v3 && page==="create-quiz")return navigate("");
   if (v3 && page==="create-quiz" && signedIn()) {
@@ -2983,6 +3023,7 @@ async function route() {
         if (e !== revision || session?.user?.id !== userId) return;
       }
     }
+    if(page==="studio-report"){await loadStudioReport(e);return;}
     if(page==="management"){
       if(!canManage())return;
       const [,section,index]=/^(rooms|quizzes)-(\d{1,5})$/.exec(routeId)||[];
@@ -3128,7 +3169,7 @@ async function afterSignIn(e) {
 function landingPage() {
   return account.profile
     ? sessionStorage.getItem("quiz-create-after-login")
-      ? (()=>{const target=sessionStorage.getItem("quiz-create-after-login");sessionStorage.removeItem("quiz-create-after-login");return target==="quiz"?"create-quiz":target==="studio"&&quizStudioEnabled?"quiz-studio/home":"create-room"})()
+      ? (()=>{const target=sessionStorage.getItem("quiz-create-after-login");sessionStorage.removeItem("quiz-create-after-login");return studioReportsEnabled&&target.startsWith("report:")&&validStudioRoomId(target.slice(7))?"studio-report/"+target.slice(7):target==="quiz"?"create-quiz":target==="studio"&&quizStudioEnabled?"quiz-studio/home":"create-room"})()
       : quizStudioStandalone ? "quiz-studio/home" : "panel"
     : "profile";
 }
@@ -3382,7 +3423,7 @@ const actions = {
     );
   },
   "host-login": () => {
-    (sessionStorage.setItem("quiz-create-after-login", page==="create-quiz"?"quiz":page==="quiz-studio"?"studio":"1"),
+    (sessionStorage.setItem("quiz-create-after-login", page==="studio-report"&&studioReportsEnabled&&validStudioRoomId(routeId)?"report:"+routeId:page==="create-quiz"?"quiz":page==="quiz-studio"?"studio":"1"),
       (authMode = "login"),
       navigate("login"));
   },
@@ -3428,6 +3469,26 @@ const actions = {
       sessionStorage.removeItem("quiz-create-after-login"),
       clearPending(),
       navigate(""));
+  },
+  "studio-report-tab": el => {
+    if(!studioReportsEnabled||page!=="studio-report"||!signedIn()||!canHost()||!studioReport)return;
+    const tab=el.dataset.id;
+    if(!["summary","players","questions",...(studioReport.detail?["detail"]:[])].includes(tab))return;
+    studioReportTab=tab;render();view.querySelector('[data-action="studio-report-tab"][data-id="'+tab+'"]')?.focus();
+  },
+  "studio-report-filter": el => {
+    if(!studioReportsEnabled||page!=="studio-report"||studioReportTab!=="detail"||!studioReport?.detail||!["all","wrong"].includes(el.dataset.id))return;
+    studioReportWrongOnly=el.dataset.id==="wrong";render();view.querySelector('[data-action="studio-report-filter"][data-id="'+el.dataset.id+'"]')?.focus();
+  },
+  "studio-report-player": async el => {
+    if(!studioReportsEnabled||page!=="studio-report"||!studioReport?.players.some(p=>p.id===el.dataset.id))return;
+    await loadStudioReport(revision,studioReport.playerOffset,el.dataset.id,"detail");
+  },
+  "studio-report-page": async el => {
+    if(!studioReportsEnabled||page!=="studio-report"||!studioReport)return;
+    const offset=Number(el.dataset.id);
+    if(!Number.isSafeInteger(offset)||Math.abs(offset-studioReport.playerOffset)!==100||offset<0||offset>=studioReport.summary.participants)return;
+    await loadStudioReport(revision,offset,null,"players");
   },
   "recover-draft": (el) => {
     if(!v3 || !canHost()) return;
@@ -4146,9 +4207,9 @@ try {
     supabase?.auth.onAuthStateChange((E, t) => {
       const changedAccount = ["SIGNED_IN","SIGNED_OUT","TOKEN_REFRESHED"].includes(E)
         && session?.user?.id !== t?.user?.id;
-      if(quizStudioEnabled && changedAccount && ["quiz-studio","editor","library"].includes(page)){
+      if(quizStudioEnabled && changedAccount && ["quiz-studio","studio-report","editor","library"].includes(page)){
         // Cross-tab sign-out / account switch must immediately hide private cards.
-        session=t;dashboard=draft=null;draftOwner=draftRef=timeline=null;account={};feature=null;
+        session=t;dashboard=draft=studioReport=null;studioReportFailure=false;++studioReportRequest;draftOwner=draftRef=timeline=null;account={};feature=null;
         ++revision;notifyUser("");render();
         if(t)setTimeout(()=>location.reload(),0);
         return;
