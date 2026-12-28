@@ -70,5 +70,5 @@ test('all six avatar Studio choices use actual select cue, reduced motion stays 
  const errors=await mockSession(page,6,name=>name==='me'?{profile:{name:'Owner',avatar:'book'},role:'teacher',canHost:true}:undefined,'tr');
  await page.goto('/Quiz/#/profile/avatar');const stage=page.locator('.v3-drag');await expect(stage).toBeVisible();
  for(const key of ['calculator','lamp','eraser','book','globe','pen']){await page.locator('.v3-cast [data-id='+key+']').click();await expect(stage.locator('.avatar')).toHaveAttribute('data-character',key);await expect(stage.locator('.avatar')).toHaveAttribute('data-cue','select');}
- await page.emulateMedia({reducedMotion:'reduce'});await page.locator('.v3-cast [data-id=calculator]').click();await expect(stage.locator('.avatar')).toHaveAttribute('data-cue','idle');expect(errors).toEqual([]);
+ await expect(stage.locator('.avatar')).toHaveAttribute('data-auto-select','');await page.emulateMedia({reducedMotion:'reduce'});await expect(stage.locator('.avatar')).toHaveAttribute('data-cue','idle');await expect(stage.locator('.avatar[data-auto-select]')).toHaveCount(0);await page.locator('.v3-cast [data-id=calculator]').click();await expect(stage.locator('.avatar')).toHaveAttribute('data-cue','idle');expect(errors).toEqual([]);
 });
