@@ -11,6 +11,7 @@ const production=target==="production";
 if(production&&process.env.QUIZOO_STUDIO_APPROVED!=="true")throw Error("Production Studio needs reviewed approval");
 const manifest=JSON.parse(readFileSync(new URL("../../.test-output/studio-asset-manifest.json",import.meta.url),"utf8"));
 if(manifest.target!==target)throw Error("Studio asset manifest target mismatch");
+if(production&&manifest.reportsReady===true&&(!manifest.authReady||process.env.QUIZOO_STUDIO_REPORTS_REVIEWED!=="true"))throw Error("Studio report publication requires reviewed auth and report RPC");
 // Validate exact packaged asset hashes, preventing stale or modified dist-studio.
 const assetRoot=fileURLToPath(new URL("../../dist-studio/",import.meta.url));
 const expected=new Map<string,{bytes:number,sha256:string}>(manifest.assets.map((x:{path:string,bytes:number,sha256:string})=>[x.path,x]));
