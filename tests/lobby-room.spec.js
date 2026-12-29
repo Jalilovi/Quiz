@@ -444,3 +444,14 @@ test('slow startup tries lower render quality before disabling lobby motion',asy
  await expect.poll(()=>page.evaluate(()=>window.auditTiers.some(t=>t.startsWith('adaptive-'))),{timeout:20000}).toBe(true);
  const observed=await page.evaluate(()=>({tiers:window.auditTiers,delays:window.auditSlowFrames}));console.log('Adaptive startup actual',observed);expect(observed.tiers.find(t=>t.startsWith('adaptive-'))).toBe('adaptive-low');expect(errors).toEqual([]);
 });
+test('desktop adaptive-low tier actually reduces render pixel cost at DPR 1',async({page})=>{
+ await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ const peers=roster(3);peers[0].self=true;const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Player 1',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:3,actors:peers}}:undefined,'tr');
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,'deviceMemory',{configurable:true,get:()=>8});window.auditRatios={};window.auditSlowFrames=0;
+  new MutationObserver(()=>{const v=document.querySelector('.lobby-gl-view');if(v?.dataset.quality&&Number(v.dataset.pixelRatio)>0)window.auditRatios[v.dataset.quality]??=Number(v.dataset.pixelRatio)}).observe(document,{subtree:true,attributes:true,attributeFilter:['data-quality','data-pixel-ratio']});
+  const native=requestAnimationFrame.bind(window);window.requestAnimationFrame=cb=>native(t=>{const stage=document.querySelector('.lobby-gl-view');if(stage?.dataset.rendered==='true'&&stage.dataset.quality==='normal'&&window.auditSlowFrames<3&&String(cb).includes('.draw(')){window.auditSlowFrames++;setTimeout(()=>cb(performance.now()),185)}else cb(t)});
+ });
+ await page.goto('/Quiz/#/room/'+room);await expect.poll(()=>page.evaluate(()=>window.auditRatios['adaptive-low']||0),{timeout:25000}).toBeGreaterThan(0);
+ const ratios=await page.evaluate(()=>({dpr:devicePixelRatio,...window.auditRatios}));console.log('actual desktop adaptive render ratios',ratios);expect(ratios.dpr).toBe(1);expect(ratios.normal).toBe(1);expect(ratios['adaptive-low']).toBeLessThan(ratios.normal);expect(ratios['adaptive-low']).toBeGreaterThanOrEqual(.70);expect(errors).toEqual([]);
+});

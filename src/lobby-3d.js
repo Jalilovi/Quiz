@@ -336,7 +336,7 @@ class LoungeView{
     if(!this.renderer||this.closed||this.failed)return;
     const w=Math.max(1,this.viewport.clientWidth),h=Math.max(1,this.viewport.clientHeight);
     this.mobile=w<=520;
-    const pixelRatio=Math.min(devicePixelRatio||1,this.stillMode||this.manualStill?.65:this.mobile?(this.lowQuality?.8:1.25):(this.lowQuality?1:1.5));if(this.renderer.getPixelRatio()!==pixelRatio)this.renderer.setPixelRatio(pixelRatio);
+    const pixelRatio=Math.min(devicePixelRatio||1,this.stillMode||this.manualStill?.65:this.mobile?(this.lowQuality?.8:1.25):(this.lowQuality?(this.mode==='room'?.8:1):1.5));if(this.renderer.getPixelRatio()!==pixelRatio)this.renderer.setPixelRatio(pixelRatio);
     if(w!==this.width||h!==this.height){this.renderer.setSize(w,h,false);this.width=w;this.height=h;}
     const aspect=w/h;
     if(this.mode==='room'){
