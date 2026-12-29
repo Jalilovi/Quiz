@@ -375,7 +375,7 @@ class LoungeView{
 
   ensureGroup(key){
     if(this.closed||this.failed||this.groups.has(key)||this.groupLoads.has(key))return;
-    const promise=new GLTFLoader().loadAsync(assetUrl(key+'.glb'));
+    const promise=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(assetUrl(key+'.glb'));
     this.groupLoads.set(key,promise);
     promise.then(asset=>{
       if(this.closed||this.failed){release(asset.scene);return;}
@@ -394,13 +394,13 @@ class LoungeView{
       if(!this.groups.has(o.key+(o.seated?'-sit':'')))continue;
       if(o.seated){if(!this.arrivals.has(o.id))this.ensureSeatMotion(o.key);continue;}
       const key=o.key;if(this.motionLoads.has(key)||this.motionAssets.has(key))continue;
-      const promise=new GLTFLoader().loadAsync(assetUrl(key+'-walk.glb'));this.motionLoads.set(key,promise);
+      const promise=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(assetUrl(key+'-walk.glb'));this.motionLoads.set(key,promise);
       promise.then(asset=>{if(this.closed||this.failed){release(asset.scene);return}if(asset.animations.some(a=>a.name==='LobbyWalk')){this.motionAssets.set(key,asset);this.viewport.dataset.motionClips=String(this.motionAssets.size);this.viewport.dataset.motionSpecies=[...this.motionAssets.keys()].sort().join(',');this.invalidate()}else release(asset.scene)}).catch(()=>{});
     }
   }
   ensureSeatMotion(key){
     if(this.closed||this.failed||this.reduce.matches||this.savedata||this.stillMode||this.manualStill||this.seatMotionAssets.has(key)||this.seatLoads.has(key))return;
-    const promise=new GLTFLoader().loadAsync(assetUrl(key+'-sit-idle.glb'));
+    const promise=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(assetUrl(key+'-sit-idle.glb'));
     this.seatLoads.set(key,promise);
     promise.then(asset=>{
       if(this.closed||this.failed){release(asset.scene);return}
@@ -441,7 +441,7 @@ class LoungeView{
         if(this.firstRoomPaint&&a.queuedAt===null){
           a.queuedAt=performance.now();this.ensureGroup(a.key);this.ensureSeatMotion(a.key);
           if(!this.arrivalLoads.has(a.key)){
-            const pending=new GLTFLoader().loadAsync(assetUrl(a.key+'-walk.glb'));this.arrivalLoads.set(a.key,pending);
+            const pending=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(assetUrl(a.key+'-walk.glb'));this.arrivalLoads.set(a.key,pending);
             pending.then(asset=>{if(this.closed||this.failed){release(asset.scene);return}if(asset.animations.some(c=>c.name==='LobbyWalk')){this.arrivalWalkAssets.set(a.key,asset);this.invalidate()}else release(asset.scene)}).catch(()=>{});
           }
         }

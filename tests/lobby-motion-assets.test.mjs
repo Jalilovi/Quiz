@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {avatarLayout,safeDrift,roomClearance,walkOffset,chooseWalkActors,WALK_RADIUS,SEAT_RADIUS,createLobbyMotionRig,seatArrivalPlan,seatArrivalPose,seatGaitTime,cacheSeatMotionBones,restoreSeatArrivalStyle,applySeatArrivalStyle} from '../src/lobby-3d.js';
 const keys=['kairo','velis','raven','lynx','orion','zyne'];
-async function load(f){const b=await fs.readFile(new URL('../public/lounge3d/'+f+'.glb',import.meta.url));return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')}
+async function load(f){const b=await fs.readFile(new URL('../public/lounge3d/'+f+'.glb',import.meta.url));return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')}
 test('50 real actors fit distinct physical slots, actual cap and equal height',()=>{
  const slots=avatarLayout(75);assert.equal(slots.length,50);
  assert.equal(slots.filter(x=>x.seated).length,3);
