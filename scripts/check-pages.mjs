@@ -4,7 +4,7 @@ import {flags,pagesConfig} from './pages-release.mjs'
 const legacy=pagesConfig({})
 const all=Object.fromEntries(flags.map(k=>[k,'true']))
 const full=pagesConfig({...all,QUIZOO_RELEASE:'v3-p1-1'})
-const p0=pagesConfig({...all,QUIZOO_RELEASE:'v3-p0-1',VITE_EXAM:'false',VITE_DEVELOPER:'false',VITE_QUIZ_STUDIO:'false'})
+const p0=pagesConfig({...all,QUIZOO_RELEASE:'v3-p0-1',VITE_EXAM:'false',VITE_DEVELOPER:'false',VITE_QUIZ_STUDIO:'false',VITE_LOBBY_SCENE:'false',VITE_STUDIO_REPORT_HANDOFF:'false'})
 const local={QUIZOO_URL:'http://127.0.0.1:43898',QUIZOO_PUBLISHABLE_KEY:'sb_publishable_synthetic'}
 const suites={
  legacy:[legacy],
@@ -13,7 +13,8 @@ const suites={
  cdc:[{...p0,...local,VITE_PRIVATE_ROOM_FEED:'false'},'cdc-ready'],
  v3:[p0,'arena','competition','drafts','editor-flow','editor-polish','finished','private-room-feed','timed','workspace','hero-copy'],
  full:[{...full,...local,VITE_SEZAC_SECURE:'true'},'editor-kit','exam','management'],
- studio:[{...full,...local,VITE_SEZAC_SECURE:'true'},'quiz-studio']
+ studio:[{...full,...local,VITE_SEZAC_SECURE:'true'},'quiz-studio'],
+ lobby:[{...full,...local,VITE_EXAM:'false',VITE_STUDIO_REPORT_HANDOFF:'false'},'lobby-room','lobby-personality','lobby-look-sync']
 }
 const selected=process.argv.slice(2)
 for(const name of selected.length?selected:Object.keys(suites)){
