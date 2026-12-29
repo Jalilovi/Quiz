@@ -376,3 +376,31 @@ test('real TV camera push follows authoritative countdown without delaying answe
  const remaining=Number(await page.locator('.timer-number').textContent());expect(remaining).toBeLessThanOrEqual(Math.ceil((start+20000-Date.now())/1000)+1);expect(remaining).toBeLessThanOrEqual(20);
  await page.screenshot({path:testInfo.outputPath('cinematic-question.png')});expect(errors).toEqual([]);
 });
+
+// Regression: separate fingertips and opposing, independently moving palms must
+// remain discernible in the real mobile reaction picker and avatar bubble.
+test('wave and clap art stays distinct in the mobile picker and live bubble',async({page},testInfo)=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ let rev=0,own=null;
+ const errors=await mockSession(page,10,(name,body)=>{
+  if(name==='lobby_react'){expect(['wave','clap']).toContain(body.code);expect(body.expected_revision).toBe(rev);own={code:body.code,expiresAt:new Date(Date.now()+3000).toISOString()};return {...own,revision:++rev};}
+  if(name==='student_room'){const peers=roster(3);peers[0].self=true;if(own&&Date.parse(own.expiresAt)>Date.now())peers[0].reaction=own;return {phase:'lobby',name:'Player 1',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:3,actors:peers,reactionsEnabled:true,reactionRevision:rev}};}
+ },'tr');
+ await page.goto('/Quiz/#/room/'+room);await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered-actors','3',{timeout:25000});
+ const panel=page.locator('[data-lobby-reactions]');await panel.locator('summary').click();
+ const wave=panel.locator('[data-id=wave] svg'),clap=panel.locator('[data-id=clap] svg');
+ await expect(wave.locator('.reaction-finger')).toHaveCount(5);
+ const digits=await wave.locator('.reaction-finger').evaluateAll(parts=>parts.map(p=>({cls:p.getAttribute('class'),x:p.getBBox().x,w:p.getBBox().width})));
+ expect(new Set(digits.map(d=>d.cls)).size).toBe(5);expect(digits.every(d=>d.w>0)).toBe(true);
+ const palms=clap.locator('path[class^=reaction-clap-hand][fill]:not([fill=none])');await expect(palms).toHaveCount(2);
+ const rest=await palms.evaluateAll(els=>{const [l,r]=els.map(e=>e.getBoundingClientRect());return {gap:r.left-l.right,width:l.width,other:r.width,transforms:els.map(e=>e.getAttribute('transform'))}});
+ expect(rest.gap).toBeGreaterThan(1.5);expect(rest.width).toBeGreaterThan(7);expect(rest.other).toBeGreaterThan(7);expect(rest.transforms).toEqual([null,null]);
+ await page.screenshot({path:testInfo.outputPath('hands-picker.png')});
+ await panel.locator('[data-id=wave]').click();let bubble=page.locator('.lobby-reaction-bubble[data-self] [data-reaction-icon=wave]');await expect(bubble).toBeVisible();
+ const moves=await bubble.locator('.reaction-finger').evaluateAll(els=>els.map(e=>{const a=e.getAnimations()[0];return {name:a?.animationName,delay:getComputedStyle(e).animationDelay,origin:getComputedStyle(e).transformOrigin};}));
+ expect(moves.every(x=>x.name==='lobby-finger-flex')).toBe(true);expect(new Set(moves.map(x=>x.delay)).size).toBe(5);expect(new Set(moves.map(x=>x.origin)).size).toBe(5);
+ await expect(bubble).toHaveCount(0,{timeout:7000});await expect(panel.locator('[data-id=clap]')).toBeEnabled();await panel.locator('summary').click();await panel.locator('[data-id=clap]').click();bubble=page.locator('.lobby-reaction-bubble[data-self] [data-reaction-icon=clap]');await expect(bubble).toBeVisible();
+ const gaps=await bubble.evaluate(svg=>{const parts=[...svg.querySelectorAll('path[class^=reaction-clap-hand]')];const a=parts.map(p=>p.getAnimations()[0]);if(a.some(x=>!x))return null;const t=a[0].effect.getTiming().duration;const samples=[0,.2,.4,.6,.8,1].map(f=>{for(const x of a){x.pause();x.currentTime=t*f;}const [l,r]=parts.slice(0,2).map(p=>p.getBoundingClientRect());return r.left-l.right;});for(const x of a)x.play();return samples;});
+ expect(gaps).not.toBeNull();expect(gaps[1]).toBeGreaterThan(gaps[0]);expect(gaps[2]).toBeLessThan(gaps[0]);expect(gaps[2]).toBeGreaterThan(-1);expect(gaps[4]).toBeLessThan(gaps[3]);
+ await page.screenshot({path:testInfo.outputPath('hands-clap-bubble.png')});await expect(bubble).toHaveCount(0,{timeout:7000});expect(rev).toBe(2);expect(errors).toEqual([]);
+});

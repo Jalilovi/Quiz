@@ -326,11 +326,11 @@
  @keyframes lobby-wow-eye{0%,100%{scale:1}30%{scale:1.07 1.2}65%{scale:1 .98}}
  @keyframes lobby-wow-brow{0%,100%{translate:0 0}30%{translate:0 -1px}}
  @keyframes lobby-wow-mouth{0%,100%{scale:1}30%{scale:1.11 1.21}65%{scale:1 1}}
- .lobby-reaction-bubble .reaction-clap-hand-back{transform-origin:8px 21px;animation-name:lobby-clap-back}
- .lobby-reaction-bubble .reaction-clap-hand-front{transform-origin:20px 21px;animation-name:lobby-clap-front}
+ .lobby-reaction-bubble .reaction-clap-hand-back{transform-origin:6px 22px;animation-name:lobby-clap-back}
+ .lobby-reaction-bubble .reaction-clap-hand-front{transform-origin:22px 22px;animation-name:lobby-clap-front}
  .lobby-reaction-bubble .reaction-clap-sparks{transform-origin:14px 4px;animation-name:lobby-clap-sparks}
- @keyframes lobby-clap-back{0%,100%{translate:0 0;rotate:0deg}20%,60%{translate:-1px 0;rotate:-7deg}40%,80%{translate:.7px 0;rotate:3deg}}
- @keyframes lobby-clap-front{0%,100%{translate:0 0;rotate:0deg}20%,60%{translate:1px 0;rotate:7deg}40%,80%{translate:-.7px 0;rotate:-3deg}}
+ @keyframes lobby-clap-back{0%,100%{translate:0 0;rotate:0deg}20%,60%{translate:-.45px 0;rotate:-3deg}40%,80%{translate:.8px 0;rotate:2deg}}
+ @keyframes lobby-clap-front{0%,100%{translate:0 0;rotate:0deg}20%,60%{translate:.45px 0;rotate:3deg}40%,80%{translate:-.8px 0;rotate:-2deg}}
  @keyframes lobby-clap-sparks{0%,100%{opacity:1;scale:1}20%,60%{opacity:.3;scale:.8}40%,80%{opacity:1;scale:1.2}}
  .lobby-reaction-bubble .reaction-fire-outer{transform-origin:14px 25px;animation-name:lobby-fire-outer}
  .lobby-reaction-bubble .reaction-fire-middle{transform-origin:14px 24px;animation-name:lobby-fire-middle}
@@ -339,11 +339,11 @@
  @keyframes lobby-fire-middle{0%,100%{scale:1}18%,60%{scale:.97 1.13}40%,80%{scale:1.06 .95}}
  @keyframes lobby-fire-core{0%,100%{scale:1}20%,65%{scale:1.12 1.2}46%,85%{scale:.96 .95}}
  .lobby-reaction-bubble [data-reaction-icon=wave] .reaction-finger{transform-box:view-box;animation:lobby-finger-flex calc(var(--reaction-micro,880ms)*.9) ease-in-out 1;animation-delay:var(--finger-phase,0ms)}
- .reaction-finger-pinky{transform-origin:11px 14px;--finger-phase:0ms;--finger-flex:-8deg}
- .reaction-finger-ring{transform-origin:12px 13px;--finger-phase:25ms;--finger-flex:-5deg}
- .reaction-finger-middle{transform-origin:15px 13px;--finger-phase:50ms;--finger-flex:5deg}
- .reaction-finger-index{transform-origin:18px 13px;--finger-phase:75ms;--finger-flex:7deg}
- .reaction-finger-thumb{transform-origin:20px 18px;--finger-phase:100ms;--finger-flex:8deg}
+ .reaction-finger-pinky{transform-origin:9px 15px;--finger-phase:0ms;--finger-flex:-2deg}
+ .reaction-finger-ring{transform-origin:11.8px 15px;--finger-phase:25ms;--finger-flex:-1.5deg}
+ .reaction-finger-middle{transform-origin:15.2px 15px;--finger-phase:50ms;--finger-flex:1deg}
+ .reaction-finger-index{transform-origin:19px 15px;--finger-phase:75ms;--finger-flex:2deg}
+ .reaction-finger-thumb{transform-origin:20.7px 18.5px;--finger-phase:100ms;--finger-flex:4deg}
  @keyframes lobby-finger-flex{0%,100%{rotate:0deg}25%,68%{rotate:var(--finger-flex,5deg)}48%,85%{rotate:0deg}}
 }
 #view>.living-lobby:has(.lobby-gl-view[data-cinematic-immersive]) .lobby-reactions{visibility:hidden;pointer-events:none}
