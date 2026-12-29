@@ -39,8 +39,8 @@ export const lobbyWords = {
 export const lobbyReactions=Object.freeze({wave:{label:'roomReactionWave'},heart:{label:'roomReactionHeart'},laugh:{label:'roomReactionLaugh'},wow:{label:'roomReactionWow'},clap:{label:'roomReactionClap'},fire:{label:'roomReactionFire'}});
 export function safeLobbyReaction(value,serverNow=Date.now()){
  if(!value||!Object.hasOwn(lobbyReactions,value.code)||typeof value.expiresAt!=='string')return null;
- const remaining=Date.parse(value.expiresAt)-serverNow;
- return Number.isFinite(remaining)&&remaining>0&&remaining<=3500?{code:value.code,deadline:performance.now()+Math.min(remaining,3000)}:null;
+ const eventExpiry=Date.parse(value.expiresAt),remaining=eventExpiry-serverNow;
+ return Number.isFinite(remaining)&&remaining>0&&remaining<=3500?{code:value.code,eventExpiry,deadline:performance.now()+Math.min(remaining,3000)}:null;
 }
 const cap=50;
 const validId=id=>typeof id==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
@@ -73,7 +73,7 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 const seated=['middle','left','right'];
 function actorMarkup(actor,index,label){
   const seat=seated[index];
-  return `<span class="lobby-actor ${seat?'lobby-seated seat-'+seat:'lobby-walker'}" data-lobby-actor="${escape(actor.id)}" data-model="${escape(registry[actor.avatar].name)}" data-nickname="${escape(actor.name)}" data-look="${escape(JSON.stringify(actor.look??{}))}" ${actor.reaction?'data-reaction-code="'+escape(actor.reaction.code)+'" data-reaction-deadline="'+actor.reaction.deadline+'"':''} ${actor.self?'data-self="true"':''}></span>`;
+  return `<span class="lobby-actor ${seat?'lobby-seated seat-'+seat:'lobby-walker'}" data-lobby-actor="${escape(actor.id)}" data-model="${escape(registry[actor.avatar].name)}" data-nickname="${escape(actor.name)}" data-look="${escape(JSON.stringify(actor.look??{}))}" ${actor.reaction?'data-reaction-code="'+escape(actor.reaction.code)+'" data-reaction-deadline="'+actor.reaction.deadline+'" data-reaction-expiry="'+actor.reaction.eventExpiry+'"':''} ${actor.self?'data-self="true"':''}></span>`;
 }
 const paletteList={fur:['#e5c5a8','#e9d6ed','#c8d2e7','#8a6eb6','#4c677e','#ba7770'],eye:['#7f4b2e','#3f9289','#167ab5','#7751bd','#c69b31','#4a804b']};
 function editMarkup(state,label,visible){

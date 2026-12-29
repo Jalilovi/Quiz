@@ -18,3 +18,22 @@ for(const [width,avatars,keys] of [[1366,['calculator','lamp','eraser'],['kairo'
  await page.screenshot({path:testInfo.outputPath('room-'+width+'.png')});
  await page.reload();await expect(stage).toHaveAttribute('data-rendered-actors','3',{timeout:25000});await expect(stage).toHaveAttribute('data-arrival-queued','0');await expect(stage).toHaveAttribute('data-arrival-completed','0');expect(errors).toEqual([]);
 });
+test('queued seating loads the first actor rig before requesting later entrances',async({page})=>{
+ await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ const peers=['calculator','lamp','eraser'].map((avatar,i)=>({id:id(410+i),avatar,name:'seat'+i,self:i===0}));
+ const snapshot=()=>({phase:'lobby',name:peers[0].name,avatar:peers[0].avatar,scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:3,actors:peers}});
+ const errors=await mockSession(page,10,name=>name==='student_room'?snapshot():undefined,'tr');
+ const rigRequests=[];let releaseFirst;const held=new Promise(resolve=>{releaseFirst=resolve});
+ await page.route(/\/(kairo|velis|raven)-(walk|sit-idle)\.glb(?:\?.*)?$/,async route=>{
+   const name=new URL(route.request().url()).pathname.split('/').pop();
+   rigRequests.push(name);if(name==='kairo-walk.glb')await held;await route.continue();
+ });
+ try{
+   await page.goto('/Quiz/#/room/'+id(99));
+   await expect.poll(()=>rigRequests.includes('kairo-walk.glb'),{timeout:20000}).toBe(true);
+   await page.waitForTimeout(350);
+   console.log('rig request order before first walk is ready',rigRequests);
+   expect(rigRequests.filter(name=>name!=='kairo-walk.glb'&&name!=='kairo-sit-idle.glb')).toEqual([]);
+ }finally{releaseFirst()}
+ expect(errors).toEqual([]);
+});

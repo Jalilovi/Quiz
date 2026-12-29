@@ -108,6 +108,22 @@ export function applySeatArrivalStyle(walker,plan,pose){
  return 0;
 }
 
+// Gradually lower room rendering cost before dropping animations entirely.
+// Three consecutive severe stalls try a lower pixel ratio first unless we
+// are already on the low tier. A slow low-tier device still fails closed.
+export function lobbyFrameBudget(lowQuality,severeGaps,frameSamples,gap){
+ const severe=gap>150?severeGaps+1:0,samples=[...frameSamples,Math.min(gap,3000)];
+ const decision=(tier,cause,measure)=>({tier,cause,measure,severeGaps:0,samples:[]});
+ if(severe>=3)return decision(lowQuality?'static':'low','three-slow-frames',gap);
+ if(samples.length>=6){
+  const sorted=[...samples].sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1],median=sorted[Math.floor(sorted.length/2)];
+  if(!lowQuality&&p95>60&&median>45)return decision('low','slow-window',median);
+  if(lowQuality&&(median>90||sorted.filter(n=>n>100).length>=4))return decision('static','sustained-slow-window',median);
+  samples.shift();
+ }
+ return {tier:null,cause:null,measure:gap,severeGaps:severe,samples};
+}
+
 export function chooseWalkActors(actors,epoch,cap){
  if(!actors.length||cap<=0)return [];
  const ordered=[...actors].sort((a,b)=>a.i-b.i),offset=(epoch*cap)%ordered.length;
@@ -199,7 +215,7 @@ export function createLobbyMotionRig(asset,seated=false,slot=0){
 
 function readState(root,host){
   const actors=host?[]:[...root.querySelectorAll('[data-lobby-actor]')].slice(0,CAP)
-    .map(node=>({id:node.dataset.lobbyActor,key:MODEL_KEYS.includes(node.dataset.model)?node.dataset.model:'zyne',name:node.dataset.nickname||'',self:node.dataset.self==='true',look:safeLook(node.dataset.look),reaction:hasReactionIcon(node.dataset.reactionCode)&&Number(node.dataset.reactionDeadline)>performance.now()?{code:node.dataset.reactionCode,deadline:Number(node.dataset.reactionDeadline)}:null}));
+    .map(node=>({id:node.dataset.lobbyActor,key:MODEL_KEYS.includes(node.dataset.model)?node.dataset.model:'zyne',name:node.dataset.nickname||'',self:node.dataset.self==='true',look:safeLook(node.dataset.look),reaction:hasReactionIcon(node.dataset.reactionCode)&&Number.isFinite(Number(node.dataset.reactionExpiry))&&Number(node.dataset.reactionDeadline)>performance.now()?{code:node.dataset.reactionCode,eventExpiry:Number(node.dataset.reactionExpiry),deadline:Number(node.dataset.reactionDeadline)}:null}));
   const count=Number(root.querySelector('.lobby-tv-count span')?.textContent);
   return {actors,count:[1,2,3].includes(count)?count:null,deadline:host?0:Number(root.dataset.lobbyDeadline)||0,scoreboard:host&&root.dataset.hostTv==='scoreboard'};
 }
@@ -214,7 +230,7 @@ class LoungeView{
     this.viewport.setAttribute('aria-hidden','true');this.viewport.dataset.scene3d=mode;
     this.labelLayer=document.createElement('div');this.labelLayer.className='lobby-world-names';this.labels=new Map();this.viewport.append(this.labelLayer);this.reactionLayer=document.createElement('div');this.reactionLayer.className='lobby-world-reactions';this.reactionBubbles=new Map();this.viewport.append(this.reactionLayer);
     this.viewport.addEventListener('lobby-focus',e=>{this.focusId=e.detail;this.labelsDirty=true;this.invalidate()});
-    this.viewport.addEventListener('lobby-quality',()=>{if(this.manualStill||this.stillMode){this.manualStill=false;this.stillMode=false;this.frameSamples=[];this.severeGaps=0;this.lastDraw=0;}else this.manualStill=true;this.resize();this.updateQualityButton();this.invalidate()});
+    this.viewport.addEventListener('lobby-quality',()=>{if(this.manualStill||this.stillMode){this.manualStill=false;this.stillMode=false;this.frameSamples=[];this.severeGaps=0;this.lastDraw=0;this.deferMotion();}else this.manualStill=true;this.resize();this.updateQualityButton();this.invalidate()});
     this.scene=new THREE.Scene();
     this.scene.background=mode==='room'?new THREE.Color(0x3e3549):null;
     this.arrivals=new Map();this.arrivalWalkAssets=new Map();this.arrivalLoads=new Map();this.arrivalCompleted=0;this.arrivalFallback=0;this.seenSeats=new Set();try{for(const id of JSON.parse(sessionStorage.getItem("quiz-seat-arrivals:"+key)||"[]"))this.seenSeats.add(id)}catch{}
@@ -247,7 +263,7 @@ class LoungeView{
       this.resizeObserver.observe(this.viewport);
       this.visibility=()=>{if(document.hidden){cancelAnimationFrame(this.frame);this.frame=0;this.lastDraw=0;this.severeGaps=0;}else this.invalidate()};
       document.addEventListener('visibilitychange',this.visibility);
-      this.motion=()=>{if(!this.reduce.matches){this.loadMotion();for(const o of this.elements??[])if(o.seated)this.ensureSeatMotion(o.key)}this.updateQualityButton();this.invalidate()};
+      this.motion=()=>{if(!this.reduce.matches)this.deferMotion();this.updateQualityButton();this.invalidate()};
       this.reduce.addEventListener('change',this.motion);
       this.resize();this.load();
     }catch(e){this.fail()}
@@ -372,17 +388,17 @@ class LoungeView{
     this.motionDeferred=true;setTimeout(()=>{this.motionDeferred=false;if(!this.closed&&!this.failed)this.loadMotion()},350);
   }
   loadMotion(){
-    if(this.mode!=='room'||!this.motionLoads||this.closed||this.failed||this.reduce.matches||this.savedata||this.stillMode||this.manualStill)return;
+    if(this.mode!=='room'||!this.firstRoomPaint||!this.motionLoads||this.closed||this.failed||this.reduce.matches||this.savedata||this.stillMode||this.manualStill)return;
     for(const o of this.elements??[]){
       if(!this.groups.has(o.key+(o.seated?'-sit':'')))continue;
-      if(o.seated){this.ensureSeatMotion(o.key);continue;}
+      if(o.seated){if(!this.arrivals.has(o.id))this.ensureSeatMotion(o.key);continue;}
       const key=o.key;if(this.motionLoads.has(key)||this.motionAssets.has(key))continue;
       const promise=new GLTFLoader().loadAsync(assetUrl(key+'-walk.glb'));this.motionLoads.set(key,promise);
       promise.then(asset=>{if(this.closed||this.failed){release(asset.scene);return}if(asset.animations.some(a=>a.name==='LobbyWalk')){this.motionAssets.set(key,asset);this.viewport.dataset.motionClips=String(this.motionAssets.size);this.viewport.dataset.motionSpecies=[...this.motionAssets.keys()].sort().join(',');this.invalidate()}else release(asset.scene)}).catch(()=>{});
     }
   }
   ensureSeatMotion(key){
-    if(this.closed||this.failed||this.reduce.matches||this.savedata||this.seatMotionAssets.has(key)||this.seatLoads.has(key))return;
+    if(this.closed||this.failed||this.reduce.matches||this.savedata||this.stillMode||this.manualStill||this.seatMotionAssets.has(key)||this.seatLoads.has(key))return;
     const promise=new GLTFLoader().loadAsync(assetUrl(key+'-sit-idle.glb'));
     this.seatLoads.set(key,promise);
     promise.then(asset=>{
@@ -393,7 +409,7 @@ class LoungeView{
 
   finishArrival(id,completed=false){
     const a=this.arrivals.get(id);if(!a)return;
-    if(a.walker)this.removeWalker(a.walker);this.arrivals.delete(id);if(completed)this.arrivalCompleted++;else this.arrivalFallback++;this.labelsDirty=true;
+    if(a.walker)this.removeWalker(a.walker);this.arrivals.delete(id);if(completed)this.arrivalCompleted++;else this.arrivalFallback++;this.labelsDirty=true;this.deferMotion();
   }
   updateSeatArrivals(){
     // Three actual seated occupants only. Crowded or weak devices keep the existing safe seated idle.
@@ -404,12 +420,8 @@ class LoungeView{
       if(this.seenSeats.has(o.id))continue;this.seenSeats.add(o.id);
       if(!safe)continue;
       const plan=seatArrivalPlan(o.i,o.key);if(!plan)continue;
-      this.arrivals.set(o.id,{plan,key:o.key,queuedAt:performance.now(),startAt:null,walker:null});
-      this.ensureGroup(o.key);this.ensureSeatMotion(o.key);
-      if(!this.arrivalLoads.has(o.key)){
-        const pending=new GLTFLoader().loadAsync(assetUrl(o.key+'-walk.glb'));this.arrivalLoads.set(o.key,pending);
-        pending.then(asset=>{if(this.closed||this.failed){release(asset.scene);return}if(asset.animations.some(a=>a.name==='LobbyWalk')){this.arrivalWalkAssets.set(o.key,asset);this.invalidate()}else release(asset.scene)}).catch(()=>{});
-      }
+      this.arrivals.set(o.id,{plan,key:o.key,queuedAt:null,startAt:null,walker:null});
+      if(this.firstRoomPaint)this.ensureGroup(o.key);
     }
     try{sessionStorage.setItem("quiz-seat-arrivals:"+this.key,JSON.stringify([...this.seenSeats].slice(-50)))}catch{}
   }
@@ -423,12 +435,21 @@ class LoungeView{
     if(!active){
       const first=[...this.arrivals.entries()].sort((a,b)=>a[1].plan.slot-b[1].plan.slot)[0];
       if(first){
-        const [id,a]=first,o=this.elements.find(o=>o.id===id),walk=this.arrivalWalkAssets.get(a.key),seat=this.seatMotionAssets.get(a.key);
+        const [id,a]=first,o=this.elements.find(o=>o.id===id);
+        // Keep the first room frame light; only the head of the arrival queue needs an animated rig.
+        if(this.firstRoomPaint&&a.queuedAt===null){
+          a.queuedAt=performance.now();this.ensureGroup(a.key);this.ensureSeatMotion(a.key);
+          if(!this.arrivalLoads.has(a.key)){
+            const pending=new GLTFLoader().loadAsync(assetUrl(a.key+'-walk.glb'));this.arrivalLoads.set(a.key,pending);
+            pending.then(asset=>{if(this.closed||this.failed){release(asset.scene);return}if(asset.animations.some(c=>c.name==='LobbyWalk')){this.arrivalWalkAssets.set(a.key,asset);this.invalidate()}else release(asset.scene)}).catch(()=>{});
+          }
+        }
+        const walk=this.arrivalWalkAssets.get(a.key),seat=this.seatMotionAssets.get(a.key);
         if(walk&&seat&&this.groups.has(a.key)&&o){
           a.walker=this.makeWalker({...o,seated:false},walk);
           const clip=seat.animations.find(c=>c.name==='LobbySitIdle');
           if(a.walker&&clip){a.sitAction=a.walker.mixer.clipAction(clip);a.sitAction.play();a.sitAction.paused=true;a.sitAction.time=(o.i*.13)%clip.duration;a.sitAction.setEffectiveWeight(0);a.walker.action.paused=true;a.startAt=t;active=first}else this.finishArrival(id);
-        }else if(performance.now()-a.queuedAt>3500)this.finishArrival(id);
+        }else if(a.queuedAt!==null&&performance.now()-a.queuedAt>3500)this.finishArrival(id);
       }
     }
     const a=active?.[1],pose=a?seatArrivalPose(a.plan,(t-a.startAt)/1000):null;this.viewport.dataset.arrivalActive=a?.key??'';this.viewport.dataset.arrivalPhase=pose?.phase??(this.arrivals.size?'queued':'done');this.viewport.dataset.arrivalStyle=pose?.style??'';this.viewport.dataset.arrivalBeat=pose?.motionStage??'';
@@ -475,7 +496,15 @@ class LoungeView{
     const now=performance.now(),active=new Map((this.state.count===null?this.elements:[]).filter(o=>o.reaction?.deadline>now).map(o=>[o.id,o]));
     for(const [id,bubble] of this.reactionBubbles)if(!active.has(id)){bubble.remove();this.reactionBubbles.delete(id)}
     for(const [id,o] of active){
-      let bubble=this.reactionBubbles.get(id);if(!bubble){
+      let bubble=this.reactionBubbles.get(id);
+      // The server expiry is the event identity, not the icon or locally
+      // projected performance deadline. A delayed timer (background/mobile)
+      // may leave the previous bubble mounted when a new valid event arrives.
+      // Remount only that new event so its micro-motion and fade replay.
+      if(bubble&&(bubble.dataset.code!==o.reaction.code||Number(bubble.dataset.eventExpiry)!==o.reaction.eventExpiry)){
+        bubble.remove();this.reactionBubbles.delete(id);bubble=null;
+      }
+      if(!bubble){
         bubble=document.createElement('span');bubble.className='lobby-reaction-bubble';bubble.setAttribute('aria-hidden','true');bubble.style.visibility='hidden';
         // Fade finishes before the known authoritative deadline; never extend
         // expiry and never restart on a repeated server snapshot.
@@ -487,7 +516,7 @@ class LoungeView{
         this.reactionLayer.append(bubble);this.reactionBubbles.set(id,bubble)
       }
       if(bubble.dataset.code!==o.reaction.code){
-        bubble.replaceChildren(createReactionIcon(o.reaction.code));bubble.dataset.code=o.reaction.code;
+        bubble.replaceChildren(createReactionIcon(o.reaction.code));bubble.dataset.code=o.reaction.code;bubble.dataset.eventExpiry=String(o.reaction.eventExpiry);
       }
       bubble.toggleAttribute('data-self',o.self===true);
     }
@@ -625,16 +654,12 @@ class LoungeView{
     let animated=!this.reduce.matches&&!this.savedata&&!this.stillMode&&!this.manualStill;
     if(animated&&this.lastDraw&&t-this.lastDraw<(this.mobile&&this.lowQuality?42:32)){this.invalidate();return}
     if(animated&&this.mode==='room'&&this.lastDraw){
-      const gap=t-this.lastDraw;
-      this.severeGaps=gap>150?this.severeGaps+1:0;
-      this.frameSamples.push(Math.min(gap,3000));
-      if(this.severeGaps>=3){
-        this.stillMode=true;animated=false;this.viewport.dataset.adaptiveCause='three-slow-frames';this.viewport.dataset.adaptiveGap=String(Math.round(gap));this.frameSamples=[];this.updateQualityButton();this.resize()
-      }else if(this.frameSamples.length>=6){
-        const sorted=[...this.frameSamples].sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1],median=sorted[Math.floor(sorted.length/2)];
-        if(!this.lowQuality&&p95>60&&median>45){this.lowQuality=true;this.frameSamples=[];this.resize()}
-        else if(this.lowQuality&&(median>90||sorted.filter(n=>n>100).length>=4)){this.stillMode=true;animated=false;this.viewport.dataset.adaptiveCause='sustained-slow-window';this.viewport.dataset.adaptiveGap=String(Math.round(median));this.frameSamples=[];this.updateQualityButton();this.resize()}
-        else this.frameSamples.shift();
+      const gap=t-this.lastDraw,budget=lobbyFrameBudget(this.lowQuality,this.severeGaps,this.frameSamples,gap);
+      this.severeGaps=budget.severeGaps;this.frameSamples=budget.samples;
+      if(budget.tier){
+        this.viewport.dataset.adaptiveCause=budget.cause;this.viewport.dataset.adaptiveGap=String(Math.round(budget.measure));
+        if(budget.tier==='low'){this.lowQuality=true;this.resize();}
+        else{this.stillMode=true;animated=false;this.updateQualityButton();this.resize();}
       }
     }
     const counting=this.mode==='room'&&this.state.deadline>0;
@@ -738,7 +763,7 @@ class LoungeView{
     if(this.mode==='room'&&!this.firstRoomPaint){
       this.firstRoomPaint=true;
       // Let the real room/TV present before decoding remaining real avatars.
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!this.closed&&!this.failed)for(const o of this.elements??[])this.ensureGroup(o.key+(o.seated?'-sit':''))}));
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!this.closed&&!this.failed)for(const o of this.elements??[]){this.ensureGroup(o.key+(o.seated?'-sit':''));if(this.arrivals.has(o.id))this.ensureGroup(o.key)}}));
     }
     if(animated&&(power<1||counting&&cinematic>=0||!counting&&(this.mode==='room'&&(this.elements?.length??0)>0)))this.invalidate();
   }

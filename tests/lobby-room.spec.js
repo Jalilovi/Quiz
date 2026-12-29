@@ -404,3 +404,43 @@ test('wave and clap art stays distinct in the mobile picker and live bubble',asy
  expect(gaps).not.toBeNull();expect(gaps[1].gap).toBeGreaterThan(gaps[0].gap);expect(gaps[2].gap).toBeLessThan(gaps[0].gap);expect(gaps[2].gap).toBeLessThan(-2);expect(gaps[2].gap).toBeGreaterThan(-6);expect(gaps[4].gap).toBeLessThan(gaps[3].gap);expect(gaps[2].shared).toBeGreaterThan(gaps[1].shared);expect(gaps[2].shared).toBeGreaterThan(2);expect(gaps[2].backOnly).toBeGreaterThan(30);expect(gaps[2].frontOnly).toBeGreaterThan(30);console.log('Clap geometry actual',gaps);
  await page.screenshot({path:testInfo.outputPath('hands-clap-bubble.png')});await expect(bubble).toHaveCount(0,{timeout:7000});expect(rev).toBe(2);expect(errors).toEqual([]);
 });
+
+// A throttled background cleanup may not remove a prior reaction before the
+// server presents a legitimate next reaction of that same type. Preserve only
+// identical events, not identical icons, and do not restart a polled event.
+test('same reaction on a new authoritative expiry replays despite a delayed cleanup timer',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ let firstExpiry=0,nextExpiry=0,received=0;
+ const peers=roster(4);peers[0].self=true;
+ const errors=await mockSession(page,10,name=>{
+  if(name!=='student_room')return;
+  const actors=peers.map(x=>({...x}));
+  if(firstExpiry){if(Date.now()>=firstExpiry&&!nextExpiry)nextExpiry=Date.now()+3000;const expiry=nextExpiry||firstExpiry;actors[1].reaction={code:'wave',expiresAt:new Date(expiry).toISOString()};received++;}
+  return {phase:'lobby',name:'Player 1',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:4,actors,reactionsEnabled:true,reactionRevision:0}};
+ },'tr');
+ await page.addInitScript(()=>{const native=window.setTimeout.bind(window);window.setTimeout=(callback,delay,...args)=>native(callback,typeof callback==='function'&&String(callback).includes('refreshReactions')?Number(delay)+6000:delay,...args)});
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered-actors','4',{timeout:25000});
+ firstExpiry=Date.now()+3000;await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ const bubble=stage.locator('.lobby-reaction-bubble').filter({has:page.locator('[data-reaction-icon=wave]')});await expect(bubble).toBeVisible();await bubble.evaluate(el=>el.dataset.auditOld='1');
+ // Same event must keep the exact DOM node when repeated by the server.
+ await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await expect.poll(()=>received).toBeGreaterThanOrEqual(2);await expect(bubble).toHaveAttribute('data-audit-old','1');
+ // The old expiry has passed, but its timer is deliberately delayed. A
+ // new reaction event of the same wave code arrives with a fresh expiry.
+ await new Promise(r=>setTimeout(r,Math.max(0,firstExpiry-Date.now()+30)));await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await expect.poll(()=>nextExpiry).toBeGreaterThan(firstExpiry);
+ await expect(bubble).toBeVisible();await expect(bubble).not.toHaveAttribute('data-audit-old','1',{timeout:2500});expect(errors).toEqual([]);
+});
+
+// Three startup stalls should first lower the rendering tier; if low itself is
+// unsustainable, only then select the safe still fallback.
+test('slow startup tries lower render quality before disabling lobby motion',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ const peers=roster(4);peers[0].self=true;const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Player 1',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:4,actors:peers}}:undefined,'tr');
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,'deviceMemory',{configurable:true,get:()=>8});window.auditTiers=[];window.auditSlowFrames=0;
+  new MutationObserver(()=>{const v=document.querySelector('.lobby-gl-view')?.dataset.quality;if(v&&window.auditTiers.at(-1)!==v)window.auditTiers.push(v)}).observe(document,{subtree:true,attributes:true,attributeFilter:['data-quality']});
+  const native=requestAnimationFrame.bind(window);window.requestAnimationFrame=cb=>native(t=>{const stage=document.querySelector('.lobby-gl-view');if(stage?.dataset.rendered==='true'&&stage.dataset.quality==='normal'&&window.auditSlowFrames<3&&String(cb).includes('.draw(')){window.auditSlowFrames++;setTimeout(()=>cb(performance.now()),185)}else cb(t)});
+ });
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered','true',{timeout:25000});
+ await expect.poll(()=>page.evaluate(()=>window.auditTiers.some(t=>t.startsWith('adaptive-'))),{timeout:20000}).toBe(true);
+ const observed=await page.evaluate(()=>({tiers:window.auditTiers,delays:window.auditSlowFrames}));console.log('Adaptive startup actual',observed);expect(observed.tiers.find(t=>t.startsWith('adaptive-'))).toBe('adaptive-low');expect(errors).toEqual([]);
+});
