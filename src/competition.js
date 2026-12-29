@@ -21,7 +21,7 @@ export function competitionViews({label, escapeHtml, button, select, option, car
     }).join('')
     return `<div class="owner-totals">${totals}</div><ul class="round-report">${rows.map(row=>`<li><strong>${escapeHtml(row.name)}</strong><span class="host-round-status" data-status="${['correct','wrong','blank'].includes(row.status)?row.status:'blank'}">${status(row.status)}</span><b>${points(row.points)}</b></li>`).join('')}</ul>`
   }
-  function pause(state,manual,expired,mode,prompt=''){
+  function pause(state,manual,expired,mode,prompt='',television=''){
     const rows=Array.isArray(state.results)?state.results:[]
     const controls=card(`<h1>${escapeHtml(state.title||label('question'))}</h1>
       ${state.pin?`<div class="split"><div><small>PIN</small><div class="pin-display">${escapeHtml(state.pin)}</div>${button("copyPin","copy-pin","secondary")}</div></div>`:""}
@@ -31,7 +31,7 @@ export function competitionViews({label, escapeHtml, button, select, option, car
       ${mode}${button('cancelRoom','close-room','subtle')}</div>
       <p class="muted">${label(manual?'manualMode':'autoMode')} · <span class="pause-time"></span></p>`,'host-controls')
     const roster=card(`<div class="split"><h2 data-rankings tabindex="-1">${label('participants')} · ${rows.length}</h2></div>
-      ${report(rows)}`,'host-roster host-closed-roster')
+      ${television||report(rows)}`,'host-roster host-closed-roster')
     return `<div class="host-room-layout host-closed-layout">${controls}${roster}</div>`
   }
   function history(state,previous){

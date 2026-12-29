@@ -1,0 +1,378 @@
+import {test,expect} from '@playwright/test'
+import {mockSession} from './p1-mock.mjs'
+import {id} from './host-fixture.mjs'
+test.skip(process.env.VITE_LOBBY_SCENE!=='true','isolated lobby profile only')
+const avatars=['globe','lamp','calculator','eraser','book','pen'];
+const roster=n=>Array.from({length:n},(_,i)=>({id:id(i+100),name:'Player '+(i%10+1),avatar:avatars[i%6],guest:true,frame:'plain'}));
+const room=id(90);
+const question={text:'Which city is Azerbaijan’s capital?',options:['Bakı','Gəncə','Şəki','Quba'],seconds:20};
+for(const width of [320,390,1366])test('player room, true presence, actual countdown '+width,async({page},testInfo)=>{
+ await page.setViewportSize({width,height:850});
+ await page.emulateMedia({reducedMotion:width===320?'reduce':'no-preference',colorScheme:width===390?'dark':'light'});
+ let count=4,phase='lobby',start=0,armStart=false;
+ const errors=await mockSession(page,10,name=>{
+  if(name==='student_room'){
+   if(armStart&&!start){start=Date.now()+3000;phase='question'}
+   const base={phase,name:'Aylin',avatar:'eraser',scoreVersion:3,serverTime:new Date().toISOString()};
+   if(phase==='question')Object.assign(base,{position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),choice:null});
+   if(phase==='question'&&Date.now()>=start)return {...base,question};
+   const peers=roster(count);peers[count-1]={...peers[count-1],avatar:'eraser',self:true};
+   return {...base,lobbyScene:{total:count,actors:[peers[count-1],...peers.slice(0,count-1)].slice(0,50)}};
+  }
+  return undefined;
+ },'tr');
+ await page.goto('/Quiz/#/room/'+room);
+ await expect(page.locator('.living-lobby')).toBeVisible();
+ await expect(page.locator('#view > .living-lobby')).toHaveCount(1);
+ await expect(page.locator('.living-lobby-card')).toHaveCount(0);
+ const stageBox=await page.locator('.living-lobby .lobby-set').boundingBox();expect(stageBox.x).toBeCloseTo(0,0);expect(stageBox.y).toBeCloseTo(0,0);expect(stageBox.width).toBeCloseTo(width,0);expect(stageBox.height).toBeCloseTo(850,0);await expect(page.locator('footer')).toBeHidden();
+ await expect(page.locator('.lobby-actor')).toHaveCount(4);
+ await expect(page.locator('.lobby-scene-foot')).toContainText('Başlamayı bekliyoruz');
+ await expect(page.locator('.lobby-scene-foot')).not.toContainText('Televizyon hazır');
+ await expect(page.locator('.seat-middle[data-self]')).toHaveCount(1);
+ await expect(page.locator('.lobby-snow')).toHaveCount(1);
+ await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','ready',{timeout:22000});
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered','true',{timeout:22000});
+ await expect(page.locator('.living-lobby canvas')).toHaveCount(1);
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-avatar-height','1.54');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-nickname-count','4');
+ await expect.poll(()=>page.locator('.lobby-world-name[data-self]').evaluate(t=>getComputedStyle(t).visibility)).toBe('visible');
+ await page.waitForTimeout(550);
+ await page.screenshot({path:testInfo.outputPath('player-4.png')});
+ count=75;
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','75');
+ await expect(page.locator('.lobby-actor')).toHaveCount(50);
+ await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','25');
+ await expect(page.locator('.seat-middle[data-self]')).toHaveCount(1);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-actor-count','50');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered-actors','50',{timeout:22000});
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-nickname-count','50');
+ await expect(page.locator('.lobby-world-name')).toHaveCount(50);
+ const metrics=await page.locator('.lobby-gl-view').evaluate(el=>({
+  calls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles),moves:Number(el.dataset.movingActors),pixelRatio:Number(el.dataset.pixelRatio)
+ }));
+ console.log(width+'px real 3D 50 participants',metrics);
+ expect(metrics.calls).toBeGreaterThan(0);expect(metrics.calls).toBeLessThanOrEqual(55);
+ expect(metrics.triangles).toBeGreaterThan(100000);expect(metrics.triangles).toBeLessThanOrEqual(270000);
+ expect(metrics.moves).toBeLessThanOrEqual(width<=390?6:12);
+ if(width===320){expect(metrics.moves).toBe(0);await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-breathing-actors','0')}
+ if(width!==320){
+  const stage=page.locator('.lobby-gl-view');
+  await expect.poll(()=>stage.evaluate(el=>el.dataset.quality==='adaptive-static'||(Number(el.dataset.motionClips)===6&&Number(el.dataset.skinnedActors)>0&&Number(el.dataset.breathingActors)===3)),{timeout:22000}).toBe(true);
+  const motion=await stage.evaluate(el=>({quality:el.dataset.quality,clips:Number(el.dataset.motionClips||0),moving:Number(el.dataset.movingActors),breathing:Number(el.dataset.breathingActors),loaded:(el.dataset.motionSpecies||'').split(',').filter(Boolean),active:(el.dataset.activeWalkSpecies||'').split(',').filter(Boolean)}));
+  if(motion.quality==='adaptive-static'){expect(motion.moving).toBe(0);expect(motion.breathing).toBe(0);expect(motion.clips).toBeLessThanOrEqual(6)}
+  else{expect(motion.clips).toBe(6);expect(motion.moving).toBeGreaterThan(0);expect(motion.breathing).toBe(3);expect(motion.active.length).toBeGreaterThan(0);expect(motion.active.every(k=>motion.loaded.includes(k))).toBe(true)}
+ }
+ const tags=await page.locator('.lobby-world-name').evaluateAll(nodes=>nodes.filter(t=>getComputedStyle(t).visibility==='visible').map(t=>{const r=t.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}}));
+ const viewport=await page.locator('.lobby-gl-view').boundingBox();expect(tags.length).toBeGreaterThan(0);
+ for(const r of tags)expect(r.left>=viewport.x-2&&r.right<=viewport.x+viewport.width+2&&r.top>=viewport.y-2&&r.bottom<=viewport.y+viewport.height+2).toBe(true);
+ for(let i=0;i<tags.length;i++)for(let j=i+1;j<tags.length;j++){const a=tags[i],b=tags[j],x=Math.min(a.right,b.right)-Math.max(a.left,b.left),y=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);expect(x>1&&y>1).toBe(false)}
+ await expect(page.locator('.lobby-names [data-lobby-focus]')).toHaveCount(50);
+ await page.screenshot({path:testInfo.outputPath('player-75.png')});
+ if(width===390){
+  // Headless shell may not emit presentation frames; independent timeout prevents a false hang.
+  const frames=await page.evaluate(()=>new Promise(resolve=>{
+   const intervals=[];let last=null,done=false;
+   const stop=()=>{if(!done){done=true;resolve(intervals)}};
+   const timeout=setTimeout(stop,1500);
+   function tick(t){if(done)return;if(last!==null)intervals.push(t-last);last=t;if(intervals.length>=45){clearTimeout(timeout);stop();return}requestAnimationFrame(tick)}
+   requestAnimationFrame(tick);
+  }));
+  const sorted=[...frames].sort((a,b)=>a-b);
+  console.log('390px 50 actual 3D actors, frame samples=',frames.length,'p95=',frames.length?Math.round(sorted[Math.ceil(sorted.length*.95)-1]):'unavailable','max=',frames.length?Math.round(sorted.at(-1)):'unavailable');
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))});
+  await expect(page.locator('.living-lobby')).toHaveAttribute('data-hidden','');
+  await expect(page.locator('.living-lobby canvas')).toHaveCount(1);
+  await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))});
+  await expect(page.locator('.living-lobby')).not.toHaveAttribute('data-hidden','');
+ }
+ count=51;
+ await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','1');
+ await expect(page.locator('.lobby-actor')).toHaveCount(50);
+ // Dense software rendering may legitimately receive the authoritative first phase late.
+ // Observe actual digits without requiring a replay, and enforce original answer deadline.
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-moving-actors','0');
+ await page.evaluate(()=>{window.__denseDigits=[];new MutationObserver(()=>{const n=Number(document.querySelector('.lobby-tv-count span')?.textContent);if(n>=1&&n<=3&&window.__denseDigits.at(-1)!==n)window.__denseDigits.push(n)}).observe(document,{childList:true,subtree:true,characterData:true});});
+ armStart=true;
+ await expect(page.getByText(question.text)).toBeVisible({timeout:15000});
+ await expect(page.locator('.living-lobby')).toHaveCount(0);
+ const observed=await page.evaluate(()=>window.__denseDigits);
+ expect(observed.every((n,i)=>i===0||n<observed[i-1])).toBe(true);
+ const remaining=Number(await page.locator('.timer-number').textContent());expect(remaining).toBeLessThanOrEqual(Math.ceil((start+20000-Date.now())/1000)+1);expect(remaining).toBeLessThanOrEqual(20);
+ await page.screenshot({path:testInfo.outputPath('player-game.png')});
+ expect(errors).toEqual([]);
+})
+for(const width of [320,390,1366])test('host presents TV only, countdown then live closed-points board '+width,async({page},testInfo)=>{
+ await page.setViewportSize({width,height:850});
+ await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
+ let phase='lobby',start=0;
+ const errors=await mockSession(page,6,name=>{
+  if(name==='me')return {role:'teacher',profile:{avatar:'globe',name:'Owner'}};
+  if(name==='advance'){phase='question';start=Date.now()+3000;return {}}
+  if(name==='host_room'){
+   const active=roster(4);
+   const state={title:'Dədə Qorqud',pin:'012345',phase,position:phase==='lobby'?0:1,total:3,scoreVersion:3,serverTime:new Date().toISOString(),report:[],roster:active,answeredCount:phase==='question'?2:0};
+   if(phase==='question')Object.assign(state,{starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),question,scoreboard:active.map((row,i)=>({...row,totalPoints:0,answered:i<2}))});
+   if(phase==='intermission')Object.assign(state,{starts:new Date(Date.now()-1000).toISOString(),ends:new Date(Date.now()+5000).toISOString(),question,results:active.map((row,i)=>({name:row.name,status:i===0?'correct':i===1?'wrong':'blank',points:i===0?800:0})),scoreboard:active.map((row,i)=>({...row,totalPoints:i===0?800:0,points:i===0?800:0,responseMs:i<2?2400:null,status:i===0?'correct':i===1?'wrong':'blank'}))});
+   return state;
+  }
+  return undefined;
+ },'az');
+ await page.goto('/Quiz/#/host/'+room);
+ await expect(page.locator('.host-lobby-tv')).toBeVisible();
+ await expect(page.locator('[data-host-viewport]')).toHaveAttribute('data-scene-status','ready',{timeout:22000});
+ await expect(page.locator('.host-lobby-tv canvas')).toHaveCount(1);
+ const tvBox=await page.locator('.host-lobby-tv').boundingBox();expect(tvBox.width).toBeGreaterThan(width<=390?width-45:width*.46);
+ await expect(page.locator('footer')).toBeHidden();const hostStage=await page.locator('.host-room-layout').boundingBox();expect(hostStage.x).toBeCloseTo(0,0);expect(hostStage.width).toBeCloseTo(width,0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await expect(page.locator('.lobby-sofa,.lobby-set,.lobby-actor')).toHaveCount(0);
+ await expect(page.locator('.lobby-snow')).toHaveCount(1);
+ await expect(page.locator('.pin-display')).toHaveText('012345');
+ await page.screenshot({path:testInfo.outputPath('host-lobby.png')});
+ // Observe the live countdown independently of screenshot latency. A late server sync
+ // may skip elapsed digits, but it must never replay or delay the question.
+ await page.evaluate(()=>{window.__hostDigits=[];new MutationObserver(()=>{const n=Number(document.querySelector('.lobby-tv-count span')?.textContent);if(n>=1&&n<=3&&window.__hostDigits.at(-1)!==n)window.__hostDigits.push(n)}).observe(document,{childList:true,subtree:true,characterData:true});});
+ await page.locator('[data-action=advance]').click();
+ await expect(page.locator('.lobby-tv-count span')).toHaveText('3');
+ await expect(page.locator('.lobby-score-screen')).toBeVisible();
+ const observed=await page.evaluate(()=>window.__hostDigits);expect(observed[0]).toBe(3);expect(observed.every((n,i)=>i===0||n<observed[i-1])).toBe(true);
+ expect(Date.now()).toBeGreaterThanOrEqual(start-100);expect(Date.now()).toBeLessThan(start+10000);
+ console.log('Host countdown observed',width,observed);
+ await expect(page.locator('.lobby-tv-board li')).toHaveCount(4);
+ await expect(page.locator('.lobby-tv-board [data-status]')).toHaveCount(0);
+ await expect(page.getByText(question.text)).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await expect(page.locator('[data-host-viewport]')).toHaveAttribute('data-scene-status','ready');
+ const rowsFit=await page.locator('.lobby-tv-board li').evaluateAll(rows=>rows.every(r=>{const rect=r.getBoundingClientRect();return [...r.querySelectorAll('strong,small')].every(n=>{const c=n.getBoundingClientRect();return c.bottom<=rect.bottom+1&&c.top>=rect.top-1})}));
+ expect(rowsFit).toBe(true);
+ await page.locator('.lobby-tv-board').evaluate(el=>{el.scrollTop=el.scrollHeight});
+ await expect(page.locator('.lobby-tv-board li').last()).toBeInViewport();
+ await page.locator('.lobby-tv-board').evaluate(el=>{el.scrollTop=0});
+ await page.screenshot({path:testInfo.outputPath('host-scoreboard.png')});
+ phase='intermission';
+ await expect(page.locator('.lobby-score-screen [data-status=correct]')).toHaveCount(1);
+ await expect(page.locator('.lobby-score-screen [data-status=wrong]')).toHaveCount(1);
+ await expect(page.locator('.lobby-score-screen [data-status=blank]')).toHaveCount(2);
+ await expect(page.locator('.lobby-score-screen [data-status=correct]')).toContainText('2.40 s');
+ await expect(page.locator('.lobby-score-screen [data-status=blank]').first()).not.toContainText('2.40 s');
+ await expect(page.locator('a[href*="studio.quizoo.sezarlabs.com"]')).toHaveCount(0);
+ await page.screenshot({path:testInfo.outputPath('host-closed-round.png')});
+ expect(errors).toEqual([]);
+})
+
+test('host scrolling at 50 survives a same-question live answer update',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
+ let answered=2;const start=Date.now()-4000;
+ const errors=await mockSession(page,6,name=>{
+  if(name==='me')return {role:'teacher',profile:{avatar:'globe',name:'Owner'}};
+  if(name==='host_room'){const active=roster(50);return {title:'Live room',pin:'012345',phase:'question',position:1,total:3,scoreVersion:3,starts:new Date(start).toISOString(),ends:new Date(start+120000).toISOString(),serverTime:new Date().toISOString(),report:[],question,roster:active,answeredCount:answered,scoreboard:active.map((row,i)=>({...row,totalPoints:0,answered:i<answered}))};}
+ },'tr');
+ await page.goto('/Quiz/#/host/'+room);const board=page.locator('.lobby-tv-board');await expect(board.locator('li')).toHaveCount(50);
+ await board.evaluate(el=>{el.scrollTop=el.scrollHeight});
+ const bottom=await board.evaluate(el=>el.scrollTop);expect(bottom).toBeGreaterThan(0);
+ answered=3;await expect(page.locator('.lobby-tv-metrics span').first().locator('b')).toHaveText('3',{timeout:15000});
+ const result=await board.evaluate(el=>({top:el.scrollTop,end:el.scrollHeight-el.clientHeight}));expect(result.top).toBeGreaterThanOrEqual(result.end-2);
+ await board.evaluate(el=>el.scrollTop=500);const middle=await board.evaluate(el=>el.scrollTop);answered=4;await expect(page.locator('.lobby-tv-metrics span').first().locator('b')).toHaveText('4',{timeout:15000});expect(Math.abs(await board.evaluate(el=>el.scrollTop)-middle)).toBeLessThanOrEqual(1);
+ expect(errors).toEqual([]);
+});
+
+test('signed-in player must enter room-only nickname on Join, not profile name',async({page})=>{
+ await page.setViewportSize({width:390,height:850});
+ let joinPayload;
+ const errors=await mockSession(page,6,(name,args)=>{
+  if(name==='me')return {role:'teacher',profile:{avatar:'globe',name:'Private Profile Label'}};
+  if(name==='pin')return true;
+  if(name==='join_lobby'){joinPayload=args;return room}
+  if(name==='student_room')return {phase:'lobby',name:'Room Only',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:[{id:'a',avatar:'globe',name:'Room Only',self:true}]}};
+ },'tr');
+ await page.goto('/Quiz/#/');
+ const field=page.locator('input[name=roomNickname]');
+ await expect(field).toBeVisible();await field.fill('Room Only');
+ await page.locator('input[name=pin]').fill('123456');
+ await page.locator('form[data-form=pin] button[type=submit]').click();
+ await expect.poll(()=>joinPayload).toMatchObject({display_name:'Room Only',disclose_nickname:true,room_pin:'123456'});
+ await expect(page.locator('.living-lobby')).toBeVisible();
+ expect(joinPayload.display_name).not.toContain('Private Profile Label');
+ expect(errors).toEqual([]);
+});
+
+test('unavailable WebGL keeps real count and server countdown visible',async({page})=>{
+ await page.setViewportSize({width:390,height:850});
+ await page.addInitScript(()=>{
+   const real=HTMLCanvasElement.prototype.getContext;
+   HTMLCanvasElement.prototype.getContext=function(type,...args){return ['webgl','webgl2','experimental-webgl'].includes(type)?null:real.call(this,type,...args)};
+ });
+ let start=0;
+ const errors=await mockSession(page,10,name=>{
+  if(name!=='student_room')return;
+  const data={name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:[{id:'a',name:'Aylin',avatar:'globe',self:true}]}};
+  if(!start)return {...data,phase:'lobby'};
+  const active=Date.now()>=start;
+  return {...data,phase:'question',position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),choice:null,...(active?{question}: {})};
+ },'tr');
+ await page.goto('/Quiz/#/room/'+room);
+ await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','unavailable');
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','1');
+ await expect(page.locator('.living-lobby canvas')).toHaveCount(0);
+ start=Date.now()+4200;
+ await expect(page.locator('.lobby-tv-count span')).toHaveText('3',{timeout:8000});
+ const c=await page.locator('.lobby-tv-count').evaluate(el=>({width:el.getBoundingClientRect().width,clip:getComputedStyle(el).clipPath}));
+ expect(c.width).toBeGreaterThan(16);expect(c.clip).toBe('none');
+ await expect(page.locator('.lobby-tv-count span')).toHaveText('2');await expect(page.locator('.lobby-tv-count span')).toHaveText('1');
+ await expect(page.getByText(question.text)).toBeVisible({timeout:10000});
+ expect(errors).toEqual([]);
+});
+
+test('actual host TV enters with depth and settles front-on',async({page},testInfo)=>{
+ await page.setViewportSize({width:1366,height:850});
+ await page.emulateMedia({reducedMotion:'no-preference',colorScheme:'dark'});
+ const errors=await mockSession(page,6,name=>{
+  if(name==='me')return {role:'teacher',profile:{name:'Owner',avatar:'globe'}};
+  if(name==='host_room')return {title:'Room fixture',pin:'123456',phase:'lobby',scoreVersion:3,total:3,position:0,serverTime:new Date().toISOString(),roster:[],answeredCount:0,report:[]};
+ },'az');
+ await page.addInitScript(()=>{window.__lobbyAngles=[];new MutationObserver(records=>{for(const r of records){if(r.target instanceof HTMLElement&&r.target.matches('.lobby-gl-view'))window.__lobbyAngles.push(Number(r.target.dataset.tvAngle));}}).observe(document,{subtree:true,attributes:true,attributeFilter:['data-tv-angle']})});
+ await page.goto('/Quiz/#/host/'+room);
+ const stage=page.locator('.host-lobby-tv .lobby-gl-view');
+ await expect(stage).toHaveAttribute('data-rendered','true',{timeout:25000});
+ await expect(stage).toHaveAttribute('data-tv-power','1.00',{timeout:4000});
+ await expect(stage).toHaveAttribute('data-tv-angle','0.000');
+ expect(await page.evaluate(()=>window.__lobbyAngles.some(a=>a>.01))).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('host-tv-final.png')});
+ expect(errors).toEqual([]);
+});
+
+
+test('50 participants under simulated mobile CPU pressure retain truthful count and bounded quality',async({page},testInfo)=>{
+ await page.setViewportSize({width:390,height:850});
+ await page.emulateMedia({reducedMotion:'no-preference',colorScheme:'dark'});
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:75,actors:roster(50).map((r,i)=>({...r,self:i===0}))}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);
+ const stage=page.locator('.lobby-gl-view');
+ await expect(stage).toHaveAttribute('data-rendered','true',{timeout:25000});
+ await expect(stage).toHaveAttribute('data-actor-count','50');await expect(stage).toHaveAttribute('data-rendered-actors','50',{timeout:22000});
+ const session=await page.context().newCDPSession(page);await session.send('Emulation.setCPUThrottlingRate',{rate:4});
+ const samples=await stage.evaluate(el=>new Promise(resolve=>{
+  const frames=[];const obs=new MutationObserver(()=>{const n=Number(el.dataset.frameInterval);if(n>0)frames.push(n)});
+  obs.observe(el,{attributes:true,attributeFilter:['data-frame-interval']});
+  setTimeout(()=>{obs.disconnect();resolve({frames,quality:el.dataset.quality,moves:Number(el.dataset.movingActors),calls:Number(el.dataset.drawCalls),triangles:Number(el.dataset.triangles)})},2200);
+ }));
+ await session.send('Emulation.setCPUThrottlingRate',{rate:1});await session.detach();
+ const sorted=samples.frames.sort((a,b)=>a-b);
+ console.log('390px CPU4x actual draw interval samples',sorted.length,'p95',sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:'unavailable','max',sorted.at(-1),'quality',samples.quality,'moves',samples.moves);
+ if(sorted.length>=3&&sorted.slice(-3).every(n=>n>150))await expect(stage).toHaveAttribute('data-quality','adaptive-static',{timeout:7000});
+ expect(samples.moves).toBeLessThanOrEqual(6);expect(samples.calls).toBeLessThanOrEqual(55);expect(samples.triangles).toBeLessThanOrEqual(270000);
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','75');
+ await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','25');
+ await page.screenshot({path:testInfo.outputPath('mobile-cpu4x.png')});
+ expect(errors).toEqual([]);
+});
+
+test('lobby edit saves entered name, species and palette/gear then closes before countdown',async({page},testInfo)=>{
+ await page.setViewportSize({width:390,height:850});
+ await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
+ let self={id:'self',name:'Old name',avatar:'globe',look:{},self:true},payload,starts=0;
+ const errors=await mockSession(page,10,(name,args)=>{
+  if(name==='lobby_customize'){payload=args;self={...self,name:args.nickname,avatar:args.icon,look:args.customization};return self}
+  if(name==='student_room'){
+    const base={name:self.name,avatar:self.avatar,look:self.look,scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:2,actors:[self,{id:'other',avatar:'lamp',name:'Other'}]}};
+    if(!starts)return {...base,phase:'lobby'};
+    return {...base,phase:'question',position:1,total:3,starts:new Date(starts).toISOString(),ends:new Date(starts+20000).toISOString(),choice:null,...(Date.now()>=starts?{question}:{})};
+  }
+ },'tr');
+ const consoleErrors=[];page.on('console',msg=>{if(msg.type()==='error'&&/shader|webgl|THREE/i.test(msg.text()))consoleErrors.push(msg.text())});
+ await page.goto('/Quiz/#/room/'+room);
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered','true',{timeout:25000});
+ await page.locator('[data-lobby-edit] summary').click();
+ await page.locator('[data-form=lobby-customize] input[name=nickname]').fill('Room New');
+ await page.locator('[data-form=lobby-customize] input[name=avatar][value=calculator]').check();
+ await page.locator('[data-form=lobby-customize] input[name=fur][value="#8a6eb6"]').check();
+ await page.locator('[data-form=lobby-customize] select[name=gear]').selectOption('Crown');
+ await page.locator('[data-form=lobby-customize] button[type=submit]').click();
+ await expect.poll(()=>payload).toMatchObject({room,nickname:'Room New',icon:'calculator',customization:{fur:'#8a6eb6',gear:'Crown'}});
+ await expect(page.locator('[data-lobby-actor=self]')).toHaveAttribute('data-model','kairo');
+ await expect(page.locator('[data-lobby-actor=self]')).toHaveAttribute('data-nickname','Room New');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-palette-count','1');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-gear-count','1',{timeout:10000});
+ await page.screenshot({path:testInfo.outputPath('edited-avatar.png')});
+ starts=Date.now()+4200;await expect(page.locator('[data-lobby-edit]')).toHaveCount(0,{timeout:8000});
+ await expect(page.getByText(question.text)).toBeVisible({timeout:10000});
+ expect(consoleErrors).toEqual([]);expect(errors).toEqual([]);
+});
+
+// Transfer profile: 20 Mbit/s downstream, 40ms RTT; mock session data.
+test('cold lobby first usable count and progressive real-mesh arrival',async({page},testInfo)=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'});
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:50,actors:roster(50).map((r,i)=>({...r,self:i===0}))}}:undefined,'tr');
+ const cdp=await page.context().newCDPSession(page);await cdp.send('Network.enable');await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:40,downloadThroughput:2500000,uploadThroughput:1000000});
+ const start=Date.now();await page.goto('/Quiz/#/room/'+room,{waitUntil:'domcontentloaded'});await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','50');const countMs=Date.now()-start;
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered','true',{timeout:25000});const roomMs=Date.now()-start;
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered-actors','50',{timeout:25000});const fullMs=Date.now()-start;
+ const assets=await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>e.name.includes('/lounge3d/')).map(e=>({file:e.name.split('/').pop(),transfer:e.transferSize,duration:Math.round(e.duration)})));
+ console.log('cold 20Mbps/40ms lobby first count, room frame, 50 drawn:',{countMs,roomMs,fullMs,assets});
+ expect(assets.filter(e=>e.file.endsWith('-walk.glb')||e.file.endsWith('-sit-idle.glb'))).toHaveLength(0);expect(errors).toEqual([]);
+ await page.screenshot({path:testInfo.outputPath('startup-50.png')});await cdp.detach();
+});
+
+ test('sustained severe frame pressure stops animation while controls and room updates remain responsive',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'no-preference',colorScheme:'dark'});let total=50;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total,actors:roster(50).map((r,i)=>({...r,self:i===0}))}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view'),toggle=page.locator('[data-lobby-quality]');await expect(stage).toHaveAttribute('data-rendered-actors','50',{timeout:25000});
+ await page.evaluate(()=>{window.__severeTimer=setInterval(()=>{const start=performance.now();while(performance.now()-start<110){}},145)});
+ try{await expect(stage).toHaveAttribute('data-quality','adaptive-static',{timeout:15000})}finally{await page.evaluate(()=>clearInterval(window.__severeTimer))}
+ await expect(stage).toHaveAttribute('data-moving-actors','0');await expect(stage).toHaveAttribute('data-breathing-actors','0');await expect(stage).toHaveAttribute('data-pixel-ratio','0.65');await expect(toggle).toHaveAttribute('aria-pressed','true');
+ const start=Date.now();await page.locator('.lobby-names summary').click();await expect(page.locator('.lobby-names')).toHaveAttribute('open','');expect(Date.now()-start).toBeLessThan(2000);
+ total=52;await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','52');await expect(page.locator('[data-lobby-overflow]')).toHaveAttribute('data-lobby-overflow','2');await expect(stage).toHaveAttribute('data-rendered-actors','50');
+ expect(errors).toEqual([]);
+ });
+
+ test('lightweight hardware scene animates selected real species or objectively degrades under slow renderer',async({page})=>{
+ await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:4,actors:roster(4).map((r,i)=>({...r,self:i===0}))}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered-actors','4',{timeout:25000});
+ const expected=await page.locator('.lobby-walker').getAttribute('data-model');
+ await expect.poll(()=>stage.evaluate((el,k)=>el.dataset.quality==='adaptive-static'||el.dataset.activeWalkSpecies===k&&Number(el.dataset.breathingActors)===3,expected),{timeout:25000}).toBe(true);
+ const measured=await stage.evaluate(el=>({quality:el.dataset.quality,reason:el.dataset.adaptiveCause,gap:Number(el.dataset.adaptiveGap),active:el.dataset.activeWalkSpecies,loaded:el.dataset.motionSpecies,movers:Number(el.dataset.movingActors),breathing:Number(el.dataset.breathingActors)}));
+ if(measured.quality==='adaptive-static'){
+  expect(['three-slow-frames','sustained-slow-window']).toContain(measured.reason);expect(measured.gap).toBeGreaterThan(0);expect(measured.movers).toBe(0);expect(measured.breathing).toBe(0);
+  await expect(page.locator('[data-lobby-quality]')).toHaveAttribute('aria-pressed','true');
+  await page.locator('.lobby-names summary').click();await expect(page.locator('.lobby-names')).toHaveAttribute('open','');await expect(page.locator('.lobby-names [data-lobby-focus]')).toHaveCount(4);
+  expect(process.env.QUIZ_REQUIRE_NORMAL_MOTION,'hardware-required validation must actually animate').not.toBe('true');
+ }else{expect(measured.loaded).toBe(expected);expect(measured.active).toBe(expected);expect(measured.movers).toBe(1);expect(measured.breathing).toBe(3)}
+ console.log('lightweight actual motion',measured);expect(errors).toEqual([]);
+ });;
+
+ test('late countdown sync never replays three or adds answering time',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ await page.addInitScript(()=>{window.__countdownSeen=[];new MutationObserver(()=>{const el=document.querySelector('.lobby-tv-count span');if(el){const n=Number(el.textContent);if(Number.isFinite(n))window.__countdownSeen.push(n)}}).observe(document,{childList:true,subtree:true});});
+ let start,ends;const errors=await mockSession(page,10,name=>{if(name!=='student_room')return undefined;if(!start){start=Date.now()+850;ends=start+20000}const state={phase:'question',position:1,total:3,scoreVersion:3,name:'Aylin',avatar:'globe',serverTime:new Date().toISOString(),starts:new Date(start).toISOString(),ends:new Date(ends).toISOString(),choice:null,lobbyScene:{total:1,actors:roster(1).map(r=>({...r,self:true}))}};if(Date.now()>=start)state.question=question;return state;},'tr');
+ await page.goto('/Quiz/#/room/'+room);await expect(page.getByText(question.text)).toBeVisible({timeout:15000});
+ const observed=await page.evaluate(()=>window.__countdownSeen);expect(observed.every(n=>n===1)).toBe(true);await expect(page.locator('.lobby-tv-count')).toHaveCount(0);
+ const remaining=Number(await page.locator('.timer-number').textContent());expect(remaining).toBeLessThanOrEqual(Math.ceil((ends-Date.now())/1000)+1);expect(remaining).toBeLessThanOrEqual(20);expect(errors).toEqual([]);
+ });
+
+test('real TV camera push follows authoritative countdown without delaying answer',async({page},testInfo)=>{
+ await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ let arm=false,start=0;const errors=await mockSession(page,10,name=>{
+ if(name!=='student_room')return;
+ if(arm&&!start)start=Date.now()+3600;
+ const base={phase:start?'question':'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:roster(1).map(r=>({...r,self:true}))}};
+ if(start)Object.assign(base,{position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),choice:null,...(Date.now()>=start?{question}:{})});
+ return base;
+ },'tr');
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered-actors','1',{timeout:25000});
+ await page.evaluate(()=>{window.__cine=[];new MutationObserver(()=>{const e=document.querySelector('.lobby-gl-view');if(e?.dataset.cinematic!=='waiting'&&e)window.__cine.push({p:Number(e.dataset.cinematicProgress),z:Number(e.dataset.cameraZ),count:Number(e.dataset.tvCount),mode:e.dataset.cinematic})}).observe(document,{attributes:true,subtree:true,attributeFilter:['data-cinematic-progress','data-tv-count','data-camera-z']});});
+ arm=true;await expect(page.locator('.lobby-tv-count span')).toBeVisible({timeout:10000});
+ await page.screenshot({path:testInfo.outputPath('cinematic-early.png')});
+ await expect(page.locator('.lobby-tv-count span')).toHaveText('1',{timeout:10000});
+ await expect.poll(()=>stage.evaluate(el=>el.dataset.cinematic==='still'||Number(el.dataset.cinematicProgress)>=.78),{timeout:3000}).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('cinematic-final.png')});
+ await expect(page.getByText(question.text)).toBeVisible({timeout:15000});
+ const values=await page.evaluate(()=>window.__cine),push=values.filter(v=>v.mode==='push'&&v.p>0);console.log('cinematic frames',push.length,'progress',Math.max(0,...push.map(x=>x.p)),'modes',[...new Set(values.map(x=>x.mode))]);
+ expect(values.length).toBeGreaterThan(0);
+ if(push.length>=2){expect(Math.max(...push.map(v=>v.p))).toBeGreaterThan(.45);expect(Math.min(...push.map(v=>v.z))).toBeLessThan(Math.max(...push.map(v=>v.z)));}
+ else expect(values.some(v=>v.mode==='still')).toBe(true);
+ const remaining=Number(await page.locator('.timer-number').textContent());expect(remaining).toBeLessThanOrEqual(Math.ceil((start+20000-Date.now())/1000)+1);expect(remaining).toBeLessThanOrEqual(20);
+ await page.screenshot({path:testInfo.outputPath('cinematic-question.png')});expect(errors).toEqual([]);
+});
