@@ -37,3 +37,14 @@ test('queued seating loads the first actor rig before requesting later entrances
  }finally{releaseFirst()}
  expect(errors).toEqual([]);
 });
+for(const width of [320,390])test('portrait sparse room centers visible sofa occupants '+width,async({page},testInfo)=>{
+ await page.setViewportSize({width,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=['calculator','lamp','eraser'].map((avatar,i)=>({id:id(510+i),avatar,name:'seat'+i,self:i===0}));
+ const snapshot=()=>({phase:'lobby',name:peers[0].name,avatar:peers[0].avatar,scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:3,actors:peers}});
+ const errors=await mockSession(page,10,name=>name==='student_room'?snapshot():undefined,'tr');
+ await page.goto('/Quiz/#/room/'+id(109));const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered-actors','3',{timeout:25000});
+ await expect.poll(()=>page.locator('.lobby-world-name').evaluateAll(tags=>tags.filter(el=>getComputedStyle(el).visibility==='visible').length)).toBe(3);
+ const framing=await stage.evaluate(el=>{const box=el.getBoundingClientRect(),tags=[...el.querySelectorAll('.lobby-world-name')].map(tag=>{const r=tag.getBoundingClientRect();return {x:(r.x+r.width/2-box.x)/box.width,y:(r.y+r.height/2-box.y)/box.height}});return {tags,center:tags[0],spread:Math.max(...tags.map(t=>t.x))-Math.min(...tags.map(t=>t.x))}});
+ console.log('portrait sofa framing',width,framing);await page.screenshot({path:testInfo.outputPath('framing-'+width+'.png')});
+ expect(framing.center.y).toBeGreaterThanOrEqual(.39);expect(framing.center.y).toBeLessThanOrEqual(.62);expect(framing.spread).toBeGreaterThanOrEqual(.23);expect(framing.spread).toBeLessThan(.80);expect(errors).toEqual([]);
+});

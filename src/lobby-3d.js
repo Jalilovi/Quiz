@@ -342,14 +342,15 @@ class LoungeView{
     if(this.mode==='room'){
       this.camera.aspect=aspect;
       const sparse=this.state.actors.length<=12&&(this.elements??[]).every(o=>o.i<12);
-      const portrait=aspect<.70,shift=portrait?.16:Math.min(.23,.135*aspect),verticalOffset=2*shift;
+      const portrait=aspect<.70,shift=portrait?(sparse?.02:.16):Math.min(.23,.135*aspect),verticalOffset=2*shift;
       if(this.portrait!==portrait){this.portrait=portrait;if(this.groups)this.updateActors();}
       const topMargin=Math.min(.34,110/h),bottomMargin=Math.min(.34,112/h);
       this.camera.position.set(0,portrait?(sparse?7.2:9.5):4.30,portrait?(sparse?16:22):(sparse?18.5:24));
       this.camera.lookAt(0,portrait?.8:4.03,portrait?(sparse?.2:6):-4.30);this.camera.updateMatrixWorld(true);
       // Long-lens desktop perspective keeps peripheral actors proportionate; portrait
-      // retains its deeper high-angle room composition. No anisotropic model scale.
-      let slope=(portrait?.43:(sparse?.43:.49))/aspect;
+      // Sparse portrait rooms center the sofa and TV; dense rooms retain their
+      // deeper high-angle composition and fit every actor. No anisotropic scaling.
+      let slope=(portrait?(sparse?.34:.43):(sparse?.43:.49))/aspect;
       for(const o of this.elements??[]){
         const r=o.seated?.67:.82;
         for(const x of [o.x-r,o.x+r])for(const z of [o.z-r,o.z+r])for(const y of [o.y,o.y+1.64]){
