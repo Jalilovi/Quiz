@@ -14,7 +14,7 @@ const suites={
  v3:[p0,'arena','competition','drafts','editor-flow','editor-polish','finished','private-room-feed','timed','workspace','hero-copy'],
  full:[{...full,...local,VITE_SEZAC_SECURE:'true'},'editor-kit','exam','management'],
  studio:[{...full,...local,VITE_SEZAC_SECURE:'true'},'quiz-studio'],
- lobby:[{...full,...local,VITE_EXAM:'false',VITE_STUDIO_REPORT_HANDOFF:'false'},'lobby-room','lobby-personality','lobby-look-sync']
+ lobby:[{...full,...local,VITE_EXAM:'false',VITE_STUDIO_REPORT_HANDOFF:'false'},'lobby-room','lobby-personality','lobby-look-sync','lobby-lite']
 }
 const selected=process.argv.slice(2)
 for(const name of selected.length?selected:Object.keys(suites)){

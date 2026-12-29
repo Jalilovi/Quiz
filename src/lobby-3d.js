@@ -4,6 +4,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 
 import {createReactionIcon,hasReactionIcon} from './lobby-reaction-icons.js';
+import {activateLiteLobby} from './lobby-lite.js';
 import {SEAT_MOTION_PROFILES,smooth,stepProgress,floorHeight,seatGestureWeights} from './lobby-arrival-motion.js';
 const MODEL_KEYS=['kairo','velis','raven','lynx','orion','zyne'];
 const WALK_SPEED={kairo:.49,velis:.80,raven:.50,lynx:.63,orion:.17,zyne:.53};
@@ -124,6 +125,32 @@ export function lobbyFrameBudget(lowQuality,severeGaps,frameSamples,gap){
  return {tier:null,cause:null,measure:gap,severeGaps:severe,samples};
 }
 
+// Respect a short shader/asset startup burst, but never keep monopolizing the
+// UI on a renderer that cannot complete two consecutive frames in 700 ms.
+export const catastrophicLobbyGap=(previous,gap)=>gap>700?previous+1:0;
+export const useStaticLobbyCountdown=(mode,count,still)=>mode==='room'&&count!==null&&still;
+// Keep the crowd's real depth ordering; only the lightweight labels may shift.
+// Sparse mobile scenes can use nearby lateral lanes with short leader strokes.
+// Dense scenes retain the original conservative vertical suppression policy.
+export function placeLobbyLabels(labels,heads,width,height,mobile){
+ const occupied=[],placed=[],sparse=mobile&&labels.length<=12;
+ const overlaps=(k,x,y,w,h)=>Math.abs(k.x-x)<(k.w+w)/2&&Math.abs(k.y-y)<(k.h+h)/2;
+ for(const l of [...labels].sort((a,b)=>b.priority-a.priority||a.depth-b.depth||a.x-b.x)){
+  const shift=Math.min(36,Math.max(13,l.w*.58));
+  const offsets=[[0,0],[0,-l.h*.85],[0,-l.h*1.7]];
+  if(sparse)for(const dy of [0,-l.h*.85,-l.h*1.7,-l.h*2.5])for(const dx of [-shift,shift,-shift*1.45,shift*1.45])offsets.push([dx,dy]);
+  let result=null;
+  for(const [dx,dy] of offsets){
+   const x=l.x+dx,y=l.y+dy,center=y-l.h/2;
+   if(y<l.h+110||y>height-112||x-l.w/2<2||x+l.w/2>width-2)continue;
+   if(occupied.some(k=>overlaps(k,x,center,l.w,l.h)))continue;
+   if(!l.priority&&heads.some(k=>k.id!==l.id&&overlaps(k,x,center,l.w,l.h)))continue;
+   result={...l,x,y,anchorX:l.x,anchorY:l.y+4};occupied.push({x,y:center,w:l.w,h:l.h});break;
+  }
+  placed.push({label:l,result});
+ }
+ return {placed,occupied};
+}
 export function chooseWalkActors(actors,epoch,cap){
  if(!actors.length||cap<=0)return [];
  const ordered=[...actors].sort((a,b)=>a.i-b.i),offset=(epoch*cap)%ordered.length;
@@ -225,12 +252,12 @@ class LoungeView{
     this.mode=mode;this.key=key;this.state=state;this.closed=false;this.failed=false;this.ready=false;
     this.reduce=matchMedia('(prefers-reduced-motion: reduce)');
     this.savedata=navigator.connection?.saveData===true;
-    this.lowQuality=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;this.frameSamples=[];this.stillMode=false;this.manualStill=false;this.severeGaps=0;
+    this.lowQuality=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;this.frameSamples=[];this.stillMode=false;this.manualStill=false;this.severeGaps=0;this.catastrophicGaps=0;
     this.viewport=document.createElement('div');this.viewport.className='lobby-gl-view';
     this.viewport.setAttribute('aria-hidden','true');this.viewport.dataset.scene3d=mode;
-    this.labelLayer=document.createElement('div');this.labelLayer.className='lobby-world-names';this.labels=new Map();this.viewport.append(this.labelLayer);this.reactionLayer=document.createElement('div');this.reactionLayer.className='lobby-world-reactions';this.reactionBubbles=new Map();this.viewport.append(this.reactionLayer);
+    this.labelLayer=document.createElement('div');this.labelLayer.className='lobby-world-names';this.labelLeaders=document.createElementNS('http://www.w3.org/2000/svg','svg');this.labelLeaders.classList.add('lobby-world-leaders');this.labelLeaderPath=document.createElementNS('http://www.w3.org/2000/svg','path');this.labelLeaders.append(this.labelLeaderPath);this.labelLayer.append(this.labelLeaders);this.labels=new Map();this.viewport.append(this.labelLayer);this.reactionLayer=document.createElement('div');this.reactionLayer.className='lobby-world-reactions';this.reactionBubbles=new Map();this.viewport.append(this.reactionLayer);
     this.viewport.addEventListener('lobby-focus',e=>{this.focusId=e.detail;this.labelsDirty=true;this.invalidate()});
-    this.viewport.addEventListener('lobby-quality',()=>{if(this.manualStill||this.stillMode){this.manualStill=false;this.stillMode=false;this.frameSamples=[];this.severeGaps=0;this.lastDraw=0;this.deferMotion();}else this.manualStill=true;this.resize();this.updateQualityButton();this.invalidate()});
+    this.viewport.addEventListener('lobby-quality',()=>{if(this.manualStill||this.stillMode){this.manualStill=false;this.stillMode=false;this.frameSamples=[];this.severeGaps=0;this.catastrophicGaps=0;this.lastDraw=0;this.deferMotion();}else this.manualStill=true;this.resize();this.updateQualityButton();this.invalidate()});
     this.scene=new THREE.Scene();
     this.scene.background=mode==='room'?new THREE.Color(0x3e3549):null;
     this.arrivals=new Map();this.arrivalWalkAssets=new Map();this.arrivalLoads=new Map();this.arrivalCompleted=0;this.arrivalFallback=0;this.seenSeats=new Set();try{for(const id of JSON.parse(sessionStorage.getItem("quiz-seat-arrivals:"+key)||"[]"))this.seenSeats.add(id)}catch{}
@@ -251,6 +278,7 @@ class LoungeView{
     if(mode==='room'){this.camera.position.set(0,4.30,24);this.camera.lookAt(0,4.03,-4.30)}
     else{this.camera.position.set(0,0,9);this.camera.lookAt(0,0,0)}
     this.attach(target,state);
+    if(this.failed)return;
     try{
       this.renderer=new THREE.WebGLRenderer({alpha:mode==='host',antialias:true,powerPreference:'low-power'});
       this.renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -261,7 +289,7 @@ class LoungeView{
       this.viewport.prepend(this.renderer.domElement);
       this.resizeObserver=new ResizeObserver(()=>this.resize());
       this.resizeObserver.observe(this.viewport);
-      this.visibility=()=>{if(document.hidden){cancelAnimationFrame(this.frame);this.frame=0;this.lastDraw=0;this.severeGaps=0;}else this.invalidate()};
+      this.visibility=()=>{if(document.hidden){cancelAnimationFrame(this.frame);this.frame=0;this.lastDraw=0;this.severeGaps=0;this.catastrophicGaps=0;}else this.invalidate()};
       document.addEventListener('visibilitychange',this.visibility);
       this.motion=()=>{if(!this.reduce.matches)this.deferMotion();this.updateQualityButton();this.invalidate()};
       this.reduce.addEventListener('change',this.motion);
@@ -271,12 +299,27 @@ class LoungeView{
 
   attach(target,state){
     this.target=target;this.state=state;
+    this.staticCountdown=useStaticLobbyCountdown(this.mode,state.count,this.stillMode||this.reduce.matches||this.savedata||this.manualStill);
     this.countObserver?.disconnect();
-    if(this.mode==='room'&&state.count!==null){const counter=target.closest('[data-lobby-room]')?.querySelector('.lobby-tv-count span');if(counter){this.countObserver=new MutationObserver(()=>this.invalidate());this.countObserver.observe(counter,{childList:true,characterData:true,subtree:true});}}
+    if(this.mode==='room'&&state.count!==null&&!this.staticCountdown){const counter=target.closest('[data-lobby-room]')?.querySelector('.lobby-tv-count span');if(counter){this.countObserver=new MutationObserver(()=>this.invalidate());this.countObserver.observe(counter,{childList:true,characterData:true,subtree:true});}}
     if(!this.failed&&this.viewport.parentNode!==target)target.append(this.viewport);
     target.dataset.sceneStatus=this.failed?'unavailable':this.ready?'ready':'loading';
+    if(this.fallbackReason)target.dataset.sceneFallback=this.fallbackReason;
+    if(this.failed)activateLiteLobby(target);
+    // Keep an existing still 3D frame behind the authoritative DOM countdown.
+    // Do not start/refresh WebGL just to paint three numbers in static modes.
+    if(this.staticCountdown&&!this.failed){
+      if(!this.ready){this.fail('countdown-static');return}
+      this.freezeCountdown();return;
+    }
     this.updateQualityButton();
     if(this.ready&&!this.failed){this.updateActors();this.updateScreen();this.resize();this.invalidate()}
+  }
+
+  freezeCountdown(){
+    this.staticCountdown=true;this.target.dataset.staticCountdown='true';
+    this.countObserver?.disconnect();cancelAnimationFrame(this.frame);this.frame=0;
+    this.updateQualityButton();
   }
 
   async load(){
@@ -333,7 +376,7 @@ class LoungeView{
   }
 
   resize(){
-    if(!this.renderer||this.closed||this.failed)return;
+    if(!this.renderer||this.closed||this.failed||this.staticCountdown)return;
     const w=Math.max(1,this.viewport.clientWidth),h=Math.max(1,this.viewport.clientHeight);
     this.mobile=w<=520;
     const pixelRatio=Math.min(devicePixelRatio||1,this.stillMode||this.manualStill?.65:this.mobile?(this.lowQuality?.8:1.25):(this.lowQuality?(this.mode==='room'?.8:1):1.5));if(this.renderer.getPixelRatio()!==pixelRatio)this.renderer.setPixelRatio(pixelRatio);
@@ -658,22 +701,25 @@ class LoungeView{
   }
 
   invalidate(){
-    if(this.closed||this.failed||!this.renderer||document.hidden||this.frame)return;
+    if(this.closed||this.failed||this.staticCountdown||!this.renderer||document.hidden||this.frame)return;
     this.frame=requestAnimationFrame(t=>this.draw(t));
   }
 
   draw(t){
     this.frame=0;
-    if(this.closed||this.failed||!this.ready||document.hidden)return;
+    if(this.closed||this.failed||this.staticCountdown||!this.ready||document.hidden)return;
     let animated=!this.reduce.matches&&!this.savedata&&!this.stillMode&&!this.manualStill;
     if(animated&&this.lastDraw&&t-this.lastDraw<(this.mobile&&this.lowQuality?42:32)){this.invalidate();return}
     if(animated&&this.mode==='room'&&this.lastDraw){
-      const gap=t-this.lastDraw,budget=lobbyFrameBudget(this.lowQuality,this.severeGaps,this.frameSamples,gap);
+      const gap=t-this.lastDraw;
+      this.catastrophicGaps=catastrophicLobbyGap(this.catastrophicGaps,gap);
+      if(this.catastrophicGaps>=2){this.fail('performance');return}
+      const budget=lobbyFrameBudget(this.lowQuality,this.severeGaps,this.frameSamples,gap);
       this.severeGaps=budget.severeGaps;this.frameSamples=budget.samples;
       if(budget.tier){
         this.viewport.dataset.adaptiveCause=budget.cause;this.viewport.dataset.adaptiveGap=String(Math.round(budget.measure));
         if(budget.tier==='low'){this.lowQuality=true;this.resize();}
-        else{this.stillMode=true;animated=false;this.updateQualityButton();this.resize();}
+        else{this.stillMode=true;animated=false;this.updateQualityButton();if(this.state.count!==null){this.viewport.dataset.quality='adaptive-static';this.freezeCountdown();return}this.resize();}
       }
     }
     const counting=this.mode==='room'&&this.state.deadline>0;
@@ -731,7 +777,7 @@ class LoungeView{
             const x=(head.x*.5+.5)*this.width,y=(-head.y*.5+.5)*this.height;
             heads.push({id:o.id,x,y,w:this.mobile?10:22,h:this.mobile?15:30});
             const tag=this.labels.get(o.id);
-            if(tag)labels.push({tag,id:o.id,self:o.self,priority:o.id===this.focusId?3:o.self?2:0,depth:head.z,x,y:y-4,w:Math.max(tag.__w||0,Math.min(this.mobile?47:80,(tag.textContent.length+2)*(this.mobile?4.3:5.7))),h:Math.max(tag.__h||0,this.mobile?11:15)});
+            if(tag)labels.push({tag,id:o.id,self:o.self,priority:o.id===this.focusId?3:o.self?2:0,depth:head.z,x,y:y-4,w:tag.__w>0?tag.__w+3:Math.min(this.mobile?47:80,(tag.textContent.length+2)*(this.mobile?4.3:5.7)),h:tag.__h>0?tag.__h+2:(this.mobile?11:15)});
           }else this.labels.get(o.id)?.style.setProperty('visibility','hidden');
         }
         if(!o.seated||arrivalPose&&(arrivalPose.phase==='walk'||arrivalPose.phase==='turn'||arrivalPose.motionStage==='prepare')){
@@ -746,22 +792,14 @@ class LoungeView{
       if(projectLabels){
         // All disclosed names remain in the accessible list; congested projected tags are
         // selectively suppressed, never pushed far away from the actual avatar's head.
-        const occupied=[];let visible=0;
-        labels.sort((a,b)=>b.priority-a.priority||a.depth-b.depth||a.x-b.x);
-        for(const l of labels){
-          let y=l.y;const overlaps=(k,x,yy,w,h)=>Math.abs(k.x-x)<(k.w+w)/2&&Math.abs(k.y-yy)<(k.h+h)/2;
-          let valid=false;
-          for(let j=0;j<3;j++){
-            y=l.y-j*l.h*.75;
-            const center=y-l.h/2;
-            if(y<l.h+110||y>this.height-112||l.x-l.w/2<2||l.x+l.w/2>this.width-2)continue;
-            if(occupied.some(k=>overlaps(k,l.x,center,l.w,l.h)))continue;
-            if(!l.priority&&heads.some(k=>k.id!==l.id&&overlaps(k,l.x,center,l.w,l.h)))continue;
-            valid=true;occupied.push({x:l.x,y:center,w:l.w,h:l.h});break;
+        const {placed,occupied}=placeLobbyLabels(labels,heads,this.width,this.height,this.mobile);let visible=0;const leaders=[];
+        for(const {label:l,result:r} of placed){
+          l.tag.style.visibility=r?'visible':'hidden';
+          if(r){visible++;l.tag.style.transform='translate3d('+Math.round(r.x)+'px,'+Math.round(r.y)+'px,0) translate(-50%,-100%)';
+            if(this.mobile&&labels.length<=12&&(Math.abs(r.x-r.anchorX)>6||Math.abs(r.y-r.anchorY)>14))leaders.push(`M${Math.round(r.x)} ${Math.round(r.y)}L${Math.round(r.anchorX)} ${Math.round(r.anchorY)}`);
           }
-          l.tag.style.visibility=valid?'visible':'hidden';
-          if(valid){visible++;l.tag.style.transform='translate3d('+Math.round(l.x)+'px,'+Math.round(y)+'px,0) translate(-50%,-100%)'}
         }
+        this.labelLeaders.setAttribute('viewBox',`0 0 ${this.width} ${this.height}`);this.labelLeaderPath.setAttribute('d',leaders.join(' '));
         this.projectReactions(heads,occupied);this.viewport.dataset.visibleTags=String(visible);this.lastLabelAt=t;this.labelsDirty=false;
       }
       this.viewport.dataset.renderedActors=String(drawn);
@@ -782,9 +820,10 @@ class LoungeView{
     if(animated&&(power<1||counting&&cinematic>=0||!counting&&(this.mode==='room'&&(this.elements?.length??0)>0)))this.invalidate();
   }
 
-  fail(){
+  fail(reason){
     if(this.closed||this.failed)return;this.failed=true;
-    this.target.dataset.sceneStatus='unavailable';this.updateQualityButton();this.viewport.remove();
+    if(reason){this.fallbackReason=reason;this.target.dataset.sceneFallback=reason;}
+    this.target.dataset.sceneStatus='unavailable';activateLiteLobby(this.target);this.updateQualityButton();this.viewport.remove();
     this.cleanup();
   }
 

@@ -1,5 +1,6 @@
 import { registry, resolveKey, clean } from './avatars.js';
 import { reactionIconMarkup } from './lobby-reaction-icons.js';
+import {liteLobbyMarkup,activateLiteLobby} from './lobby-lite.js';
 
 export const lobbyWords = {
   livingRoom:['Oyun otağı','Oyun odası','თამაშის ოთახი'],
@@ -7,6 +8,7 @@ export const lobbyWords = {
   roomSceneLoading:['3D otaq hazırlanır…','3D oda hazırlanıyor…','3D ოთახი მზადდება…'],
   roomAvatarPartial:['Bəzi obrazlar görünmür','Bazı karakterler görünmüyor','ზოგი პერსონაჟი არ ჩანს'],
   roomSceneUnavailable:['3D görünüş açılmadı. Oyuna davam edə bilərsən.','3D görünüm açılamadı. Oyuna devam edebilirsin.','3D ხედი ვერ გაიხსნა. თამაშის გაგრძელება შეგიძლია.'],
+  roomScenePerformance:['Sürətli oyun üçün yüngül görünüş.','Akıcı oyun için hafif görünüm.','თამაშის შეუფერხებლად გასაგრძელებლად მსუბუქი ხედი.'],
   roomWaiting:['Başlamağı gözləyirik','Başlamayı bekliyoruz','დაწყებას ველოდებით'],
   roomOnAir:['Oyun başlayır','Oyun başlıyor','თამაში იწყება'],
   roomPlayers:['oyunçu','oyuncu','მოთამაშე'],
@@ -117,10 +119,12 @@ export function lobbyRoom(state,timer,{host=false,label,roomId='',serverNow=Date
     <div class="lobby-scene-head"><div><span class="lobby-kicker">${escape(label('livingRoom'))}</span><h2>${escape(host?label('livingRoom'):state.name||label('livingRoom'))}</h2></div><span class="lobby-online" role="status" data-lobby-total="${total===null?'unknown':total}">${escape(count)}</span></div>
     <div class="lobby-set" aria-label="${escape(label('roomScreen'))}">
       <div class="lobby-room-viewport" data-room-viewport data-scene-status="loading">
+        ${liteLobbyMarkup(visible,counting)}
         <div class="lobby-room-fallback" role="status">
           <strong>${escape(label('livingRoom'))}</strong>
           <span class="lobby-scene-loading">${escape(label('roomSceneLoading'))}</span>
           <span class="lobby-scene-unavailable">${escape(label('roomSceneUnavailable'))}</span>
+          <span class="lobby-scene-performance">${escape(label('roomScenePerformance'))}</span>
         </div>
       </div>
       ${counting?`<div class="countdown lobby-tv-count sr-only" role="status" aria-label="${escape(label('roomOnAir'))}"><span>${Number(timer.count)||3}</span></div>`:`<span class="lobby-snow sr-only" aria-hidden="true"></span>`}
@@ -186,7 +190,7 @@ export function maintainLobbyScene(root,previous){
   sceneLoad.then(module=>{
     if(revision!==sceneRevision)return;
     if(module)module.syncLobby3D(root);
-    else root.querySelectorAll('[data-room-viewport],[data-host-viewport]').forEach(node=>node.dataset.sceneStatus='unavailable');
+    else root.querySelectorAll('[data-room-viewport],[data-host-viewport]').forEach(node=>{node.dataset.sceneStatus='unavailable';activateLiteLobby(node)});
   });
 }
 
