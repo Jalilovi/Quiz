@@ -5,6 +5,12 @@ import {id} from './host-fixture.mjs';
 test.skip(process.env.VITE_QUIZ_STUDIO_CANONICAL_ONLY!=='true','canonical build only');
 const canonical='https://studio.quizoo.sezarlabs.com';
 const mirror='https://quizoo-studio.pages.dev';
+const backend=process.env.QUIZ_CANONICAL_TEST_BACKEND||'http://127.0.0.1:43898';
+if(!['http://127.0.0.1:43898','https://studio-backend.invalid'].includes(backend))throw Error('Synthetic backend only');
+const explicitHandoff=process.env.QUIZ_CANONICAL_TEST_HANDOFF==='true';
+// Some isolated Chromium proxies cannot intercept a fulfilled cross-origin 302.
+// This optional fixture proves PKCE callback processing, not redirect transport.
+if(explicitHandoff&&backend!=='https://studio-backend.invalid')throw Error('Explicit handoff requires the isolated HTTPS fixture');
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.woff2':'font/woff2','.webp':'image/webp'};
 const dist=resolve('dist-e2e');
 test('Production origin guard blocks every auth route and stale auth on mirror; canonical gate has one CTA',async({browser})=>{
@@ -20,13 +26,14 @@ test('Production origin guard blocks every auth route and stale auth on mirror; 
     try{return await r.fulfill({body:await readFile(file),contentType:mime[extname(file)]||'application/octet-stream'})}catch{return r.fulfill({status:404})}
    }
    calls.push({origin:u.origin,path:u.pathname});
-   if(u.origin==='http://127.0.0.1:43898'){
+   if(u.origin===backend){
     if(u.pathname.endsWith('/settings'))return r.fulfill({json:{external:{google:true}}});
     if(u.pathname.endsWith('/authorize')){
      authRedirect=u.searchParams.get('redirect_to');
      expect(authRedirect).toBe(canonical+'/');
      expect(u.searchParams.get('code_challenge')).toBeTruthy();
      expect(u.searchParams.get('code_challenge_method')?.toLowerCase()).toBe('s256');
+     if(explicitHandoff)return r.fulfill({status:200,contentType:'text/html',body:'<h1>Isolated mocked authorization</h1>'});
      return r.fulfill({status:302,headers:{location:canonical+'/?code=ready-synthetic-code'}});
     }
     if(u.pathname.endsWith('/token')){
@@ -70,6 +77,7 @@ test('Production origin guard blocks every auth route and stale auth on mirror; 
    await page.reload();
    await expect(page.locator('.qs-access')).toBeVisible();
    await expect(page.locator('html')).toHaveAttribute('lang',lang);
+   await expect(page.locator('.language-menu summary')).toHaveAccessibleName(new RegExp(' · '+lang.toUpperCase()+'$'));
    const geometry=await page.evaluate(()=>({width:document.documentElement.scrollWidth,brand:getComputedStyle(document.querySelector('.qs-brand-text span')).display,small:[...document.querySelectorAll('.qs-access :is(a,button)')].filter(e=>e.getBoundingClientRect().width<44||e.getBoundingClientRect().height<44).map(e=>e.textContent),logoRight:document.querySelector('header .brand').getBoundingClientRect().right,navLeft:document.querySelector('header .nav-actions').getBoundingClientRect().left}));
    expect(geometry.width).toBeLessThanOrEqual(width);expect(geometry.brand).not.toBe('none');expect(geometry.small).toEqual([]);expect(geometry.logoRight).toBeLessThanOrEqual(geometry.navLeft);
    await page.screenshot({path:'.test-output/studio-login-'+width+'.png',fullPage:true});
@@ -79,10 +87,11 @@ test('Production origin guard blocks every auth route and stale auth on mirror; 
   await expect(page.locator('[data-action=google]')).toBeVisible();
   expect(calls).toEqual([]);
   await page.locator('[data-action=google]').click();
+  if(explicitHandoff){await expect(page.locator('h1')).toHaveText('Isolated mocked authorization');expect(authRedirect).toBe(canonical+'/');await page.goto(canonical+'/?code=ready-synthetic-code');}
   await expect(page).toHaveURL(canonical+'/#/quiz-studio/home');
   await expect(page.getByText('Canonical test quiz')).toBeVisible();
   expect(authRedirect).toBe(canonical+'/');expect(tokenRequests).toBe(1);
-  expect(calls.every(c=>c.origin==='http://127.0.0.1:43898')).toBe(true);
+  expect(calls.every(c=>c.origin===backend)).toBe(true);
   expect(page.url()).not.toContain('ready-synthetic-code');
   expect(errors).toEqual([]);
  }finally{await ctx.close()}
@@ -126,6 +135,7 @@ test('Pending production canonical gate never restores auth or exposes login, in
    await page.evaluate(lang=>localStorage.setItem('quiz-language',lang),lang);
    await page.reload();
    await expect(page.locator('html')).toHaveAttribute('lang',lang);
+   await expect(page.locator('.language-menu summary')).toHaveAccessibleName(new RegExp(' · '+lang.toUpperCase()+'$'));
    await expect(page.locator('.qs-pending-return')).toBeVisible();
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
    await page.screenshot({path:'.test-output/studio-pending-'+width+'.png',fullPage:true});
