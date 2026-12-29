@@ -1796,11 +1796,12 @@ function gameScreen(state,kind,body) {
   return arena({...selected(),...hud,...state,previousScore:hud.through===state.position-1?hud.score:undefined},
     kind,{label,escapeHtml,avatarMarkup,body,rival:v3 && import.meta.env.VITE_RIVAL==="true"});
 }
-function roomQuestionBody(e,E,t){
-  return `${questionHeader(e.position, e.total, E, false, e.avatar, e.choice != null || t != null ? "sent" : "idle")}
-    <div class="question-stage">${promptMarkup(e.question)}</div>
+function roomQuestionBody(e,E,t,arenaMode=false){
+  const header=questionHeader(e.position, e.total, E, false, e.avatar, e.choice != null || t != null ? "sent" : "idle");
+  const content=`<div class="question-stage">${promptMarkup(e.question)}</div>
     ${choices(e.question, e.choice ?? t, "answer", e.choice != null || t != null || E.expired)}
     ${e.choice != null ? `<div class="answer-receipt">${feedbackMarkup("answered")}</div>` : t != null ? feedbackMarkup("sending") : E.expired ? `<p role="status">${label("expired")}</p>` : ""}`;
+  return header+(arenaMode?`<div class="arena-question-content">${content}</div>`:content);
 }
 function studentRoom(e, E, t) {
   if(isExamLock(e))return lockedScene(e,label,escapeHtml,avatarMarkup);
@@ -1809,7 +1810,7 @@ function studentRoom(e, E, t) {
   if (e.phase==="intermission") return gameScreen(e,"result");
   if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return gameScreen(e,"waiting");
   if(v3 && e.phase==="question" && !E.countdown && e.question) {
-    return gameScreen(e,"question",roomQuestionBody(e,E,t));
+    return gameScreen(e,"question",roomQuestionBody(e,E,t,true));
   }
   const review = Array.isArray(e.review) && e.review.length === e.total &&
     e.review.every(item => Array.isArray(item?.question?.options)) ? e.review : [];
@@ -2456,7 +2457,19 @@ function renderProfileLink() {
 }
 let $8, X1, e8, C8;
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+function fitPlayerQuestion(scene,previousScroll){
+  if(!scene?.isConnected)return;
+  const content=scene.querySelector('.arena-question-content');
+  if(!content)return;
+  const scroll=previousScroll??content.scrollTop;
+  scene.removeAttribute('data-scroll-assist');
+  scene.toggleAttribute('data-scroll-assist',scene.scrollHeight>innerHeight+8);
+  if(scene.hasAttribute('data-scroll-assist'))content.scrollTop=scroll;
+}
+window.addEventListener('resize',()=>fitPlayerQuestion(view.querySelector('.scene-question')));
 function setView(e, E = "") {
+  const oldQuestion=view.querySelector('.scene-question');
+  const oldQuestionScroll=oldQuestion?.querySelector('.arena-question-content')?.scrollTop??0;
   const oldLobbyScene=view.querySelector("[data-lobby-room]");
   const oldReactionFocus=oldLobbyScene?.querySelector("[data-lobby-reactions]")?.contains(document.activeElement)?document.activeElement.dataset.id||"summary":null;
   const activeElement=document.activeElement;
@@ -2502,9 +2515,9 @@ function setView(e, E = "") {
     }
   }
   if(oldReactionFocus){const next=view.querySelector("[data-lobby-room]");if(next?.dataset.lobbyRoom===oldLobbyScene?.dataset.lobbyRoom&&next.dataset.lobbyPhase==="waiting"){const panel=next.querySelector("[data-lobby-reactions]");const target=oldReactionFocus==="summary"?panel?.querySelector("summary"):panel?.querySelector("[data-id=\""+CSS.escape(oldReactionFocus)+"\"]:not(:disabled)");(target||panel?.querySelector("summary"))?.focus({preventScroll:true});}}
-  // Long mobile question content can scroll; keep its single authoritative timer reachable.
+  // Long questions scroll in their own region; the timer and exit remain separate.
   const playerScene=view.querySelector('.scene-question');
-  if(playerScene)requestAnimationFrame(()=>{if(playerScene.isConnected)playerScene.toggleAttribute('data-scroll-assist',playerScene.scrollHeight>innerHeight+8)});
+  if(playerScene){playerScene.dataset.questionKey=[routeId,roomState?.position].join(':');requestAnimationFrame(()=>fitPlayerQuestion(playerScene,oldQuestion?.dataset.questionKey===playerScene.dataset.questionKey?oldQuestionScroll:0))}
   if (!view.querySelector("form.v3")) refreshCast(view);
   feedback(view);
   const r = [page, routeId, E].join(":");

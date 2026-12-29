@@ -218,6 +218,8 @@ test('unavailable WebGL keeps real count and server countdown visible',async({pa
  await expect(page.locator('.living-lobby canvas')).toHaveCount(0);
  start=Date.now()+4200;
  await expect(page.locator('.lobby-tv-count span')).toHaveText('3',{timeout:8000});
+ const statusBox=await page.locator('.lobby-scene-unavailable').boundingBox(),digitBox=await page.locator('.lobby-tv-count').boundingBox();
+ expect(statusBox.y).toBeGreaterThanOrEqual(digitBox.y+digitBox.height+4);
  const c=await page.locator('.lobby-tv-count').evaluate(el=>({width:el.getBoundingClientRect().width,clip:getComputedStyle(el).clipPath}));
  expect(c.width).toBeGreaterThan(16);expect(c.clip).toBe('none');
  await expect(page.locator('.lobby-tv-count span')).toHaveText('2');await expect(page.locator('.lobby-tv-count span')).toHaveText('1');
@@ -665,4 +667,38 @@ test('permanent avatar error discloses partial view without hiding the real rost
  await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered-actors','1',{timeout:18000});
  await expect(page.locator('.lobby-avatar-partial')).toBeHidden();
  expect(attempts).toBe(2);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);expect(errors).toEqual([]);
+});
+
+for(const [width,height,lang] of [[320,568,'az'],[844,390,'ka']])test('3D failure countdown keeps status below digit without overlap '+width,async({page})=>{
+ await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=roster(1);peers[0].self=true;let start=0;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:peers},...(start?{phase:'question',position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),choice:null,...(Date.now()>=start?{question}: {})}:{phase:'lobby'})}:undefined,lang);
+ await page.route('**/lounge-room.glb',r=>r.fulfill({status:503,body:''}));await page.goto('/Quiz/#/room/'+room);
+ await expect(page.locator('.lobby-scene-unavailable')).toBeVisible();
+ start=Date.now()+4200;await expect(page.locator('.lobby-tv-count span')).toBeVisible({timeout:8000});
+ const message=await page.locator('.lobby-scene-unavailable').boundingBox(),digit=await page.locator('.lobby-tv-count').boundingBox();
+ expect(message.y).toBeGreaterThanOrEqual(digit.y+digit.height+4);
+ expect(message.y+message.height).toBeLessThanOrEqual(height);
+ await expect(page.getByText(question.text)).toBeVisible({timeout:10000});expect(errors).toEqual([]);
+});
+
+for(const [width,height] of [[320,568],[844,390]])test('long question scroll region keeps timer, exit and answer hit areas separate '+width,async({page})=>{
+ await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:'reduce'});
+ let choice=null,answers=0;const start=Date.now()-1000;
+ const text='Bir okulda 48 kitap, altı sınıfa eşit olarak dağıtılıyor. Her sınıfta öğrencilerin birlikte çalışması için kitaplar önce üç gruba bölünüyor. Aşağıdaki açıklamalardan hangisi toplam kitap sayısı ile her gruba düşen kitap adedini eksiksiz ve doğru biçimde ifade eder?';
+ const options=['Her sınıfa sekiz kitap verilir ve üç grubun toplamı sekiz kitaptır. Her bir grupta aynı kitap adedi olmak zorunda değildir.','Her sınıfa altı kitap ve üç grubun her birine dört kitap dağıtılır. Dağıtım sonunda on iki kitap artar.','Toplam kırk sekiz kitap altı sınıfa ayrılınca her sınıfa sekiz kitap düşer; gruplar eşit olacaksa kalan kitap ayrıca değerlendirilir.','Sınıfların her birindeki bütün kitapların tamamı tekrar dağıtılır.'];
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'question',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+120000).toISOString(),choice,...(choice===null?{question:{text,options,seconds:120}}:{})}:name==='answer'?(answers++,choice=0,0):undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);await expect(page.locator('.scene-question')).toHaveAttribute('data-scroll-assist','');
+ const region=page.locator('.arena-question-content'),first=page.locator('.choice').first();
+ await expect(region).toBeVisible();expect(await region.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+ await first.scrollIntoViewIfNeeded();
+ const geometry=await page.evaluate(()=>{
+  const h=document.querySelector('.question-head').getBoundingClientRect(),c=document.querySelector('.arena-question-content').getBoundingClientRect(),a=document.querySelector('.choice').getBoundingClientRect();
+  const top=Math.max(a.top,c.top),bottom=Math.min(a.bottom,c.bottom);
+  const hit=document.elementFromPoint((a.left+a.right)/2,(top+bottom)/2);
+  return {separate:c.top>=h.bottom-1,hit:!!hit?.closest('.choice'),pageScroll:scrollY};
+ });
+ expect(geometry).toEqual({separate:true,hit:true,pageScroll:0});
+ await expect(page.locator('.question-timer')).toBeInViewport();await expect(page.locator('a.arena-exit')).toBeInViewport();
+ await first.click();await expect(page.locator('.scene-waiting')).toBeVisible();expect(answers).toBe(1);expect(errors).toEqual([]);
 });

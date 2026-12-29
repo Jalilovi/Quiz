@@ -13,7 +13,8 @@
 .lobby-room-fallback span{font-size:.85rem;max-width:24ch;margin:0 auto;color:#dbd0ef}
 [data-scene-status=ready]>.lobby-room-fallback{visibility:hidden}
 [data-scene-status=loading] .lobby-scene-unavailable,[data-scene-status=unavailable] .lobby-scene-loading{display:none}
-[data-lobby-phase=countdown] .lobby-room-fallback{padding-top:7rem}
+[data-lobby-phase=countdown] .lobby-room-fallback{display:block;padding:0}
+[data-lobby-phase=countdown] .lobby-room-fallback span{position:absolute;top:calc(50% + 2.8rem);left:50%;transform:translateX(-50%);width:min(24ch,calc(100% - 2rem));margin:0}
 [data-lobby-phase=countdown] .lobby-room-fallback strong{display:none}
 .lobby-actor-layer[hidden]{display:none!important}
 .lobby-empty{position:absolute;z-index:1;bottom:1rem;left:50%;transform:translateX(-50%);background:#29213eeb;color:#fff;padding:.45rem .7rem;border-radius:.5rem;text-align:center;max-width:95%;font-size:.83rem}

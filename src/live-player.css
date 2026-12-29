@@ -47,9 +47,10 @@
  #app:has(#view :is(.launch-room,.workbench))>header .preferences-menu summary{min-height:44px;min-width:44px;padding-inline:4px;gap:3px}
  #app:has(#view :is(.launch-room,.workbench))>header .nav-actions :is(.theme-button,.profile-shortcut){min-width:44px;min-height:44px;padding-inline:3px}
 }
-/* Keep the real timer and progress together when a long question must scroll. */
-@media(max-width:600px){
- .game-scene.scene-question[data-scroll-assist],.scene-question[data-scroll-assist] .arena-field{overflow:clip}
- .scene-question[data-scroll-assist] .arena-question .question-head{position:sticky;top:env(safe-area-inset-top,0px);z-index:3;background:#4c269e;border-radius:.85rem;padding:.3rem .45rem;box-shadow:0 3px 10px #25105c4d}
- .scene-question[data-scroll-assist] .arena-question .choice{scroll-margin-top:76px}
-}
+/* Long questions use a dedicated scroll region, rather than a timer covering answer text. */
+.game-scene.scene-question[data-scroll-assist]{height:100vh;height:100dvh;min-height:0;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.scene-question[data-scroll-assist] .arena-field{min-height:0;overflow:hidden;place-items:stretch center}
+.game-scene.scene-question[data-scroll-assist] .arena-question{display:flex;flex-direction:column;height:100%;min-height:0;max-height:100%}
+.scene-question[data-scroll-assist] .arena-question .question-head{flex:none;background:#4c269e;border-radius:.85rem;padding:.3rem .45rem;box-shadow:0 3px 10px #25105c4d}
+.scene-question[data-scroll-assist] .arena-question-content{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px}
+.scene-question[data-scroll-assist] .arena-question .choice{scroll-margin-block:4px}
