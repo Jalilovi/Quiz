@@ -300,7 +300,7 @@ class LoungeView{
           o.castShadow=!wall&&!thin&&!panel&&!/Ceiling|cove/i.test(o.name);o.receiveShadow=!wall&&!thin&&!panel;}});
         this.scene.add(loaded[0].value.scene);
         tv=loaded[1].value.scene;tv.traverse(o=>{if(o.isMesh&&o.name!=='TV_DISPLAY_DYNAMIC'){o.castShadow=true;o.receiveShadow=true}});this.scene.add(tv);
-        this.firstRoomPaint=false;this.groups=new Map();this.groupLoads=new Map();this.motionLoads=new Map();
+        this.firstRoomPaint=false;this.groups=new Map();this.groupLoads=new Map();this.failedGroups=new Set();this.motionLoads=new Map();
         const geo=new THREE.PlaneGeometry(.92,.92);geo.rotateX(-Math.PI/2);
         const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;
         const ctx=canvas.getContext('2d');const gradient=ctx.createRadialGradient(32,32,4,32,32,31);
@@ -373,7 +373,13 @@ class LoungeView{
     this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld(true);this.labelsDirty=true;this.invalidate();
   }
 
-  ensureGroup(key){
+  updateAvatarLoadStatus(){
+    if(!this.failedGroups||!this.elements)return;
+    const partial=this.elements.some(o=>this.failedGroups.has(o.key+(o.seated?'-sit':'')));
+    if(partial)this.target.dataset.avatarLoad='partial';else delete this.target.dataset.avatarLoad;
+  }
+
+  ensureGroup(key,retry=false){
     if(this.closed||this.failed||this.groups.has(key)||this.groupLoads.has(key))return;
     const promise=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(assetUrl(key+'.glb'));
     this.groupLoads.set(key,promise);
@@ -381,8 +387,13 @@ class LoungeView{
       if(this.closed||this.failed){release(asset.scene);return;}
       const m=meshFrom(asset.scene),batch=new THREE.InstancedMesh(m.geometry,m.material,CAP);
       batch.count=0;batch.name=key+'_instances';batch.frustumCulled=false;batch.receiveShadow=true;this.scene.add(batch);this.groups.set(key,batch);
-      release(asset.scene);this.labelsDirty=true;this.invalidate();this.deferMotion();
-    }).catch(()=>{if(!this.closed){this.target.dataset.avatarLoad='partial'}});
+      release(asset.scene);this.failedGroups.delete(key);this.updateAvatarLoadStatus();this.labelsDirty=true;this.invalidate();this.deferMotion();
+    }).catch(()=>{
+      if(this.closed||this.failed)return;
+      // One bounded retry for a transient transfer error, not one per poll.
+      if(!retry){setTimeout(()=>{if(this.closed||this.failed)return;this.groupLoads.delete(key);this.ensureGroup(key,true)},650);return}
+      this.failedGroups.add(key);this.updateAvatarLoadStatus();this.invalidate();
+    });
   }
   deferMotion(){
     if(this.motionDeferred||this.closed||this.failed||this.reduce.matches||this.savedata||this.stillMode||this.manualStill)return;
@@ -472,6 +483,7 @@ class LoungeView{
     this.elements=actors.map(actor=>{
       const i=next.get(actor.id),pos=layout[i];return {...pos,key:actor.key,i,id:actor.id,name:actor.name,self:actor.self,look:actor.look,reaction:actor.reaction,y:pos.seated?(this.meta[actor.key]?.seatOffset??.5):pos.y}
     });
+    this.updateAvatarLoadStatus();
     for(const o of this.elements){o.drift=safeDrift(o,this.elements);if(this.firstRoomPaint||o.self)this.ensureGroup(o.key+(o.seated?'-sit':''))}this.updateSeatArrivals();this.deferMotion();
     const all=new Set(actors.map(o=>o.id));
     for(const [id,walker] of this.walkers)if(!all.has(id)){this.removeWalker(walker);this.walkers.delete(id)}

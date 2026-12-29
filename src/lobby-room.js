@@ -5,6 +5,7 @@ export const lobbyWords = {
   livingRoom:['Oyun otağı','Oyun odası','თამაშის ოთახი'],
   roomExit:['Çıxış','Çıkış','გასვლა'],
   roomSceneLoading:['3D otaq hazırlanır…','3D oda hazırlanıyor…','3D ოთახი მზადდება…'],
+  roomAvatarPartial:['Bəzi obrazlar görünmür','Bazı karakterler görünmüyor','ზოგი პერსონაჟი არ ჩანს'],
   roomSceneUnavailable:['3D görünüş açılmadı. Oyuna davam edə bilərsən.','3D görünüm açılamadı. Oyuna devam edebilirsin.','3D ხედი ვერ გაიხსნა. თამაშის გაგრძელება შეგიძლია.'],
   roomWaiting:['Başlamağı gözləyirik','Başlamayı bekliyoruz','დაწყებას ველოდებით'],
   roomOnAir:['Oyun başlayır','Oyun başlıyor','თამაში იწყება'],
@@ -128,7 +129,7 @@ export function lobbyRoom(state,timer,{host=false,label,roomId='',serverNow=Date
       ${visible.length===0?`<div class="lobby-empty">${escape(label('roomEmpty'))}</div>`:''}
     </div>
     ${!host?reactionMarkup(state,label,visible):''}
-    <div class="lobby-scene-foot"><span><i aria-hidden="true"></i>${escape(status)}</span>${overflow?`<span class="lobby-overflow" data-lobby-overflow="${overflow}">+${overflow} ${escape(label('roomMore'))}</span>`:''}</div>
+    <div class="lobby-scene-foot"><span class="lobby-phase-status"><i aria-hidden="true"></i>${escape(status)}</span><span class="lobby-avatar-partial" role="status">${escape(label('roomAvatarPartial'))}</span>${overflow?`<span class="lobby-overflow" data-lobby-overflow="${overflow}">+${overflow} ${escape(label('roomMore'))}</span>`:''}</div>
     <div class="lobby-tools" aria-label="${escape(label('livingRoom'))}">
       ${namesMarkup(visible,label)}
       <button type="button" data-lobby-quality class="lobby-quality-toggle" aria-pressed="false" disabled>${escape(label('roomMotion'))}</button>

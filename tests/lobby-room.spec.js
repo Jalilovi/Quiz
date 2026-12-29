@@ -636,3 +636,33 @@ test('actual unexpected WebGL context loss falls back without recreating the ren
  total=2;await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','2');await expect(page.locator('.lobby-gl-view')).toHaveCount(0);
  await expect(page.locator('[data-lobby-quality]')).toBeDisabled();expect(errors).toEqual([]);
 });
+
+test('temporary avatar download failure retries once and restores the real player',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=roster(1);peers[0].self=true;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:peers}}:undefined,'tr');
+ let attempts=0;
+ await page.route('**/zyne-sit.glb',r=>++attempts===1?r.fulfill({status:503,body:''}):r.continue());
+ await page.goto('/Quiz/#/room/'+room);
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','1');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered-actors','1',{timeout:18000});
+ expect(attempts).toBe(2);expect(errors).toEqual([]);
+});
+
+test('permanent avatar error discloses partial view without hiding the real roster',async({page})=>{
+ await page.setViewportSize({width:320,height:568});await page.emulateMedia({reducedMotion:'reduce'});
+ const self={...roster(1)[0],self:true};let peers=[self];
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:peers[0].avatar,scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:peers.length,actors:peers}}:undefined,'tr');
+ let attempts=0;await page.route('**/zyne-sit.glb',r=>{attempts++;return r.fulfill({status:503,body:''})});
+ await page.goto('/Quiz/#/room/'+room);
+ await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-avatar-load','partial');
+ await expect(page.locator('.lobby-avatar-partial')).toBeVisible();await expect(page.locator('.lobby-avatar-partial')).toContainText('Bazı karakterler görünmüyor');
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','1');
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered-actors','0');
+ await page.locator('.lobby-names summary').click();await expect(page.locator('.lobby-names li')).toHaveCount(1);
+ await page.waitForTimeout(2200);expect(attempts).toBe(2);
+ peers=[{...self,avatar:'lamp'}];
+ await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered-actors','1',{timeout:18000});
+ await expect(page.locator('.lobby-avatar-partial')).toBeHidden();
+ expect(attempts).toBe(2);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);expect(errors).toEqual([]);
+});
