@@ -4,7 +4,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 
 import {createReactionIcon,hasReactionIcon} from './lobby-reaction-icons.js';
-import {activateLiteLobby} from './lobby-lite.js';
+import {activateLiteLobby,warmLiteLobby} from './lobby-lite.js';
 import {SEAT_MOTION_PROFILES,smooth,stepProgress,floorHeight,seatGestureWeights} from './lobby-arrival-motion.js';
 const MODEL_KEYS=['kairo','velis','raven','lynx','orion','zyne'];
 const WALK_SPEED={kairo:.49,velis:.80,raven:.50,lynx:.63,orion:.17,zyne:.53};
@@ -713,12 +713,13 @@ class LoungeView{
     if(animated&&this.mode==='room'&&this.lastDraw){
       const gap=t-this.lastDraw;
       this.catastrophicGaps=catastrophicLobbyGap(this.catastrophicGaps,gap);
+      if(this.catastrophicGaps===1)warmLiteLobby(this.target);
       if(this.catastrophicGaps>=2){this.fail('performance');return}
       const budget=lobbyFrameBudget(this.lowQuality,this.severeGaps,this.frameSamples,gap);
       this.severeGaps=budget.severeGaps;this.frameSamples=budget.samples;
       if(budget.tier){
         this.viewport.dataset.adaptiveCause=budget.cause;this.viewport.dataset.adaptiveGap=String(Math.round(budget.measure));
-        if(budget.tier==='low'){this.lowQuality=true;this.resize();}
+        if(budget.tier==='low'){warmLiteLobby(this.target);this.lowQuality=true;this.resize();}
         else{this.stillMode=true;animated=false;this.updateQualityButton();if(this.state.count!==null){this.viewport.dataset.quality='adaptive-static';this.freezeCountdown();return}this.resize();}
       }
     }
@@ -799,7 +800,7 @@ class LoungeView{
             if(this.mobile&&labels.length<=12&&(Math.abs(r.x-r.anchorX)>6||Math.abs(r.y-r.anchorY)>14))leaders.push(`M${Math.round(r.x)} ${Math.round(r.y)}L${Math.round(r.anchorX)} ${Math.round(r.anchorY)}`);
           }
         }
-        this.labelLeaders.setAttribute('viewBox',`0 0 ${this.width} ${this.height}`);this.labelLeaderPath.setAttribute('d',leaders.join(' '));
+        const bounds=`0 0 ${this.width} ${this.height}`,lines=leaders.join(' ');if(this.labelLeaders.getAttribute('viewBox')!==bounds)this.labelLeaders.setAttribute('viewBox',bounds);if(this.labelLeaderPath.getAttribute('d')!==lines)this.labelLeaderPath.setAttribute('d',lines);
         this.projectReactions(heads,occupied);this.viewport.dataset.visibleTags=String(visible);this.lastLabelAt=t;this.labelsDirty=false;
       }
       this.viewport.dataset.renderedActors=String(drawn);

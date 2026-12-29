@@ -413,3 +413,29 @@
 
 .lobby-lite-room[data-lite-density="dense"] .lobby-lite-sprite::before{display:none}
 #view>.living-lobby:has([data-scene-status=unavailable] .lobby-lite-room) .lobby-reactions{top:20%}
+
+/* Use distinct 3-column rows even on wide displays; self is centered in the
+   first sparse row, not thrown onto an arbitrary fifth column. */
+.lobby-lite-room[data-lite-density="sparse"] .lobby-lite-cast{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);align-content:stretch;align-items:stretch;justify-items:center;width:min(78%,570px)}
+.lobby-lite-room[data-lite-density="sparse"] .lobby-lite-actor{width:100%;height:100%;max-width:155px}
+.lobby-lite-room[data-lite-count="1"] .lobby-lite-actor{grid-column:2;height:min(85%,210px);align-self:center}
+.lobby-lite-room[data-lite-count="2"] .lobby-lite-cast{grid-template-columns:repeat(2,minmax(0,1fr));width:min(65%,400px)}
+.lobby-lite-room[data-lite-count="2"] .lobby-lite-actor,.lobby-lite-room[data-lite-count="3"] .lobby-lite-actor{height:min(85%,210px);align-self:center}
+.lobby-lite-room[data-lite-density="dense"] .lobby-lite-cast{grid-auto-flow:dense}
+.lobby-lite-room[data-lite-density="dense"] .lobby-lite-actor[data-self]{grid-column:5;grid-row:1}
+@container(max-width:520px){.lobby-lite-room[data-lite-density="dense"] .lobby-lite-actor[data-self]{grid-column:4}}
+@container(max-height:480px){.lobby-lite-room[data-lite-density="dense"] .lobby-lite-actor[data-self]{grid-column:6}}
+/* This is a temporary loading silhouette for a real named participant only,
+   not a fake character. It disappears once the existing avatar image decodes. */
+.lobby-lite-sprite:has(img:not([data-lite-loaded]))::after{content:"";position:absolute;inset:18% 29%;border-radius:45% 45% 35% 35%;background:#b39aca2b;border:1px solid #d7c3ee50;z-index:-1}
+
+/* The crowded fallback is a room, not a wall of floating faces. Line up the
+   floor edge with the TV cabinet and render the same full-body poster cast. */
+.lobby-lite-room[data-lite-density="dense"]{--lite-horizon:calc(clamp(122px,22cqh,205px) + clamp(112px,36cqw,280px)/1.88 + 21px)}
+.lobby-lite-room[data-lite-density="dense"] .lobby-lite-wall{bottom:calc(100% - var(--lite-horizon))}
+.lobby-lite-room[data-lite-density="dense"] .lobby-lite-floor{top:var(--lite-horizon)}
+.lobby-lite-room[data-lite-density="dense"] .lobby-lite-lamp{top:calc(var(--lite-horizon) - 54px);height:50px}
+.lobby-lite-room[data-lite-density="dense"] .lobby-lite-sprite::before{display:block;left:23%;right:23%;height:8%;background:#24162e35}
+.lobby-lite-room[data-lite-density="dense"] .lobby-lite-actor img{object-position:center bottom}
+@media(max-height:650px){.lobby-lite-room[data-lite-density="dense"]{--lite-horizon:calc(112px + clamp(96px,29cqw,180px)/1.88 + 16px)}}
+@media(max-height:480px){.lobby-lite-room[data-lite-density="dense"]{--lite-horizon:153px}}
