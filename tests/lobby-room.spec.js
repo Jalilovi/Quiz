@@ -355,7 +355,11 @@ test('cold lobby first usable count and progressive real-mesh arrival',async({pa
  });
 
 test('real TV camera push follows authoritative countdown without delaying answer',async({page},testInfo)=>{
- await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ const hardware=process.env.QUIZ_REQUIRE_NORMAL_MOTION==='true'||process.env.QUIZ_REQUIRE_SEATING==='true';
+ // On software CI, obtain a genuine still 3D frame first to isolate the
+ // countdown from cold-start GPU stalls. The capable-device gate starts in
+ // normal motion, never accepts a fallback and requires real camera travel.
+ await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:hardware?'no-preference':'reduce'});
  let arm=false,start=0;const errors=await mockSession(page,10,name=>{
  if(name!=='student_room')return;
  if(arm&&!start)start=Date.now()+3600;
@@ -363,18 +367,30 @@ test('real TV camera push follows authoritative countdown without delaying answe
  if(start)Object.assign(base,{position:1,total:3,starts:new Date(start).toISOString(),ends:new Date(start+20000).toISOString(),choice:null,...(Date.now()>=start?{question}:{})});
  return base;
  },'tr');
- await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered-actors','1',{timeout:25000});
- await page.evaluate(()=>{window.__cine=[];new MutationObserver(()=>{const e=document.querySelector('.lobby-gl-view');if(e?.dataset.cinematic!=='waiting'&&e)window.__cine.push({p:Number(e.dataset.cinematicProgress),z:Number(e.dataset.cameraZ),count:Number(e.dataset.tvCount),mode:e.dataset.cinematic})}).observe(document,{attributes:true,subtree:true,attributeFilter:['data-cinematic-progress','data-tv-count','data-camera-z']});});
- arm=true;await expect(page.locator('.lobby-tv-count span')).toBeVisible({timeout:10000});
- await page.screenshot({path:testInfo.outputPath('cinematic-early.png')});
- await expect(page.locator('.lobby-tv-count span')).toHaveText('1',{timeout:10000});
- await expect.poll(()=>stage.evaluate(el=>el.dataset.cinematic==='still'||Number(el.dataset.cinematicProgress)>=.78),{timeout:3000}).toBe(true);
- await page.screenshot({path:testInfo.outputPath('cinematic-final.png')});
- await expect(page.getByText(question.text)).toBeVisible({timeout:15000});
- const values=await page.evaluate(()=>window.__cine),push=values.filter(v=>v.mode==='push'&&v.p>0);console.log('cinematic frames',push.length,'progress',Math.max(0,...push.map(x=>x.p)),'modes',[...new Set(values.map(x=>x.mode))]);
- expect(values.length).toBeGreaterThan(0);
- if(push.length>=2){expect(Math.max(...push.map(v=>v.p))).toBeGreaterThan(.45);expect(Math.min(...push.map(v=>v.z))).toBeLessThan(Math.max(...push.map(v=>v.z)));}
- else expect(values.some(v=>v.mode==='still')).toBe(true);
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered-actors','1',{timeout:25000});await expect(stage).toHaveAttribute('data-rendered','true');
+ // Observe actual frames and semantic digits continuously. Screenshotting
+ // during a 3s software-GPU countdown would itself perturb the timing.
+ await page.evaluate(()=>{window.__cine=[];window.__cineFallback=[];window.__cineDigits=[];new MutationObserver(()=>{
+   const e=document.querySelector('.lobby-gl-view'),target=document.querySelector('[data-room-viewport]'),counter=document.querySelector('.lobby-tv-count'),digit=Number(counter?.textContent),box=counter?.getBoundingClientRect();
+   if(e?.dataset.cinematic!=='waiting'&&e){const value={p:Number(e.dataset.cinematicProgress),z:Number(e.dataset.cameraZ),count:Number(e.dataset.tvCount),mode:e.dataset.cinematic,rendered:e.dataset.rendered==='true',frozen:!!e.closest('[data-static-countdown]'),interval:e.dataset.frameInterval};if(JSON.stringify(window.__cine.at(-1))!==JSON.stringify(value))window.__cine.push(value)}
+   if(digit>=1&&digit<=3){const shown=!!box&&box.width>20&&box.height>20;if(window.__cineDigits.at(-1)?.digit!==digit||window.__cineDigits.at(-1)?.shown!==shown)window.__cineDigits.push({digit,shown});}
+   if(target?.dataset.sceneStatus==='unavailable'){const detail={reason:target.dataset.sceneFallback,actors:target.querySelectorAll('.lobby-lite-actor').length,canvas:target.querySelectorAll('canvas').length,digit,shown:!!box&&box.width>20&&box.height>20};if(JSON.stringify(window.__cineFallback.at(-1))!==JSON.stringify(detail))window.__cineFallback.push(detail);}
+ }).observe(document,{attributes:true,childList:true,characterData:true,subtree:true,attributeFilter:['data-cinematic','data-cinematic-progress','data-tv-count','data-camera-z','data-frame-interval','data-static-countdown','data-scene-status','data-scene-fallback']});});
+ if(!hardware)await page.emulateMedia({reducedMotion:'no-preference'});
+ arm=true;await expect(page.locator('.lobby-tv-count span')).toBeVisible({timeout:10000});await expect(page.getByText(question.text)).toBeVisible({timeout:15000});
+ const {values,fallback,digits}=await page.evaluate(()=>({values:window.__cine,fallback:window.__cineFallback,digits:window.__cineDigits}));const push=values.filter(v=>v.mode==='push'&&v.p>0),frozen=values.filter(v=>v.mode==='still');console.log('cinematic frames',push.length,'progress',Math.max(0,...push.map(x=>x.p)),'modes',[...new Set(values.map(x=>x.mode))],{fallback,digits});
+ expect(digits.length).toBeGreaterThan(0);expect(digits.every((d,i)=>i===0||d.digit<=digits[i-1].digit)).toBe(true);
+ if(hardware||(!frozen.length&&!fallback.length)){
+  expect(frozen,'capable-device camera validation must really animate').toHaveLength(0);expect(fallback).toHaveLength(0);expect(digits.some(d=>d.digit===1)).toBe(true);
+  expect(push.length).toBeGreaterThanOrEqual(2);expect(Math.max(...push.map(v=>v.p))).toBeGreaterThanOrEqual(.78);expect(Math.min(...push.map(v=>v.z))).toBeLessThan(Math.max(...push.map(v=>v.z)));
+ }else if(fallback.length){
+  // Catastrophic rendering is measured separately. Here it may interrupt an
+  // already verified real frame; the real count/DOM path must survive it.
+  expect(fallback.every(v=>v.reason==='performance'||v.reason==='countdown-static')).toBe(true);expect(fallback.some(v=>v.actors===1&&v.canvas===0&&v.shown)).toBe(true);
+ }else{
+  expect(frozen.every(v=>v.frozen&&v.rendered&&Number.isFinite(v.z)&&Number.isFinite(v.p))).toBe(true);
+  expect(new Set(frozen.map(v=>`${v.z}:${v.p}:${v.interval}`)).size).toBe(1);expect(digits.some(d=>d.shown)).toBe(true);
+ }
  const remaining=Number(await page.locator('.timer-number').textContent());expect(remaining).toBeLessThanOrEqual(Math.ceil((start+20000-Date.now())/1000)+1);expect(remaining).toBeLessThanOrEqual(20);
  await page.screenshot({path:testInfo.outputPath('cinematic-question.png')});expect(errors).toEqual([]);
 });
@@ -432,30 +448,28 @@ test('same reaction on a new authoritative expiry replays despite a delayed clea
  await expect(bubble).toBeVisible();await expect(bubble).not.toHaveAttribute('data-audit-old','1',{timeout:2500});expect(errors).toEqual([]);
 });
 
-// Three startup stalls should first lower the rendering tier; if low itself is
-// unsustainable, only then select the safe still fallback.
-test('slow startup tries lower render quality before disabling lobby motion',async({page})=>{
- await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
- const peers=roster(4);peers[0].self=true;const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Player 1',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:4,actors:peers}}:undefined,'tr');
- await page.addInitScript(()=>{
-  Object.defineProperty(navigator,'deviceMemory',{configurable:true,get:()=>8});window.auditTiers=[];window.auditSlowFrames=0;
-  new MutationObserver(()=>{const v=document.querySelector('.lobby-gl-view')?.dataset.quality;if(v&&window.auditTiers.at(-1)!==v)window.auditTiers.push(v)}).observe(document,{subtree:true,attributes:true,attributeFilter:['data-quality']});
-  const native=requestAnimationFrame.bind(window);window.requestAnimationFrame=cb=>native(t=>{const stage=document.querySelector('.lobby-gl-view');if(stage?.dataset.rendered==='true'&&stage.dataset.quality==='normal'&&window.auditSlowFrames<3&&String(cb).includes('.draw(')){window.auditSlowFrames++;setTimeout(()=>cb(performance.now()),185)}else cb(t)});
+// The rendering is still real WebGL; only the draw callback's timestamp is
+// controlled. A shared/slow CI software GPU must not turn the intended three
+// 185-ms gaps into catastrophic >700-ms gaps before we can test the low tier.
+function installModerateDrawClock(){
+ Object.defineProperty(navigator,'deviceMemory',{configurable:true,get:()=>8});window.auditRatios={};window.auditTiers=[];window.auditInjectedGaps=[];
+ new MutationObserver(()=>{const v=document.querySelector('.lobby-gl-view');if(v?.dataset.quality){if(window.auditTiers.at(-1)!==v.dataset.quality)window.auditTiers.push(v.dataset.quality);if(Number(v.dataset.pixelRatio)>0)window.auditRatios[v.dataset.quality]??=Number(v.dataset.pixelRatio)}}).observe(document,{subtree:true,attributes:true,attributeFilter:['data-quality','data-pixel-ratio']});
+ const native=requestAnimationFrame.bind(window);let frameClock=null;
+ window.requestAnimationFrame=cb=>native(t=>{
+  if(!String(cb).includes('.draw('))return cb(t);
+  if(frameClock===null)frameClock=t;
+  else{const stage=document.querySelector('.lobby-gl-view'),inject=stage?.dataset.rendered==='true'&&stage.dataset.quality==='normal'&&window.auditInjectedGaps.length<3,gap=inject?185:48;if(inject)window.auditInjectedGaps.push(gap);frameClock+=gap;}
+  cb(frameClock);
  });
- await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');await expect(stage).toHaveAttribute('data-rendered','true',{timeout:25000});
- await expect.poll(()=>page.evaluate(()=>window.auditTiers.some(t=>t.startsWith('adaptive-'))),{timeout:20000}).toBe(true);
- const observed=await page.evaluate(()=>({tiers:window.auditTiers,delays:window.auditSlowFrames}));console.log('Adaptive startup actual',observed);expect(observed.tiers.find(t=>t.startsWith('adaptive-'))).toBe('adaptive-low');expect(errors).toEqual([]);
-});
-test('desktop adaptive-low tier actually reduces render pixel cost at DPR 1',async({page})=>{
- await page.setViewportSize({width:1366,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+}
+for(const width of [390,1366])test('moderate deterministic frames select adaptive-low, real render pixel ratio '+width,async({page})=>{
+ await page.setViewportSize({width,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
  const peers=roster(3);peers[0].self=true;const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Player 1',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:3,actors:peers}}:undefined,'tr');
- await page.addInitScript(()=>{
-  Object.defineProperty(navigator,'deviceMemory',{configurable:true,get:()=>8});window.auditRatios={};window.auditSlowFrames=0;
-  new MutationObserver(()=>{const v=document.querySelector('.lobby-gl-view');if(v?.dataset.quality&&Number(v.dataset.pixelRatio)>0)window.auditRatios[v.dataset.quality]??=Number(v.dataset.pixelRatio)}).observe(document,{subtree:true,attributes:true,attributeFilter:['data-quality','data-pixel-ratio']});
-  const native=requestAnimationFrame.bind(window);window.requestAnimationFrame=cb=>native(t=>{const stage=document.querySelector('.lobby-gl-view');if(stage?.dataset.rendered==='true'&&stage.dataset.quality==='normal'&&window.auditSlowFrames<3&&String(cb).includes('.draw(')){window.auditSlowFrames++;setTimeout(()=>cb(performance.now()),185)}else cb(t)});
- });
- await page.goto('/Quiz/#/room/'+room);await expect.poll(()=>page.evaluate(()=>window.auditRatios['adaptive-low']||0),{timeout:25000}).toBeGreaterThan(0);
- const ratios=await page.evaluate(()=>({dpr:devicePixelRatio,...window.auditRatios}));console.log('actual desktop adaptive render ratios',ratios);expect(ratios.dpr).toBe(1);expect(ratios.normal).toBe(1);expect(ratios['adaptive-low']).toBeLessThan(ratios.normal);expect(ratios['adaptive-low']).toBeGreaterThanOrEqual(.70);expect(errors).toEqual([]);
+ await page.addInitScript(installModerateDrawClock);await page.goto('/Quiz/#/room/'+room);
+ const stage=page.locator('.lobby-gl-view');await expect.poll(()=>page.evaluate(()=>window.auditRatios['adaptive-low']||0),{timeout:30000}).toBeGreaterThan(0);
+ await expect(stage).toHaveAttribute('data-quality','adaptive-low');await expect(stage).toHaveAttribute('data-rendered-actors','3',{timeout:25000});await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','ready');await expect(page.locator('.living-lobby canvas')).toHaveCount(1);
+ const observed=await page.evaluate(()=>{const canvas=document.querySelector('.lobby-gl-view canvas');return {dpr:devicePixelRatio,ratios:window.auditRatios,tiers:window.auditTiers,gaps:window.auditInjectedGaps,actual:canvas.width/canvas.clientWidth}});console.log('Moderate adaptive real canvas',width,observed);
+ expect(observed.dpr).toBe(1);expect(observed.gaps).toEqual([185,185,185]);expect(observed.tiers.find(t=>t.startsWith('adaptive-'))).toBe('adaptive-low');expect(observed.ratios.normal).toBe(1);expect(observed.ratios['adaptive-low']).toBeLessThan(observed.ratios.normal);expect(observed.ratios['adaptive-low']).toBeGreaterThanOrEqual(.70);expect(observed.actual).toBeCloseTo(observed.ratios['adaptive-low'],2);expect(errors).toEqual([]);
 });
 
 for(const width of [320,1366])test('language menu accessible name contains its visible language label '+width,async({page})=>{

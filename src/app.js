@@ -1945,7 +1945,7 @@ function hostRoom(e, E, t, a = "") {
     r +
     `<div class="${n ? "host-room-layout" : ""}">` +
     card(
-      `${n && !showLivingLobby && (e.phase === "lobby" || E.countdown) ? avatarMarkup(selected().avatar, "plain", "idle") : ""}<h1>${escapeHtml(e.title)}</h1>
+      `${n && !showLivingLobby && (e.phase === "lobby" || E.countdown) ? avatarMarkup(selected().avatar, "plain", "", undefined, true) : ""}<h1>${escapeHtml(e.title)}</h1>
     ${
       n
         ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div>${v3?button("copyPin","copy-pin","secondary"):""}</div>

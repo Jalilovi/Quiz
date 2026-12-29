@@ -5,6 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>Quizoo</title>
+    <script id="legacy-pages-redirect">
+    (() => {
+      // The custom domain reverse-proxies Pages; never redirect that host.
+      if (location.hostname !== "jalilovi.github.io" ||
+          !["/Quiz", "/Quiz/", "/Quiz/index.html"].includes(location.pathname)) return;
+      const query = new URLSearchParams(location.search);
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      const authParameters = ["code", "token_hash", "access_token", "refresh_token",
+        "error", "error_code", "error_description", "sb_flow_id"];
+      // OAuth verifier and in-flight email callbacks belong to their original origin.
+      if (authParameters.some(key => query.has(key) || fragment.has(key))) return;
+      try {
+        if (sessionStorage.getItem("quiz-google-pending")) return;
+      } catch {}
+      // Use a fixed destination, retaining the existing PIN/query and hash route.
+      location.replace("https://quizoo.sezarlabs.com/" + location.search + location.hash);
+    })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="./brand/quizoo-favicon.svg" />
     <meta
       name="description"

@@ -291,7 +291,10 @@ class LoungeView{
       this.resizeObserver.observe(this.viewport);
       this.visibility=()=>{if(document.hidden){cancelAnimationFrame(this.frame);this.frame=0;this.lastDraw=0;this.severeGaps=0;this.catastrophicGaps=0;}else this.invalidate()};
       document.addEventListener('visibilitychange',this.visibility);
-      this.motion=()=>{if(!this.reduce.matches)this.deferMotion();this.updateQualityButton();this.invalidate()};
+      this.motion=()=>{if(!this.reduce.matches){
+        // Intentional reduced-motion idle time is not a slow GPU frame.
+        this.lastDraw=0;this.severeGaps=0;this.catastrophicGaps=0;this.frameSamples=[];this.deferMotion();
+      }this.updateQualityButton();this.invalidate()};
       this.reduce.addEventListener('change',this.motion);
       this.resize();this.load();
     }catch(e){this.fail()}
@@ -317,8 +320,13 @@ class LoungeView{
   }
 
   freezeCountdown(){
+    // Only describe a still camera when an actual WebGL frame was rendered.
+    // If countdown arrives before first paint, render the existing CSS room
+    // instead of presenting a blank canvas as a frozen frame.
+    if(this.viewport.dataset.rendered!=='true'){this.fail('countdown-static');return;}
     this.staticCountdown=true;this.target.dataset.staticCountdown='true';
     this.countObserver?.disconnect();cancelAnimationFrame(this.frame);this.frame=0;
+    this.viewport.dataset.cinematic='still'; // retain the last real camera/progress values
     this.updateQualityButton();
   }
 
@@ -709,6 +717,7 @@ class LoungeView{
     this.frame=0;
     if(this.closed||this.failed||this.staticCountdown||!this.ready||document.hidden)return;
     let animated=!this.reduce.matches&&!this.savedata&&!this.stillMode&&!this.manualStill;
+    if(!animated&&this.mode==='room'&&this.state.count!==null){this.freezeCountdown();return;}
     if(animated&&this.lastDraw&&t-this.lastDraw<(this.mobile&&this.lowQuality?42:32)){this.invalidate();return}
     if(animated&&this.mode==='room'&&this.lastDraw){
       const gap=t-this.lastDraw;
