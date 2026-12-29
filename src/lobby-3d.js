@@ -169,6 +169,15 @@ export function safeDrift(actor,actors){
  return Math.max(0,Math.min(.12,budget/1.22));
 }
 export function walkOffset(t,i,drift,envelope){const p=t*.0013+i*1.71;return {p,dx:Math.sin(p)*drift*envelope,dz:Math.cos(p)*drift*1.22*envelope};}
+// Anchor each fade to one continuous branch of the ellipse tangent.
+// Blending a wrapped angle crosses +/-pi mid-fade and snaps a walker around.
+export function walkHeading(p,rest,phase,weight){
+ const tangent=x=>Math.atan2(Math.cos(x),-1.22*Math.sin(x));
+ if(weight>=1)return tangent(p);
+ const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+ const anchor=tangent(p-(phase<.5?phase:phase-1)*8.5*1.3);
+ return rest+weight*(wrap(anchor-rest)+wrap(tangent(p)-anchor));
+}
 export function avatarLayout(count,portrait=false){
   const n=Math.max(0,Math.min(CAP,Math.trunc(count)||0));
   return Array.from({length:n},(_,i)=>{
@@ -358,6 +367,7 @@ class LoungeView{
         gradient.addColorStop(0,'rgba(18,12,30,.83)');gradient.addColorStop(.46,'rgba(18,12,30,.55)');gradient.addColorStop(1,'rgba(18,12,30,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
         const shadowTexture=new THREE.CanvasTexture(canvas);
         const mat=new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.82,depthWrite:false});
+        this.batchFur=new THREE.Vector4();this.batchEye=new THREE.Vector4();
         this.shadows=new THREE.InstancedMesh(geo,mat,CAP);this.shadows.count=0;this.shadows.frustumCulled=false;
         this.scene.add(this.shadows);
       }else{
@@ -767,7 +777,7 @@ class LoungeView{
         const {p,dx,dz}=walkOffset(t,o.i,drift,moving?walkEnvelope:0);
         const px=arrivalPose?.x??o.x+dx,py=arrivalPose?.y??o.y,pz=arrivalPose?.z??o.z+dz;
         dummy.position.set(px,py,pz);
-        const tangent=Math.atan2(Math.cos(p),-Math.sin(p)*1.22);const yaw=moving?o.yaw+Math.atan2(Math.sin(tangent-o.yaw),Math.cos(tangent-o.yaw))*walkEnvelope:o.yaw;
+        const yaw=moving&&drift>0?walkHeading(p,o.yaw,phase,walkEnvelope):o.yaw;
         dummy.rotation.set(0,arrivalPose?.yaw??yaw,0);dummy.scale.setScalar(1);dummy.updateMatrix();
         if(walker){
           walker.group.position.copy(dummy.position);walker.group.rotation.copy(dummy.rotation);
@@ -777,8 +787,8 @@ class LoungeView{
           for(const m of walker.owned){fillLook(m.userData.lobbyFur,o.look,'fur');fillLook(m.userData.lobbyEye,o.look,'eye')}
         }else{
           const n=counts.get(key);group.setMatrixAt(n,dummy.matrix);counts.set(key,n+1);
-          const fur=new THREE.Vector4(),eye=new THREE.Vector4();fillLook(fur,o.look,'fur');fillLook(eye,o.look,'eye');
-          group.geometry.getAttribute('lobbyFur').setXYZW(n,...fur.toArray());group.geometry.getAttribute('lobbyEye').setXYZW(n,...eye.toArray());
+          const fur=this.batchFur,eye=this.batchEye;fillLook(fur,o.look,'fur');fillLook(eye,o.look,'eye');
+          group.geometry.getAttribute('lobbyFur').setXYZW(n,fur.x,fur.y,fur.z,fur.w);group.geometry.getAttribute('lobbyEye').setXYZW(n,eye.x,eye.y,eye.z,eye.w);
         }
         this.gearFor(arrival?{...o,seated:false}:o,dummy.matrix,walker);
         if(projectLabels){

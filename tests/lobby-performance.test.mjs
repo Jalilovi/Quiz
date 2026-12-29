@@ -10,3 +10,18 @@ test('normal sustained but sub-severe gaps lower quality without direct static',
 test("two consecutive catastrophic frames trigger emergency only; healthy gaps reset",()=>{assert.equal(catastrophicLobbyGap(0,701),1);assert.equal(catastrophicLobbyGap(1,1000),2);assert.equal(catastrophicLobbyGap(1,34),0);assert.equal(catastrophicLobbyGap(0,700),0);assert.equal(catastrophicLobbyGap(0,190),0);});
 
 test("static room countdown selects DOM without forcing animated/host modes",()=>{assert.equal(useStaticLobbyCountdown("room",3,true),true);assert.equal(useStaticLobbyCountdown("room",null,true),false);assert.equal(useStaticLobbyCountdown("room",3,false),false);assert.equal(useStaticLobbyCountdown("host",3,true),false);});
+
+test('ellipse steering remains continuous at both ends of every walking turn',async()=>{
+ const {walkHeading}=await import('../src/lobby-3d.js')
+ for(let i=0;i<50;i++){
+  const rest=i*.37
+  let last=rest
+  for(let k=0;k<=1000;k++){
+   const phase=k/1000,u=Math.min(1,phase/.1,(1-phase)/.12)
+   const angle=walkHeading(phase*8.5*1.3+i*1.71,rest,phase,u*u*(3-2*u))
+   assert.ok(Math.abs(Math.atan2(Math.sin(angle-last),Math.cos(angle-last)))<.09)
+   last=angle
+  }
+  assert.equal(last,rest)
+ }
+})
