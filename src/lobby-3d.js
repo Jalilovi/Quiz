@@ -782,7 +782,10 @@ class LoungeView{
     if(this.motion)this.reduce.removeEventListener('change',this.motion);
     if(this.onLoss)this.renderer?.domElement.removeEventListener('webglcontextlost',this.onLoss);
     for(const id of [...this.arrivals.keys()])this.finishArrival(id);for(const a of this.arrivalWalkAssets.values())release(a.scene);for(const w of this.walkers.values())this.removeWalker(w);for(const g of this.motionAssets.values())release(g.scene);for(const g of this.seatMotionAssets.values())release(g.scene);for(const g of this.gearCache.values())if(g.scene)release(g.scene);release(this.scene);this.staticShadow?.shadow.dispose();this.screenStatic?.dispose();this.screenMaterial?.dispose();this.countMaterial?.dispose();this.displayTexture?.dispose();
-    this.renderer?.dispose();
+    // The canvas is permanently removed on exit or fallback. dispose() frees
+    // Three resources but does not release the browser context; explicitly
+    // release it after disconnecting our loss listener to avoid re-entry.
+    if(this.renderer){const gl=this.renderer.getContext();this.renderer.dispose();if(!gl.isContextLost())this.renderer.forceContextLoss()}
   }
 
   destroy(){

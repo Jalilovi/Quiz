@@ -609,3 +609,30 @@ test('while room assets are delayed the fallback states that the 3D room is prep
  await expect(page.locator('[data-lobby-quality]')).toBeEnabled();
  expect(errors).toEqual([]);
 });
+
+test('leaving and reentering the lobby releases the old WebGL context',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=roster(1);peers[0].self=true;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:peers}}:undefined,'tr');
+ const target='/Quiz/#/room/'+room;
+ for(let i=0;i<2;i++){
+  await page.goto(target);await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered','true',{timeout:25000});
+  await page.locator('.lobby-gl-view canvas').evaluate(canvas=>{window.auditContexts??=[];const gl=canvas.getContext('webgl2');if(!gl||!gl.getExtension('WEBGL_lose_context'))throw Error('Missing actual WebGL2 context loss support');window.auditContexts.push(gl)});
+  await page.locator('a[data-room-exit]:visible').click();await expect(page.locator('.living-lobby')).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>window.auditContexts.map(gl=>gl.isContextLost())),{timeout:5000}).toEqual(Array(i+1).fill(true));
+ }
+ expect(errors).toEqual([]);
+});
+
+test('actual unexpected WebGL context loss falls back without recreating the renderer',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=roster(1);peers[0].self=true;let total=1;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total,actors:peers}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);await expect(page.locator('.lobby-gl-view')).toHaveAttribute('data-rendered','true',{timeout:25000});
+ await page.locator('.lobby-gl-view canvas').evaluate(canvas=>canvas.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+ await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','unavailable');
+ await expect(page.locator('.lobby-gl-view')).toHaveCount(0);
+ await expect(page.locator('.lobby-scene-unavailable')).toBeVisible();
+ total=2;await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','2');await expect(page.locator('.lobby-gl-view')).toHaveCount(0);
+ await expect(page.locator('[data-lobby-quality]')).toBeDisabled();expect(errors).toEqual([]);
+});
