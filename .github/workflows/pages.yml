@@ -38,6 +38,8 @@ jobs:
           VITE_PRIVATE_ROOM_FEED: ${{ vars.VITE_PRIVATE_ROOM_FEED }}
           VITE_EXAM: ${{ vars.VITE_EXAM }}
           VITE_DEVELOPER: ${{ vars.VITE_DEVELOPER }}
+          VITE_STUDIO_REPORT_HANDOFF: ${{ vars.VITE_STUDIO_REPORT_HANDOFF }}
+          VITE_LOBBY_SCENE: ${{ vars.VITE_LOBBY_SCENE }}
           VITE_QUIZ_STUDIO: ${{ vars.VITE_QUIZ_STUDIO }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || (github.repository == 'Jalilovi/Quiz' && 'https://eagpicxvkedplvypkpli.supabase.co') || '' }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || (github.repository == 'Jalilovi/Quiz' && 'sb_publishable_gRdiG30oWlkrP53_LmT8iw_MpY07Hu6') || '' }}

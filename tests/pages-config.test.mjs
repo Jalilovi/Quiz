@@ -13,7 +13,7 @@ test('Pages absent and empty variables keep legacy, explicit coherent V3 only',(
  for(const bad of [
    {QUIZOO_RELEASE:'unknown'},{QUIZOO_RELEASE:'v3-p0-1'},{VITE_QUIZ_V3:'true'},
    {VITE_PRIVATE_ROOM_FEED:'true'},{VITE_EXAM:'TRUE'},
-   ...['VITE_DEVELOPER','VITE_EXAM','VITE_RIVAL','VITE_STREAK','VITE_QUIZ_STUDIO'].map(k=>({...p0,[k]:'true'}))
+   ...['VITE_DEVELOPER','VITE_EXAM','VITE_RIVAL','VITE_STREAK','VITE_QUIZ_STUDIO','VITE_LOBBY_SCENE','VITE_STUDIO_REPORT_HANDOFF'].map(k=>({...p0,[k]:'true'}))
  ])assert.throws(()=>pagesConfig(bad))
  const full=pagesConfig({QUIZOO_RELEASE:'v3-p1-1',...Object.fromEntries(flags.map(k=>[k,'true']))})
  assert.ok(flags.every(k=>full[k]==='true'))
