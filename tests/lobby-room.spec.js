@@ -496,3 +496,71 @@ for(const width of [320,390,1366])test('visible player exit is available at the 
  await exit.focus();await page.keyboard.press('Enter');await expect(page).toHaveURL(/\/Quiz\/#\/$/);await expect(page.locator('.scene-question')).toHaveCount(0);
  const after=reads;await page.waitForTimeout(1800);expect(reads).toBe(after);expect(errors).toEqual([]);
 });
+
+test('live lobby polling preserves nickname focus and current HUD panel exclusivity',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=roster(3);peers[0].self=true;let total=3;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total,actors:peers,reactionsEnabled:true,reactionRevision:1}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);
+ const edit=page.locator('[data-lobby-edit]'),reaction=page.locator('[data-lobby-reactions]');
+ await edit.locator('summary').click();
+ const nickname=edit.locator('input[name=nickname]');
+ await nickname.fill('Typing before poll');
+ await nickname.evaluate(el=>{el.focus();el.setSelectionRange(7,13)});
+ await page.evaluate(()=>{window.oldEdit=document.querySelector('[data-lobby-edit]');window.oldReaction=document.querySelector('[data-lobby-reactions]')});
+ total=4;
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','4',{timeout:12000});
+ expect(await page.evaluate(()=>window.oldEdit===document.querySelector('[data-lobby-edit]')&&window.oldReaction!==document.querySelector('[data-lobby-reactions]'))).toBe(true);
+ await expect(nickname).toHaveValue('Typing before poll');
+ await expect(nickname).toBeFocused();
+ expect(await nickname.evaluate(el=>[el.selectionStart,el.selectionEnd])).toEqual([7,13]);
+ await reaction.locator('summary').focus();await page.keyboard.press('Enter');await expect(edit).not.toHaveAttribute('open','');
+ await edit.locator('summary').focus();await page.keyboard.press('Enter');await expect(edit).toHaveAttribute('open','');await expect(reaction).not.toHaveAttribute('open','');
+ expect(errors).toEqual([]);
+});
+
+test('lobby keyboard focus follows roster refresh and keeps the quality control reachable',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'no-preference'});
+ let peers=roster(3);peers[0].self=true;let total=3;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total,actors:peers}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);const names=page.locator('.lobby-names');await names.locator('summary').click();
+ const player=names.locator('[data-lobby-focus="'+peers[1].id+'"]');await player.focus();total=4;
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','4',{timeout:12000});await expect(player).toBeFocused();
+ peers=peers.filter((_,i)=>i!==1);total=2;
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','2',{timeout:12000});await expect(names.locator('summary')).toBeFocused();
+ await names.locator('summary').press('Enter');const quality=page.locator('[data-lobby-quality]');await quality.focus();total=5;
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','5',{timeout:12000});await expect(quality).toBeFocused();expect(errors).toEqual([]);
+});
+
+test('changing lobby language refreshes edit labels without losing an unsaved draft',async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=roster(3);peers[0].self=true;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:3,actors:peers}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);const edit=page.locator('[data-lobby-edit]');await edit.locator('summary').click();
+ await edit.locator('input[name=nickname]').fill('Draft nickname');
+ await edit.locator('input[name=avatar][value=calculator]').check();
+ await edit.locator('input[name=fur][value="#8a6eb6"]').check();
+ await edit.locator('select[name=gear]').selectOption('Crown');
+ await page.locator('.language-menu summary').click();await page.locator('[data-language=ka]').click();
+ await expect(page.locator('html')).toHaveAttribute('lang','ka');await expect(edit).toHaveAttribute('open','');
+ await expect(edit.locator('summary')).toHaveText('ავატარი და მეტსახელი');
+ await expect(edit.locator('input[name=nickname]')).toHaveValue('Draft nickname');
+ await expect(edit.locator('input[name=avatar][value=calculator]')).toBeChecked();await expect(edit.locator('input[name=fur][value="#8a6eb6"]')).toBeChecked();await expect(edit.locator('select[name=gear]')).toHaveValue('Crown');expect(errors).toEqual([]);
+});
+
+test('landscape touch lobby palettes and roster use 44px targets',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+ try{
+  const page=await context.newPage(),peers=roster(3);peers[0].self=true;
+  const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:3,actors:peers}}:undefined,'tr');
+  await page.goto('/Quiz/#/room/'+room);
+  expect(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches)).toBe(true);
+  const names=page.locator('.lobby-names');await names.locator('summary').click();
+  const nameSizes=await names.locator('[data-lobby-focus]').evaluateAll(els=>els.map(el=>[el.getBoundingClientRect().width,el.getBoundingClientRect().height]));
+  expect(nameSizes.length).toBe(3);expect(nameSizes.every(([w,h])=>w>=44&&h>=44)).toBe(true);
+  await names.locator('summary').click();const panel=page.locator('[data-lobby-edit]');await panel.locator('summary').click();
+  const sizes=await panel.locator('.lobby-swatch').evaluateAll(els=>els.map(el=>[el.getBoundingClientRect().width,el.getBoundingClientRect().height]));
+  expect(sizes.length).toBeGreaterThan(10);expect(sizes.every(([w,h])=>w>=44&&h>=44)).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(844);expect(errors).toEqual([]);
+ }finally{await context.close()}
+});

@@ -142,7 +142,21 @@ export function maintainLobbyScene(root,previous){
     if(reactions){if(previous?.dataset.lobbyRoom===current.dataset.lobbyRoom&&previous.querySelector('[data-lobby-reactions]')?.open)reactions.open=true;reactions.addEventListener('keydown',e=>{if(e.key==='Escape'){reactions.open=false;reactions.querySelector('summary').focus();e.preventDefault()}});reactions.addEventListener('toggle',()=>{if(reactions.open)for(const p of current.querySelectorAll('.lobby-tools details[open]'))p.open=false})}
     const oldEdit=previous?.querySelector('[data-lobby-edit][open]');
     const nextEdit=current.querySelector('[data-lobby-edit]');
-    if(oldEdit&&nextEdit&&previous.dataset.lobbyRoom===current.dataset.lobbyRoom&&current.dataset.lobbyPhase==='waiting')nextEdit.replaceWith(oldEdit);
+    current.dataset.lobbyLocale=document.documentElement.lang;
+    if(oldEdit&&nextEdit&&previous.dataset.lobbyRoom===current.dataset.lobbyRoom&&current.dataset.lobbyPhase==='waiting'){
+      if(previous.dataset.lobbyLocale===current.dataset.lobbyLocale)nextEdit.replaceWith(oldEdit);
+      else{
+        // A language change needs fresh translated labels but must not erase
+        // the learner's unsaved local customization choices.
+        const before=oldEdit.querySelector('form'),after=nextEdit.querySelector('form');
+        if(before&&after)for(const name of ['nickname','avatar','fur','eye','gear']){
+          const from=before.elements.namedItem(name),to=after.elements.namedItem(name);
+          if(from&&to)to.value=from.value;
+        }
+        nextEdit.open=true;
+        nextEdit.scrollTop=oldEdit.scrollTop;
+      }
+    }
     const form=current.querySelector('[data-form="lobby-customize"]');
     if(form&&!form.dataset.bound){
       form.dataset.bound='yes';
@@ -157,7 +171,7 @@ export function maintainLobbyScene(root,previous){
     }
     for(const button of current.querySelectorAll('[data-lobby-focus]'))button.addEventListener('click',()=>{current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-focus',{detail:button.dataset.lobbyFocus}));});
     current.querySelector('[data-lobby-quality]')?.addEventListener('click',()=>current.querySelector('.lobby-gl-view')?.dispatchEvent(new CustomEvent('lobby-quality')));
-    for(const panel of current.querySelectorAll('.lobby-tools details'))if(!panel.dataset.hudBound){panel.dataset.hudBound='yes';panel.addEventListener('toggle',()=>{if(panel.open){if(reactions)reactions.open=false;for(const other of panel.closest('.lobby-tools').querySelectorAll('details[open]'))if(other!==panel)other.open=false;}});}
+    for(const panel of current.querySelectorAll('.lobby-tools details'))if(!panel.dataset.hudBound){panel.dataset.hudBound='yes';panel.addEventListener('toggle',()=>{if(panel.open){const liveReactions=panel.closest('[data-lobby-room]')?.querySelector('[data-lobby-reactions]');if(liveReactions)liveReactions.open=false;for(const other of panel.closest('.lobby-tools').querySelectorAll('details[open]'))if(other!==panel)other.open=false;}});}
     current.toggleAttribute('data-hidden',document.hidden);
     current.toggleAttribute('data-save-data',navigator.connection?.saveData===true);
   }

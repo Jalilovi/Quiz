@@ -94,7 +94,7 @@
 }
 
 
-@media(max-width:520px){.lobby-swatch{width:44px;height:44px}.lobby-names button{min-height:44px;min-width:44px}}
+@media(max-width:520px),(pointer:coarse){.lobby-swatch{width:44px;height:44px}.lobby-names button{min-height:44px;min-width:44px}}
 
 
 .lobby-quality-toggle{width:100%;min-height:44px;padding:10px 14px;border:1px solid var(--line,rgba(138,110,182,.35));border-radius:11px;background:transparent;color:inherit;text-align:left;font:inherit;font-weight:700;cursor:pointer}.lobby-quality-toggle[aria-pressed=true]{background:rgba(138,110,182,.19)}.lobby-quality-toggle:disabled{opacity:.65;cursor:default}.lobby-quality-toggle:focus-visible{outline:2px solid #ad94ef;outline-offset:2px}

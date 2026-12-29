@@ -2459,6 +2459,11 @@ const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 function setView(e, E = "") {
   const oldLobbyScene=view.querySelector("[data-lobby-room]");
   const oldReactionFocus=oldLobbyScene?.querySelector("[data-lobby-reactions]")?.contains(document.activeElement)?document.activeElement.dataset.id||"summary":null;
+  const activeElement=document.activeElement;
+  const oldEditFocus=oldLobbyScene?.querySelector("[data-lobby-edit][open]")?.contains(activeElement)?activeElement:null;
+  const oldEditSelection=oldEditFocus instanceof HTMLInputElement&&oldEditFocus.type==="text"&&oldEditFocus.selectionStart!==null?[oldEditFocus.selectionStart,oldEditFocus.selectionEnd,oldEditFocus.selectionDirection]:null;
+  const oldNamesFocus=oldLobbyScene?.querySelector(".lobby-names")?.contains(activeElement)?activeElement.dataset.lobbyFocus||"summary":null;
+  const oldQualityFocus=oldLobbyScene?.querySelector("[data-lobby-quality]")===activeElement;
   const oldTv=view.querySelector("[data-host-room]"),oldTvBoard=oldTv?.querySelector(".lobby-tv-board"),oldTvScroll=oldTvBoard?.scrollTop??0,oldTvKey=$8;
   const oldTvAtBottom=!!oldTvBoard&&oldTvBoard.scrollHeight>oldTvBoard.clientHeight+2&&oldTvBoard.scrollHeight-oldTvBoard.clientHeight-oldTvScroll<=3;
   const t = view.contains(document.activeElement)
@@ -2483,6 +2488,19 @@ function setView(e, E = "") {
     (view.innerHTML = e),
     maintainLobbyScene(view,oldLobbyScene),
     mountStudio(view.querySelector("form.v3"),label));
+  const restoredLobby=view.querySelector("[data-lobby-room]");
+  if(restoredLobby?.dataset.lobbyRoom===oldLobbyScene?.dataset.lobbyRoom&&restoredLobby?.dataset.lobbyPhase==="waiting"){
+    if(oldEditFocus?.isConnected&&restoredLobby.contains(oldEditFocus)&&oldEditFocus.closest("[data-lobby-edit]")?.open&&!oldEditFocus.disabled){
+      oldEditFocus.focus({preventScroll:true});
+      if(oldEditSelection)oldEditFocus.setSelectionRange(...oldEditSelection);
+    }else if(oldNamesFocus){
+      const names=restoredLobby.querySelector(".lobby-names");
+      const target=oldNamesFocus==="summary"?names?.querySelector("summary"):names?.querySelector('[data-lobby-focus="'+CSS.escape(oldNamesFocus)+'"]');
+      (target||names?.querySelector("summary"))?.focus({preventScroll:true});
+    }else if(oldQualityFocus){
+      restoredLobby.querySelector("[data-lobby-quality]:not(:disabled)")?.focus({preventScroll:true});
+    }
+  }
   if(oldReactionFocus){const next=view.querySelector("[data-lobby-room]");if(next?.dataset.lobbyRoom===oldLobbyScene?.dataset.lobbyRoom&&next.dataset.lobbyPhase==="waiting"){const panel=next.querySelector("[data-lobby-reactions]");const target=oldReactionFocus==="summary"?panel?.querySelector("summary"):panel?.querySelector("[data-id=\""+CSS.escape(oldReactionFocus)+"\"]:not(:disabled)");(target||panel?.querySelector("summary"))?.focus({preventScroll:true});}}
   // Long mobile question content can scroll; keep its single authoritative timer reachable.
   const playerScene=view.querySelector('.scene-question');
