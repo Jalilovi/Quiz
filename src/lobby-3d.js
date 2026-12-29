@@ -4,6 +4,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone as cloneSkeleton} from 'three/addons/utils/SkeletonUtils.js';
 
 import {createReactionIcon,hasReactionIcon} from './lobby-reaction-icons.js';
+import {SEAT_MOTION_PROFILES,smooth,stepProgress,floorHeight,seatGestureWeights} from './lobby-arrival-motion.js';
 const MODEL_KEYS=['kairo','velis','raven','lynx','orion','zyne'];
 const WALK_SPEED={kairo:.49,velis:.80,raven:.50,lynx:.63,orion:.17,zyne:.53};
 const HEIGHT=1.54, CAP=50;
@@ -39,20 +40,72 @@ function priorFirst(prior,all){const pick=new Set(prior.map(a=>a[0]+','+a[2]));r
 const desktopSlots=priorFirst(sparse,dense),portraitSlots=priorFirst(portraitSparse,portraitDense);
 // Clear front aisle: the center goes first, then outer occupants approach
 // from their own side without crossing the occupied center seat.
-export function seatArrivalPlan(slot){
+export function seatArrivalPlan(slot,key='kairo'){
  if(!Number.isInteger(slot)||slot<0||slot>2)return null;
+ key=MODEL_KEYS.includes(key)?key:'kairo';const profile=SEAT_MOTION_PROFILES[key];
  const x=stationary[slot][0],side=Math.sign(x),startX=side*3.8,approachX=x+side*.16,startZ=slot===0?.12:.25;
- const walkSide=Math.abs(approachX-startX)/.82,walkBack=(.55-startZ)/.55,turn=.32,sit=.70;
- return {slot,x,side,startX,approachX,startZ,walkSide,walkBack,turn,sit,duration:walkSide+walkBack+turn+sit};
+ const sideDistance=Math.abs(approachX-startX),backDistance=.55-startZ;
+ const walkSide=sideDistance/profile.speed,walkBack=backDistance/Math.min(profile.speed,.65),turn=profile.turn,sit=profile.sit;
+ // Exact integral distance drives the in-place authored cycle; turn completes
+ // a separate neutral-to-neutral step without carrying a raised leg into sit.
+ return {slot,key,profile,x,side,startX,approachX,startZ,sideDistance,backDistance,walkSide,walkBack,turn,sit,duration:walkSide+walkBack+turn+sit};
 }
-const smooth=t=>{t=THREE.MathUtils.clamp(t,0,1);return t*t*(3-2*t)};
 export function seatArrivalPose(plan,elapsed,seatY=.5){
- const t=Math.max(0,Math.min(plan.duration,elapsed)),{startX,startZ,approachX,x,side,walkSide,walkBack,turn,sit}=plan;
- if(t<walkSide){const p=t/walkSide;return {x:THREE.MathUtils.lerp(startX,approachX,p),y:.08,z:startZ,yaw:-side*Math.PI/2*(1-smooth((p-.86)/.14)),phase:'walk',blend:0,radius:WALK_RADIUS,speed:.82}}
- if(t<walkSide+walkBack){const p=(t-walkSide)/walkBack;return {x:approachX,y:.08,z:THREE.MathUtils.lerp(startZ,.55,p),yaw:0,phase:'walk',blend:0,radius:WALK_RADIUS,speed:.55}}
- if(t<walkSide+walkBack+turn){const p=(t-walkSide-walkBack)/turn;return {x:approachX,y:.08,z:.55,yaw:Math.PI*smooth(p),phase:'turn',blend:0,radius:WALK_RADIUS,speed:0}}
- const p=THREE.MathUtils.clamp((t-walkSide-walkBack-turn)/sit,0,1),e=smooth(p);
- return {x:THREE.MathUtils.lerp(approachX,x,smooth((p-.65)/.35)),y:THREE.MathUtils.lerp(.08,seatY,e),z:THREE.MathUtils.lerp(.55,1.48,e),yaw:Math.PI,phase:p>=1?'done':'sit',blend:e,radius:THREE.MathUtils.lerp(WALK_RADIUS,SEAT_RADIUS,smooth(p/.72)),speed:0};
+ const t=Math.max(0,Math.min(plan.duration,elapsed)),{profile,startX,startZ,approachX,x,side,sideDistance,backDistance,walkSide,walkBack,turn,sit}=plan;
+ if(t<walkSide){const p=t/walkSide,u=stepProgress(p),px=THREE.MathUtils.lerp(startX,approachX,u);return {x:px,y:floorHeight(px,startZ),z:startZ,yaw:-side*Math.PI/2*(1-smooth((p-.77)/.23)),phase:'walk',style:profile.style,walkDistance:sideDistance*u,turnProgress:0,seatProgress:0,blend:0,radius:WALK_RADIUS}}
+ if(t<walkSide+walkBack){const p=(t-walkSide)/walkBack,u=stepProgress(p),z=THREE.MathUtils.lerp(startZ,.55,u);return {x:approachX,y:floorHeight(approachX,z),z,yaw:0,phase:'walk',style:profile.style,walkDistance:sideDistance+backDistance*u,turnProgress:0,seatProgress:0,blend:0,radius:WALK_RADIUS}}
+ if(t<walkSide+walkBack+turn){const p=(t-walkSide-walkBack)/turn;return {x:approachX,y:floorHeight(approachX,.55),z:.55,yaw:Math.PI*smooth(p),phase:'turn',style:profile.style,walkDistance:sideDistance+backDistance,turnProgress:p,seatProgress:0,blend:0,radius:WALK_RADIUS}}
+ const p=t>=plan.duration-1e-9?1:THREE.MathUtils.clamp((t-walkSide-walkBack-turn)/sit,0,1),u=THREE.MathUtils.clamp((p-profile.prep)/(profile.land-profile.prep),0,1),ground=floorHeight(approachX,.55);
+ // A short anticipation on the floor, rising before shifting back; land
+ // exactly on the existing per-species seat anchor, then settle in place.
+ const rear=smooth((u-.10)/.90),e=smooth(u),blend=smooth((u-.03)/.82);
+ const z=THREE.MathUtils.lerp(.55,1.48,rear),y=u>=1?seatY:THREE.MathUtils.lerp(ground,seatY,e)+profile.arc*Math.sin(Math.PI*u)**2;
+ return {x:THREE.MathUtils.lerp(approachX,x,smooth((u-.79)/.21)),y,z,yaw:Math.PI,phase:p>=1?'done':'sit',style:profile.style,motionStage:p<profile.prep?'prepare':p<profile.land?'flight':'settle',walkDistance:sideDistance+backDistance,turnProgress:1,seatProgress:p,blend,radius:THREE.MathUtils.lerp(WALK_RADIUS,SEAT_RADIUS,smooth(u/.80))};
+}
+
+// Sample the real gait from physical distance rather than frame delta; finish
+// each approach at a repeatable flat-foot cycle boundary. All six authored
+// gait clips retain their existing stride silhouettes and distinct durations.
+export function seatGaitTime(plan,pose,duration){
+ const distance=plan.sideDistance+plan.backDistance,n=Math.max(1,Math.round(distance/(WALK_SPEED[plan.key]*duration)));
+ if(pose.phase==='walk')return (pose.walkDistance/distance*n%1)*duration;
+ if(pose.phase==='turn')return (smooth(pose.turnProgress)%1)*duration;
+ return 0;
+}
+const motionEuler=new THREE.Euler(),motionQuat=new THREE.Quaternion(),motionPoint=new THREE.Vector3();
+export function cacheSeatMotionBones(model){
+ const bones={};model.traverse(o=>{if(o.isBone)bones[o.name]=o});return bones;
+}
+export function restoreSeatArrivalStyle(walker){
+ for(const name of walker.arrivalApplied??[]){const bone=walker.arrivalBones[name],saved=walker.arrivalBase[name];bone.quaternion.copy(saved);}
+ if(walker.arrivalApplied)walker.arrivalApplied.clear();
+}
+export function applySeatArrivalStyle(walker,plan,pose){
+ const bones=walker.arrivalBones??(walker.arrivalBones=cacheSeatMotionBones(walker.model)),profile=plan.profile;
+ const applied=walker.arrivalApplied??(walker.arrivalApplied=new Set()),base=walker.arrivalBase??(walker.arrivalBase={});
+ const rotate=(name,x,y,z,w)=>{const bone=bones[name];if(bone&&w){
+  // AnimationMixer caches equal samples; restore the previous additive pose
+  // before the next sample or a frozen crouch would accumulate rotations.
+  if(!applied.has(name)){(base[name]??(base[name]=new THREE.Quaternion())).copy(bone.quaternion);applied.add(name)}
+  motionEuler.set(x*w,y*w,z*w,'XYZ');motionQuat.setFromEuler(motionEuler);bone.quaternion.multiply(motionQuat)
+ }};
+ if(pose.phase==='turn'){
+  const w=Math.sin(Math.PI*pose.turnProgress);rotate('Head',-.04,profile.look,profile.look*.2,w);
+  return 0;
+ }
+ if(pose.phase!=='sit')return 0;
+ const weights=seatGestureWeights(profile,pose.seatProgress);
+ const footMin=()=>{
+  walker.group.updateMatrixWorld(true);
+  return Math.min(...['L','R'].map(side=>{const f=bones['Foot'+side],s=bones['Shin'+side];return f?f.getWorldPosition(motionPoint).y:s?s.localToWorld(motionPoint.set(0,-.13,.02)).y:walker.group.position.y}));
+ };
+ // During the grounded anticipation preserve the existing support-foot
+ // height while bending knees. One active rig only; two bone queries,
+ // no per-frame mesh bounds or vertex scans.
+ const ground=pose.motionStage==='prepare',before=ground?footMin():0;
+ for(const [stage,weight] of [['anticipate',weights.prepare],['airborne',weights.flight],['settle',weights.settle]])for(const [name,angles] of Object.entries(profile[stage]))rotate(name,...angles,weight);
+ if(ground){const dy=before-footMin();if(Number.isFinite(dy)){walker.group.position.y+=dy;return dy}}
+ return 0;
 }
 
 export function chooseWalkActors(actors,epoch,cap){
@@ -166,11 +219,14 @@ class LoungeView{
     this.scene.background=mode==='room'?new THREE.Color(0x3e3549):null;
     this.arrivals=new Map();this.arrivalWalkAssets=new Map();this.arrivalLoads=new Map();this.arrivalCompleted=0;this.arrivalFallback=0;this.seenSeats=new Set();try{for(const id of JSON.parse(sessionStorage.getItem("quiz-seat-arrivals:"+key)||"[]"))this.seenSeats.add(id)}catch{}
     this.motionAssets=new Map();this.seatMotionAssets=new Map();this.seatLoads=new Map();this.walkers=new Map();this.gearCache=new Map();this.actorGear=new Map();this.slots=new Map();
-    this.scene.add(new THREE.HemisphereLight(0xf6efff,0xab9db5,mode==='room'?1.25:2.15));
-    if(mode==='room')for(const x of [-6.4,6.4]){const l=new THREE.PointLight(0xffcf9b,8,5.5,2);l.position.set(x,2.58,-3.3);this.scene.add(l)}
-    for(const [color,intensity,x,y,z] of (mode==='room'?[[0xffe1c3,2.75,-5,5.1,3],[0xd9ddff,.80,5,5.1,-3],[0xdfc9ff,.55,0,5,1]]:[[0xffe2c7,2.25,-5,5.1,3],[0xe6e2ff,1.5,5,5.1,-3],[0xdfc9ff,1.1,0,5,1]])){
+    // Keep the purple room readable, not flat: lower the broad fill and use
+    // an overhead warm key, cool bounce and motivated local lamp pools.
+    // The host TV uses its established neutral independent exposure.
+    this.scene.add(new THREE.HemisphereLight(mode==='room'?0xf0e8ff:0xf6efff,mode==='room'?0x9b87b2:0xab9db5,mode==='room'?.98:2.15));
+    if(mode==='room')for(const x of [-6.4,6.4]){const l=new THREE.PointLight(0xffc68e,10.5,6.1,2);l.position.set(x,2.58,-3.3);this.scene.add(l)}
+    for(const [color,intensity,x,y,z] of (mode==='room'?[[0xffdbb9,2.05,-2.7,8.2,3.5],[0xcbd6ff,.92,5,4.9,-3],[0xdfc4ff,.67,0,5,-1.3]]:[[0xffe2c7,2.25,-5,5.1,3],[0xe6e2ff,1.5,5,5.1,-3],[0xdfc9ff,1.1,0,5,1]])){
       const light=new THREE.DirectionalLight(color,intensity);light.position.set(x,y,z);this.scene.add(light);
-      if(mode==='room'&&x===-5){
+      if(mode==='room'&&x===-2.7){
         light.castShadow=true;light.shadow.mapSize.set(1024,1024);light.shadow.camera.left=-8;light.shadow.camera.right=8;light.shadow.camera.top=7;light.shadow.camera.bottom=-7;light.shadow.bias=-.0006;light.shadow.normalBias=.025;light.shadow.radius=3;
         this.staticShadow=light;
       }
@@ -182,7 +238,7 @@ class LoungeView{
     try{
       this.renderer=new THREE.WebGLRenderer({alpha:mode==='host',antialias:true,powerPreference:'low-power'});
       this.renderer.outputColorSpace=THREE.SRGBColorSpace;
-      this.renderer.toneMapping=THREE.AgXToneMapping??THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=mode==='room'?1.12:1.17;
+      this.renderer.toneMapping=THREE.AgXToneMapping??THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=mode==='room'?1.08:1.17;
       if(this.mode==='room'){this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.autoUpdate=false;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;}
       this.renderer.domElement.setAttribute('aria-hidden','true');
       this.renderer.domElement.addEventListener('webglcontextlost',this.onLoss=e=>{e.preventDefault();this.fail()});
@@ -224,14 +280,15 @@ class LoungeView{
       if(this.mode==='room'){
         const metadata=await manifest;if(!Array.isArray(metadata))throw Error('Room manifest missing');this.meta=Object.fromEntries(metadata.map(a=>[a.key,a]));
         if(this.closed||this.failed){for(const v of loaded)if(v.status==='fulfilled')release(v.value.scene);return;}
-        loaded[0].value.scene.traverse(o=>{if(o.isMesh){const wall=/Endless.*wall.*gradient/i.test(o.name),thin=/Oak.*inlay|Rug.*stitch/i.test(o.name),panel=/Mulberry.*acoustic/i.test(o.name);o.castShadow=!wall&&!thin&&!/Ceiling|cove/i.test(o.name);o.receiveShadow=!wall&&!thin&&!panel;}});
+        loaded[0].value.scene.traverse(o=>{if(o.isMesh){const wall=/Endless.*wall.*gradient/i.test(o.name),thin=/Oak.*inlay|Rug.*stitch/i.test(o.name),panel=/Mulberry.*acoustic/i.test(o.name);// Wall-mounted acoustic panels are not free-standing floor shadow casters.
+          o.castShadow=!wall&&!thin&&!panel&&!/Ceiling|cove/i.test(o.name);o.receiveShadow=!wall&&!thin&&!panel;}});
         this.scene.add(loaded[0].value.scene);
         tv=loaded[1].value.scene;tv.traverse(o=>{if(o.isMesh&&o.name!=='TV_DISPLAY_DYNAMIC'){o.castShadow=true;o.receiveShadow=true}});this.scene.add(tv);
         this.firstRoomPaint=false;this.groups=new Map();this.groupLoads=new Map();this.motionLoads=new Map();
         const geo=new THREE.PlaneGeometry(.92,.92);geo.rotateX(-Math.PI/2);
         const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;
         const ctx=canvas.getContext('2d');const gradient=ctx.createRadialGradient(32,32,4,32,32,31);
-        gradient.addColorStop(0,'rgba(18,12,30,.83)');gradient.addColorStop(.46,'rgba(18,12,30,.48)');gradient.addColorStop(1,'rgba(18,12,30,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+        gradient.addColorStop(0,'rgba(18,12,30,.83)');gradient.addColorStop(.46,'rgba(18,12,30,.55)');gradient.addColorStop(1,'rgba(18,12,30,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
         const shadowTexture=new THREE.CanvasTexture(canvas);
         const mat=new THREE.MeshBasicMaterial({map:shadowTexture,transparent:true,opacity:.82,depthWrite:false});
         this.shadows=new THREE.InstancedMesh(geo,mat,CAP);this.shadows.count=0;this.shadows.frustumCulled=false;
@@ -346,7 +403,7 @@ class LoungeView{
     for(const o of this.elements.filter(a=>a.seated)){
       if(this.seenSeats.has(o.id))continue;this.seenSeats.add(o.id);
       if(!safe)continue;
-      const plan=seatArrivalPlan(o.i);if(!plan)continue;
+      const plan=seatArrivalPlan(o.i,o.key);if(!plan)continue;
       this.arrivals.set(o.id,{plan,key:o.key,queuedAt:performance.now(),startAt:null,walker:null});
       this.ensureGroup(o.key);this.ensureSeatMotion(o.key);
       if(!this.arrivalLoads.has(o.key)){
@@ -357,7 +414,7 @@ class LoungeView{
     try{sessionStorage.setItem("quiz-seat-arrivals:"+this.key,JSON.stringify([...this.seenSeats].slice(-50)))}catch{}
   }
   advanceSeatArrivals(t,allowed){
-    if(!allowed||this.elements.length>3||this.state.count!==null){for(const id of [...this.arrivals.keys()])this.finishArrival(id);this.viewport.dataset.arrivalActive='';this.viewport.dataset.arrivalPhase='done';this.viewport.dataset.arrivalQueued='0';this.viewport.dataset.arrivalCompleted=String(this.arrivalCompleted);this.viewport.dataset.arrivalFallback=String(this.arrivalFallback);return}
+    if(!allowed||this.elements.length>3||this.state.count!==null){for(const id of [...this.arrivals.keys()])this.finishArrival(id);this.viewport.dataset.arrivalActive='';this.viewport.dataset.arrivalPhase='done';this.viewport.dataset.arrivalStyle='';this.viewport.dataset.arrivalBeat='';this.viewport.dataset.arrivalQueued='0';this.viewport.dataset.arrivalCompleted=String(this.arrivalCompleted);this.viewport.dataset.arrivalFallback=String(this.arrivalFallback);return}
     let active=[...this.arrivals.entries()].find(([,a])=>a.startAt!==null);
     if(active){
       const [id,a]=active,o=this.elements.find(o=>o.id===id);
@@ -370,11 +427,11 @@ class LoungeView{
         if(walk&&seat&&this.groups.has(a.key)&&o){
           a.walker=this.makeWalker({...o,seated:false},walk);
           const clip=seat.animations.find(c=>c.name==='LobbySitIdle');
-          if(a.walker&&clip){a.sitAction=a.walker.mixer.clipAction(clip);a.sitAction.play();a.sitAction.paused=true;a.sitAction.setEffectiveWeight(0);a.startAt=t;active=first}else this.finishArrival(id);
+          if(a.walker&&clip){a.sitAction=a.walker.mixer.clipAction(clip);a.sitAction.play();a.sitAction.paused=true;a.sitAction.time=(o.i*.13)%clip.duration;a.sitAction.setEffectiveWeight(0);a.walker.action.paused=true;a.startAt=t;active=first}else this.finishArrival(id);
         }else if(performance.now()-a.queuedAt>3500)this.finishArrival(id);
       }
     }
-    const a=active?.[1];this.viewport.dataset.arrivalActive=a?.key??'';this.viewport.dataset.arrivalPhase=a?seatArrivalPose(a.plan,(t-a.startAt)/1000).phase:this.arrivals.size?'queued':'done';
+    const a=active?.[1],pose=a?seatArrivalPose(a.plan,(t-a.startAt)/1000):null;this.viewport.dataset.arrivalActive=a?.key??'';this.viewport.dataset.arrivalPhase=pose?.phase??(this.arrivals.size?'queued':'done');this.viewport.dataset.arrivalStyle=pose?.style??'';this.viewport.dataset.arrivalBeat=pose?.motionStage??'';
     this.viewport.dataset.arrivalQueued=String(this.arrivals.size);this.viewport.dataset.arrivalCompleted=String(this.arrivalCompleted);this.viewport.dataset.arrivalFallback=String(this.arrivalFallback);
   }
 
@@ -619,9 +676,9 @@ class LoungeView{
         dummy.rotation.set(0,arrivalPose?.yaw??yaw,0);dummy.scale.setScalar(1);dummy.updateMatrix();
         if(walker){
           walker.group.position.copy(dummy.position);walker.group.rotation.copy(dummy.rotation);
-          if(arrivalPose&&arrival?.sitAction){walker.action.setEffectiveTimeScale(arrivalPose.speed?Math.max(.25,Math.min(1.5,arrivalPose.speed/WALK_SPEED[o.key])):0);walker.action.setEffectiveWeight(1-arrivalPose.blend);arrival.sitAction.setEffectiveWeight(arrivalPose.blend);}
-          if(moving){const speed=1.3*drift*Math.hypot(Math.cos(p),Math.sin(p)*1.22);walker.action.setEffectiveTimeScale(Math.max(.30,Math.min(1.35,speed/WALK_SPEED[o.key])));walker.action.setEffectiveWeight(walkEnvelope)}
-          walker.mixer.update(elapsed);if(arrival){if(arrivalPose.phase==='walk')movers++;}else if(o.seated)breathing++;else{movers++;walkingSpecies.add(o.key)}
+          if(arrivalPose&&arrival?.sitAction){restoreSeatArrivalStyle(walker);walker.action.time=seatGaitTime(arrival.plan,arrivalPose,walker.action.getClip().duration);walker.action.setEffectiveWeight(1-arrivalPose.blend);arrival.sitAction.setEffectiveWeight(arrivalPose.blend);}
+          if(moving){const speed=1.3*drift*Math.hypot(Math.cos(p),Math.sin(p)*1.22);walker.action.setEffectiveTimeScale(Math.min(1.35,speed/ WALK_SPEED[o.key]));walker.action.setEffectiveWeight(walkEnvelope*Math.min(1,speed/(WALK_SPEED[o.key]*.55)))}
+          walker.mixer.update(elapsed);if(arrival&&arrivalPose){applySeatArrivalStyle(walker,arrival.plan,arrivalPose);if(arrivalPose.phase==='walk'||arrivalPose.phase==='turn')movers++;}else if(o.seated)breathing++;else{movers++;walkingSpecies.add(o.key)}
           for(const m of walker.owned){fillLook(m.userData.lobbyFur,o.look,'fur');fillLook(m.userData.lobbyEye,o.look,'eye')}
         }else{
           const n=counts.get(key);group.setMatrixAt(n,dummy.matrix);counts.set(key,n+1);
@@ -638,7 +695,7 @@ class LoungeView{
             if(tag)labels.push({tag,id:o.id,self:o.self,priority:o.id===this.focusId?3:o.self?2:0,depth:head.z,x,y:y-4,w:Math.max(tag.__w||0,Math.min(this.mobile?47:80,(tag.textContent.length+2)*(this.mobile?4.3:5.7))),h:Math.max(tag.__h||0,this.mobile?11:15)});
           }else this.labels.get(o.id)?.style.setProperty('visibility','hidden');
         }
-        if(!o.seated||arrivalPose&&arrivalPose.phase!=='sit'){
+        if(!o.seated||arrivalPose&&(arrivalPose.phase==='walk'||arrivalPose.phase==='turn'||arrivalPose.motionStage==='prepare')){
           dummy.position.set(px,py+.004,pz);dummy.rotation.set(0,0,0);dummy.scale.set(1.12,1,.76);dummy.updateMatrix();
           this.shadows.setMatrixAt(shadows++,dummy.matrix);
         }

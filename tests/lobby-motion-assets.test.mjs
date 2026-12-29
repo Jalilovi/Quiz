@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {avatarLayout,safeDrift,roomClearance,walkOffset,chooseWalkActors,WALK_RADIUS,SEAT_RADIUS,createLobbyMotionRig,seatArrivalPlan,seatArrivalPose} from '../src/lobby-3d.js';
+import {avatarLayout,safeDrift,roomClearance,walkOffset,chooseWalkActors,WALK_RADIUS,SEAT_RADIUS,createLobbyMotionRig,seatArrivalPlan,seatArrivalPose,seatGaitTime,cacheSeatMotionBones,restoreSeatArrivalStyle,applySeatArrivalStyle} from '../src/lobby-3d.js';
 const keys=['kairo','velis','raven','lynx','orion','zyne'];
 async function load(f){const b=await fs.readFile(new URL('../public/lounge3d/'+f+'.glb',import.meta.url));return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),'')}
 test('50 real actors fit distinct physical slots, actual cap and equal height',()=>{
@@ -72,18 +72,61 @@ test('deterministic production motion rig selection advances all six distinct wa
  }}
 });
 
-test('sequential real seat approach is continuous, collision checked and ends at exact seat',()=>{
- const plans=[0,1,2].map(seatArrivalPlan);
- for(const plan of plans){
-  const target=avatarLayout(3)[plan.slot],end=seatArrivalPose(plan,plan.duration,target.y);
-  assert.equal(end.phase,'done');assert.ok(Math.abs(end.x-target.x)<1e-6&&Math.abs(end.z-target.z)<1e-6);assert.equal(end.y,target.y);
-  let before=seatArrivalPose(plan,0,target.y);for(let n=1;n<=300;n++){const pose=seatArrivalPose(plan,plan.duration*n/300,target.y);
-   assert.ok(Math.hypot(pose.x-before.x,pose.z-before.z,pose.y-before.y)<.06,'no teleport');before=pose;
-   if(pose.phase==='walk'||pose.phase==='turn')assert.ok(roomClearance(pose.x,pose.z)>=WALK_RADIUS+.03-1e-6,'walk only clear floor');
-   for(const prior of plans.slice(0,plan.slot)){const seated=seatArrivalPose(prior,prior.duration);assert.ok(Math.hypot(pose.x-seated.x,pose.z-seated.z)+1e-6>=pose.radius+SEAT_RADIUS,'occupied seat separation');}
-   for(const pending of plans.slice(plan.slot+1)){const stand=seatArrivalPose(pending,0);assert.ok(Math.hypot(pose.x-stand.x,pose.z-stand.z)+1e-6>=pose.radius+WALK_RADIUS,'waiting occupant separation');}
+test('all six distinct seat approaches are continuous, collision checked and end at exact seats',()=>{
+ for(const key of keys){
+  const plans=[0,1,2].map(slot=>seatArrivalPlan(slot,key));
+  for(const plan of plans){
+   const target=avatarLayout(3)[plan.slot],end=seatArrivalPose(plan,plan.duration,target.y);
+   assert.equal(end.phase,'done');assert.ok(Math.abs(end.x-target.x)<1e-6&&Math.abs(end.z-target.z)<1e-6);assert.equal(end.y,target.y);assert.equal(end.blend,1);
+   const steps=Math.ceil(plan.duration*120);
+   let before=seatArrivalPose(plan,0,target.y);const beats=new Set();
+   for(let n=1;n<=steps;n++){const pose=seatArrivalPose(plan,plan.duration*n/steps,target.y);
+    assert.ok(Math.hypot(pose.x-before.x,pose.z-before.z,pose.y-before.y)<.04,key+' no teleport');before=pose;
+    if(pose.motionStage)beats.add(pose.motionStage);
+    if(pose.phase==='walk'||pose.phase==='turn')assert.ok(roomClearance(pose.x,pose.z)>=WALK_RADIUS+.03-1e-6,key+' walk only clear floor');
+    for(const prior of plans.slice(0,plan.slot)){const seated=seatArrivalPose(prior,prior.duration);assert.ok(Math.hypot(pose.x-seated.x,pose.z-seated.z)+1e-6>=pose.radius+SEAT_RADIUS,key+' occupied seat separation');}
+    for(const pending of plans.slice(plan.slot+1)){const stand=seatArrivalPose(pending,0);assert.ok(Math.hypot(pose.x-stand.x,pose.z-stand.z)+1e-6>=pose.radius+WALK_RADIUS,key+' waiting occupant separation');}
+   }
+   assert.deepEqual([...beats],['prepare','flight','settle']);
   }
  }
+});
+test('actual six rig arrivals have distinct articulated poses, bounded support/seat clearance and no accumulated pose error',async()=>{
+ const manifest=JSON.parse(await fs.readFile(new URL('../public/lounge3d/motion-manifest.json',import.meta.url)));
+ const styles=new Set(),signatures=new Set(),point=new THREE.Vector3();
+ for(const key of keys){
+  const walk=await load(key+'-walk'),seat=await load(key+'-sit-idle'),meta=manifest.find(m=>m.key===key);
+  const rig=createLobbyMotionRig(walk,false,0),group=new THREE.Group();group.add(rig.model);
+  const sit=rig.mixer.clipAction(seat.animations.find(a=>a.name==='LobbySitIdle'));sit.play();sit.paused=true;sit.time=0;rig.action.paused=true;
+  const walker={...rig,group},plan=seatArrivalPlan(1,key),duration=rig.action.getClip().duration;
+  const sample=(t)=>{
+   const pose=seatArrivalPose(plan,t,meta.seatOffset);group.position.set(pose.x,pose.y,pose.z);group.rotation.y=pose.yaw;
+   restoreSeatArrivalStyle(walker);rig.action.time=seatGaitTime(plan,pose,duration);rig.action.setEffectiveWeight(1-pose.blend);sit.setEffectiveWeight(pose.blend);rig.mixer.update(0);
+   applySeatArrivalStyle(walker,plan,pose);group.updateMatrixWorld(true);return pose;
+  };
+  const signature=[];styles.add(plan.profile.style);
+  for(const p of [.12,.40,.62,.9]){sample(plan.duration-plan.sit+plan.sit*p);signature.push(...['Chest','Head','LegL','LegR','ArmL','WingL','Tail','Silk'].flatMap(n=>rig.model.getObjectByName(n)?.quaternion.toArray().map(x=>Math.round(x*10000))??[]))}
+  signatures.add(signature.join(','));
+  const sameTime=plan.duration-plan.sit+plan.sit*plan.profile.prep*.86;
+  sample(sameTime);const before=Object.values(cacheSeatMotionBones(rig.model)).map(b=>b.quaternion.toArray());
+  for(let i=0;i<20;i++)sample(sameTime);
+  assert.deepEqual(Object.values(cacheSeatMotionBones(rig.model)).map(b=>b.quaternion.toArray()),before,key+' repeated samples do not accumulate rotations');
+  const steps=Math.ceil(plan.duration*30);let bottom=null;
+  for(let n=0;n<=steps;n++){
+   const p=sample(plan.duration*n/steps),box=new THREE.Box3().setFromObject(group,true);
+   if(p.phase==='walk'||p.phase==='turn'||p.motionStage==='prepare')assert.ok(box.min.y>=-.025,key+' support does not penetrate floor');
+   if(bottom!==null)assert.ok(Math.abs(box.min.y-bottom)<.14,key+' smooth skinned height');bottom=box.min.y;
+   let radius=0;group.traverse(o=>{if(o.isMesh)for(let i=0;i<o.geometry.attributes.position.count;i++){o.getVertexPosition(i,point).applyMatrix4(o.matrixWorld);radius=Math.max(radius,Math.hypot(point.x-p.x,point.z-p.z))}});
+   assert.ok(radius<=p.radius+.001,key+' actual vertices stay in reserved scene radius');
+  }
+  const target=createLobbyMotionRig(seat,true,0);target.mixer.update(0);
+  for(const name of ['LegL','LegR','ShinL','ShinR','Chest','Head']){
+   const a=rig.model.getObjectByName(name),b=target.model.getObjectByName(name);
+   assert.ok(a.quaternion.clone().normalize().angleTo(b.quaternion.clone().normalize())<.003,key+' seamless exact seated idle '+name);
+  }
+  rig.mixer.stopAllAction();target.mixer.stopAllAction();
+ }
+ assert.equal(styles.size,6);assert.equal(signatures.size,6);
 });
 test('all six actual walk rigs accept the matching seated pose clip with no skeleton swap at final blend',async()=>{
  for(const key of keys){const walk=await load(key+'-walk'),seat=await load(key+'-sit-idle');
