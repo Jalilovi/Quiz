@@ -69,7 +69,7 @@ for(const width of [390,1366]) test('five questions, menus and avatar reselectio
  await expect(stage).toBeVisible()
  const layout=()=>stage.evaluate(el=>[el.offsetLeft,el.offsetTop,el.offsetWidth,el.offsetHeight])
  const bounds=await layout()
- for(const key of ['calculator','lamp','eraser','eraser']){
+ for(const key of ['calculator','lamp','eraser','book','globe','pen','eraser']){
   await at('.v3-cast [data-id='+key+']').click()
   const actor=stage.locator('.avatar')
   await expect(actor).toHaveAttribute('data-character',key)

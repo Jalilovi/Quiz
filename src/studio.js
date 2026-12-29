@@ -172,8 +172,8 @@ export function mountStudio(form, label) {
       refreshCast(form);
       return;
     }
-    const autoSelect=selected && !matchMedia("(prefers-reduced-motion: reduce)").matches && registry[key].animations.includes("Select");
-    pad.innerHTML = `<span class="avatar" data-character="${key}" data-cue="${autoSelect?"Select":"idle"}" ${autoSelect?"data-auto-select":""} data-look='${JSON.stringify(look)}'>${artwork(key, true)}</span>`;
+    const autoSelect=selected && !matchMedia("(prefers-reduced-motion: reduce)").matches && navigator.connection?.saveData!==true && registry[key].animations.includes("Select");
+    pad.innerHTML = `<span class="avatar" data-character="${key}" data-cue="${autoSelect?"select":"idle"}" ${autoSelect?"data-auto-select":""} data-look='${JSON.stringify(look)}'>${artwork(key, true)}</span>`;
     rotate(yaw);
     refreshCast(form);
   }
