@@ -37,12 +37,12 @@ const ART=Object.freeze({
     ['path',{class:'reaction-wow-mouth',fill:'#ffb9a4',d:'M12.4 20.1q1.6-1.5 3.2 0a2 2 0 0 1-3.2 0Z'}]
   ],
   clap:[
-    // Real, independently drawn palms in opposite halves of the viewBox.
-    // No transform attribute to get overridden by CSS transform-origin during motion.
-    ['path',{class:'reaction-clap-hand-back',fill:'#eda253',stroke:'#915c3f','stroke-width':'.58','stroke-linejoin':'round',d:'M 3.56 25 L 2.42 21.8 Q 1.73 20.1 2.6 18.5 L 3.47 16.7 L 2.34 13.1 Q 1.9 11.6 3.03 11.1 Q 4.08 10.7 4.6 12.1 L 5.38 14.3 L 5.04 9.6 Q 4.95 8.3 5.99 8.2 Q 6.95 8.2 7.12 9.5 L 7.47 12.4 L 7.64 7 Q 7.73 5.6 8.78 5.7 Q 9.82 5.8 9.73 7.1 L 9.47 12 L 10.26 9 Q 10.6 7.8 11.56 8.2 Q 12.43 8.6 11.99 9.8 L 10.78 14.6 L 11.21 13.9 Q 11.82 12.9 12.43 13.6 Q 12.95 14.2 12.26 15.3 L 10.17 19 C 9.12 21 7.91 21.9 7.38 24.6 Z'}],
-    ['path',{class:'reaction-clap-hand-front',fill:'#ffd18b',stroke:'#a56b47','stroke-width':'.58','stroke-linejoin':'round',d:'M 24.44 25 L 25.57 21.8 Q 26.27 20.1 25.4 18.5 L 24.53 16.7 L 25.66 13.1 Q 26.1 11.6 24.97 11.1 Q 23.92 10.7 23.4 12.1 L 22.62 14.3 L 22.96 9.6 Q 23.05 8.3 22.01 8.2 Q 21.05 8.2 20.88 9.5 L 20.53 12.4 L 20.36 7 Q 20.27 5.6 19.22 5.7 Q 18.18 5.8 18.27 7.1 L 18.53 12 L 17.74 9 Q 17.4 7.8 16.44 8.2 Q 15.57 8.6 16.01 9.8 L 17.22 14.6 L 16.79 13.9 Q 16.18 12.9 15.57 13.6 Q 15.05 14.2 15.74 15.3 L 17.83 19 C 18.88 21 20.09 21.9 20.62 24.6 Z'}],
-    ['path',{class:'reaction-clap-hand-back',fill:'none',stroke:'#a97148','stroke-width':'.65','stroke-linecap':'round',d:'M5.3 18.5 Q7.8 17.3 9.4 18.2 M4.5 22.1 L7.3 22.4'}],
-    ['path',{class:'reaction-clap-hand-front',fill:'none',stroke:'#c58a52','stroke-width':'.65','stroke-linecap':'round',d:'M22.7 18.5 Q20.2 17.3 18.6 18.2 M23.5 22.1 L20.7 22.4'}],
+    // Two offset palms: the rear hand and all its details are painted first.
+    // Explicit coordinates preserve honest depth occlusion during the clap.
+    ['path',{class:'reaction-clap-hand-back',fill:'#eda253',stroke:'#915c3f','stroke-width':'.58','stroke-linejoin':'round',d:'M 5.76 24.15 L 4.62 20.95 Q 3.93 19.25 4.8 17.65 L 5.67 15.85 L 4.54 12.25 Q 4.1 10.75 5.23 10.25 Q 6.28 9.85 6.8 11.25 L 7.58 13.45 L 7.24 8.75 Q 7.15 7.45 8.19 7.35 Q 9.15 7.35 9.32 8.65 L 9.67 11.55 L 9.84 6.15 Q 9.93 4.75 10.98 4.85 Q 12.02 4.95 11.93 6.25 L 11.67 11.15 L 12.46 8.15 Q 12.8 6.95 13.76 7.35 Q 14.63 7.75 14.19 8.95 L 12.98 13.75 L 13.41 13.05 Q 14.02 12.05 14.63 12.75 Q 15.15 13.35 14.46 14.45 L 12.37 18.15 C 11.32 20.15 10.11 21.05 9.58 23.75 Z'}],
+    ['path',{class:'reaction-clap-hand-back',fill:'none',stroke:'#a97148','stroke-width':'.65','stroke-linecap':'round',d:'M7.5 17.65 Q10 16.45 11.6 17.35 M6.7 21.25 L9.5 21.55'}],
+    ['path',{class:'reaction-clap-hand-front',fill:'#ffd18b',stroke:'#a56b47','stroke-width':'.58','stroke-linejoin':'round',d:'M 22.14 25.25 L 23.27 22.05 Q 23.97 20.35 23.1 18.75 L 22.23 16.95 L 23.36 13.35 Q 23.8 11.85 22.67 11.35 Q 21.62 10.95 21.1 12.35 L 20.32 14.55 L 20.66 9.85 Q 20.75 8.55 19.71 8.45 Q 18.75 8.45 18.58 9.75 L 18.23 12.65 L 18.06 7.25 Q 17.97 5.85 16.92 5.95 Q 15.88 6.05 15.97 7.35 L 16.23 12.25 L 15.44 9.25 Q 15.1 8.05 14.14 8.45 Q 13.27 8.85 13.71 10.05 L 14.92 14.85 L 14.49 14.15 Q 13.88 13.15 13.27 13.85 Q 12.75 14.45 13.44 15.55 L 15.53 19.25 C 16.58 21.25 17.79 22.15 18.32 24.85 Z'}],
+    ['path',{class:'reaction-clap-hand-front',fill:'none',stroke:'#c58a52','stroke-width':'.65','stroke-linecap':'round',d:'M20.4 18.75 Q17.9 17.55 16.3 18.45 M21.2 22.35 L18.4 22.65'}],
     ['path',{class:'reaction-clap-sparks',fill:'none',stroke:'#ffe6a1','stroke-width':'1.45','stroke-linecap':'round',d:'M14 1.3v3 M9.6 2.8l1.7 1.9 M18.4 2.8l-1.7 1.9'}]
   ],
   fire:[

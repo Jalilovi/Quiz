@@ -326,11 +326,11 @@
  @keyframes lobby-wow-eye{0%,100%{scale:1}30%{scale:1.07 1.2}65%{scale:1 .98}}
  @keyframes lobby-wow-brow{0%,100%{translate:0 0}30%{translate:0 -1px}}
  @keyframes lobby-wow-mouth{0%,100%{scale:1}30%{scale:1.11 1.21}65%{scale:1 1}}
- .lobby-reaction-bubble .reaction-clap-hand-back{transform-origin:6px 22px;animation-name:lobby-clap-back}
- .lobby-reaction-bubble .reaction-clap-hand-front{transform-origin:22px 22px;animation-name:lobby-clap-front}
+ .lobby-reaction-bubble .reaction-clap-hand-back{transform-origin:8.2px 21.15px;animation-name:lobby-clap-back}
+ .lobby-reaction-bubble .reaction-clap-hand-front{transform-origin:19.7px 22.25px;animation-name:lobby-clap-front}
  .lobby-reaction-bubble .reaction-clap-sparks{transform-origin:14px 4px;animation-name:lobby-clap-sparks}
- @keyframes lobby-clap-back{0%,100%{translate:0 0;rotate:0deg}20%,60%{translate:-.45px 0;rotate:-3deg}40%,80%{translate:.8px 0;rotate:2deg}}
- @keyframes lobby-clap-front{0%,100%{translate:0 0;rotate:0deg}20%,60%{translate:.45px 0;rotate:3deg}40%,80%{translate:-.8px 0;rotate:-2deg}}
+ @keyframes lobby-clap-back{0%,100%{translate:0 0;rotate:0deg}20%,60%{translate:-1.12px -.15px;rotate:-4deg}40%,80%{translate:.75px .12px;rotate:2deg}}
+ @keyframes lobby-clap-front{0%,100%{translate:0 0;rotate:0deg}20%,60%{translate:1.18px .25px;rotate:4deg}40%,80%{translate:-1.05px -.15px;rotate:-2deg}}
  @keyframes lobby-clap-sparks{0%,100%{opacity:1;scale:1}20%,60%{opacity:.3;scale:.8}40%,80%{opacity:1;scale:1.2}}
  .lobby-reaction-bubble .reaction-fire-outer{transform-origin:14px 25px;animation-name:lobby-fire-outer}
  .lobby-reaction-bubble .reaction-fire-middle{transform-origin:14px 24px;animation-name:lobby-fire-middle}
