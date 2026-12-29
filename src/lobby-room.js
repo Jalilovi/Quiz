@@ -3,6 +3,7 @@ import { reactionIconMarkup } from './lobby-reaction-icons.js';
 
 export const lobbyWords = {
   livingRoom:['Oyun otağı','Oyun odası','თამაშის ოთახი'],
+  roomExit:['Çıxış','Çıkış','გასვლა'],
   roomWaiting:['Başlamağı gözləyirik','Başlamayı bekliyoruz','დაწყებას ველოდებით'],
   roomOnAir:['Oyun başlayır','Oyun başlıyor','თამაში იწყება'],
   roomPlayers:['oyunçu','oyuncu','მოთამაშე'],

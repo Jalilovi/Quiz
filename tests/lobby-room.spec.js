@@ -455,3 +455,44 @@ test('desktop adaptive-low tier actually reduces render pixel cost at DPR 1',asy
  await page.goto('/Quiz/#/room/'+room);await expect.poll(()=>page.evaluate(()=>window.auditRatios['adaptive-low']||0),{timeout:25000}).toBeGreaterThan(0);
  const ratios=await page.evaluate(()=>({dpr:devicePixelRatio,...window.auditRatios}));console.log('actual desktop adaptive render ratios',ratios);expect(ratios.dpr).toBe(1);expect(ratios.normal).toBe(1);expect(ratios['adaptive-low']).toBeLessThan(ratios.normal);expect(ratios['adaptive-low']).toBeGreaterThanOrEqual(.70);expect(errors).toEqual([]);
 });
+
+for(const width of [320,1366])test('language menu accessible name contains its visible language label '+width,async({page})=>{
+ await page.setViewportSize({width,height:850});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=roster(3);peers[0].self=true;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:3,actors:peers}}:undefined,'az');
+ await page.goto('/Quiz/#/room/'+room);
+ const summary=page.locator('.language-menu summary');
+ for(const lang of ['az','ka','tr']){
+  if(lang!=='az'){await summary.click();await page.locator('[data-language="'+lang+'"]').click();}
+  await expect(page.locator('html')).toHaveAttribute('lang',lang);
+  await expect(summary).toHaveAccessibleName(new RegExp(' · '+lang.toUpperCase()+'$'));
+  for(const label of await summary.locator('.language-label,.short-lang').all()){
+   if(await label.isVisible()){
+    const visible=await label.innerText();
+    await expect(summary).toHaveAccessibleName(new RegExp(visible.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&'),'i'));
+   }
+  }
+ }
+ expect(errors).toEqual([]);
+});
+
+for(const width of [320,390,1366])test('visible player exit is available at the top of lobby and arena '+width,async({page})=>{
+ await page.setViewportSize({width,height:width===320?568:850});await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=roster(3);peers[0].self=true;let phase='lobby',reads=0;
+ const started=Date.now()-1000;
+ const errors=await mockSession(page,10,name=>{
+  if(name==='student_room'){reads++;return {phase,name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),position:1,total:3,starts:new Date(started).toISOString(),ends:new Date(started+120000).toISOString(),choice:null,lobbyScene:{total:3,actors:peers},...(phase==='question'?{question}: {})};}
+ },'tr');
+ const target='/Quiz/#/room/'+room;
+ await page.goto(target);await expect(page.locator('.living-lobby')).toBeVisible();
+ const exit=page.locator('a[data-room-exit]:visible');
+ await expect(exit).toBeVisible();await expect(exit).toHaveAccessibleName(/çıkış/i);
+ let box=await exit.boundingBox();expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);expect(box.y).toBeLessThan(100);
+ await exit.click();await expect(page).toHaveURL(/\/Quiz\/#\/$/);await expect(page.locator('.living-lobby')).toHaveCount(0);
+ phase='question';await page.goto(target);await expect(page.locator('.scene-question')).toBeVisible();await expect(exit).toBeVisible();
+ box=await exit.boundingBox();expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);expect(box.y).toBeLessThan(100);
+ await expect(page.locator('.choice')).toHaveCount(4);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+ await exit.focus();await page.keyboard.press('Enter');await expect(page).toHaveURL(/\/Quiz\/#\/$/);await expect(page.locator('.scene-question')).toHaveCount(0);
+ const after=reads;await page.waitForTimeout(1800);expect(reads).toBe(after);expect(errors).toEqual([]);
+});

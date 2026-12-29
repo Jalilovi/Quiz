@@ -2248,7 +2248,7 @@ function X8(e) {
     );
 }
 function languageMenu(e) {
-  return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${escapeHtml(label("language"))} · ${escapeHtml(languages[e])}">
+  return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${escapeHtml(label("language"))} · ${escapeHtml(languages[e])} · ${escapeHtml(e.toUpperCase())}">
     <svg class="language-globe" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.2"/><path d="M3 12h18"/></svg>
     <span class="language-label">${escapeHtml(languages[e])}</span><span class="short-lang">${escapeHtml(e.toUpperCase())}</span><span class="menu-chevron" aria-hidden="true"></span></summary>
     <div class="preferences-panel language-options" role="menu" aria-label="${escapeHtml(label("language"))}">${Object.entries(
@@ -2426,7 +2426,7 @@ const signedIn = () => session?.user && !session.user.is_anonymous,
 function renderNav() {
   const e = currentTheme(),
     E = brandAssets(e);
-  ((header.innerHTML = `<nav aria-label="${label("home")}"><a class="brand" href="#/" ${page ? "" : 'aria-current="page"'}><img class="brand-icon" alt="" width="28" height="28" src="${E.quizoo}">${escapeHtml(appName)}</a>
+  ((header.innerHTML = `<nav aria-label="${label("home")}"><a class="brand" href="#/" ${page==="room"?'data-room-exit':""} ${page ? "" : 'aria-current="page"'}><img class="brand-icon" alt="" width="28" height="28" src="${E.quizoo}"><span data-brand-label>${escapeHtml(page==="room"?label("roomExit"):appName)}</span></a>
     <div class="nav-actions">${languageMenu(preferences.language)}${soundMenu(levels)}
     <button type="button" data-action="theme" class="theme-button" title="${label(e === "dark" ? "light" : "dark")}"
       aria-label="${label(e === "dark" ? "light" : "dark")}">${e === "dark" ? "☼" : "☾"}</button><span class="profile-slot"></span></div>
@@ -2474,6 +2474,9 @@ function setView(e, E = "") {
   app.toggleAttribute("data-quiz-studio-view",quizStudioEnabled&&page==="quiz-studio");
   ((view.dataset.page = page || "home"), renderProfileLink());
   const o = header.querySelector(".brand");
+  const roomExit=page==="room",brandLabel=o.querySelector("[data-brand-label]");
+  o.toggleAttribute("data-room-exit",roomExit);
+  if(brandLabel&&brandLabel.textContent!==(roomExit?label("roomExit"):appName))brandLabel.textContent=roomExit?label("roomExit"):appName;
   (page
     ? o.removeAttribute("aria-current")
     : o.setAttribute("aria-current", "page"),
