@@ -702,3 +702,14 @@ for(const [width,height] of [[320,568],[844,390]])test('long question scroll reg
  await expect(page.locator('.question-timer')).toBeInViewport();await expect(page.locator('a.arena-exit')).toBeInViewport();
  await first.click();await expect(page.locator('.scene-waiting')).toBeVisible();expect(answers).toBe(1);expect(errors).toEqual([]);
 });
+
+for(const [width,height] of [[320,850],[390,850],[320,568]])test('dense portrait room centers the real crowd without hiding roster '+width+'x'+height,async({page})=>{
+ await page.setViewportSize({width,height});await page.emulateMedia({reducedMotion:'reduce'});
+ const peers=roster(50);peers[0].self=true;
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:50,actors:peers}}:undefined,'tr');
+ await page.goto('/Quiz/#/room/'+room);const stage=page.locator('.lobby-gl-view');
+ await expect(stage).toHaveAttribute('data-rendered-actors','50',{timeout:25000});
+ const metrics=await stage.evaluate(el=>{const bounds=el.getBoundingClientRect(),labels=[...el.querySelectorAll('.lobby-world-name')].filter(n=>getComputedStyle(n).visibility==='visible').map(n=>{const r=n.getBoundingClientRect();return (r.top+r.height/2-bounds.top)/bounds.height}).sort((a,b)=>a-b);return {median:labels[Math.floor(labels.length/2)],min:labels[0],max:labels.at(-1),count:labels.length}});
+ expect(metrics.median).toBeGreaterThanOrEqual(.40);expect(metrics.max).toBeLessThan(.76);expect(metrics.min).toBeGreaterThan(.13);expect(metrics.count).toBeGreaterThan(5);
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','50');await expect(page.locator('.lobby-names [data-lobby-focus]')).toHaveCount(50);expect(errors).toEqual([]);
+});
