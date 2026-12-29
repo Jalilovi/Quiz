@@ -439,3 +439,7 @@
 .lobby-lite-room[data-lite-density="dense"] .lobby-lite-actor img{object-position:center bottom}
 @media(max-height:650px){.lobby-lite-room[data-lite-density="dense"]{--lite-horizon:calc(112px + clamp(96px,29cqw,180px)/1.88 + 16px)}}
 @media(max-height:480px){.lobby-lite-room[data-lite-density="dense"]{--lite-horizon:153px}}
+/* The fallback reaction dock is intentionally higher. Its picker must open
+   downward even on short phones, rather than clipping above the viewport. */
+#view>.living-lobby:has([data-scene-status=unavailable] .lobby-lite-room) .lobby-reaction-picker{top:calc(100% + 8px);bottom:auto}
+.lobby-set:has([data-room-viewport][data-scene-status=unavailable] .lobby-lite-room)>.lobby-tv-count.sr-only{min-width:36px!important;min-height:36px!important;display:grid!important;place-items:center;font-size:clamp(1.85rem,5vw,3.1rem);line-height:1.1}
