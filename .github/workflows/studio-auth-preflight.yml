@@ -9,6 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
+      QUIZ_MOCK_ONLY: "true"
       VITE_QUIZ_SCHEMA: v1
       VITE_QUIZ_V3: "true"
       VITE_VERIFIED_HOSTS: "true"
@@ -33,6 +34,7 @@ jobs:
         env:
           QUIZOO_URL: https://studio-backend.invalid
           QUIZ_CANONICAL_TEST_BACKEND: https://studio-backend.invalid
+          QUIZ_CANONICAL_TEST_HANDOFF: "true"
           VITE_QUIZ_STUDIO_CANONICAL_ONLY: "true"
           VITE_STUDIO_AUTH_READY: "true"
       - name: Canonical pending and mirror fail closed
