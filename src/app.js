@@ -3,7 +3,7 @@ import {workbench,issue} from "./workbench.js";
 import {quizStudioWords,quizStudioView,parseStudioBackup,studioImportFingerprint,studioImportLimit,normalizeStudioTab} from "./quiz-studio.js";
 import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
-import {lobbyRoom,lobbyWords,maintainLobbyScene,hostTelevision,preloadLobbyAvatar,lobbyReactions} from "./lobby-room.js";
+import {lobbyRoom,lobbyWords,maintainLobbyScene,hostTelevision,preloadLobbyAvatar,preloadLobbyRoom,lobbyReactions} from "./lobby-room.js";
 import "./lobby-room.css";
 import "./arena.css";
 import "./quiz-studio.css";
@@ -3161,6 +3161,7 @@ async function checkPin(e,nickname=null) {
     notifyUser("pinError");
     return;
   }
+  if(lobbySceneEnabled)preloadLobbyRoom();
   signedIn()
     ? account.profile
       ? await joinRoom(e,lobbySceneEnabled?nickname:null)

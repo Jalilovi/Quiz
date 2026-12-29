@@ -223,7 +223,13 @@ function preloadLobbyFiles(files){
   const link=document.createElement('link');link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';link.href=href;link.dataset.lobbyPreload=file;document.head.append(link);
  }
 }
+// Only call after the server has verified a PIN (or an actual join).
+// Warm common scenery while the player enters their nickname/avatar; the
+// chosen avatar is not fetched until they explicitly join.
+export function preloadLobbyRoom(){
+ preloadLobbyFiles(['lounge-room','lounge-tv']);warmLobbyModule();
+}
 export function preloadLobbyAvatar(avatar){
  const key=registry[resolveKey(avatar)]?.name;if(!key)return;
- preloadLobbyFiles(['lounge-room','lounge-tv',key+'-sit']);warmLobbyModule();
+ preloadLobbyRoom();preloadLobbyFiles([key+'-sit']);
 }

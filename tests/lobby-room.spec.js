@@ -564,3 +564,16 @@ test('landscape touch lobby palettes and roster use 44px targets',async({browser
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(844);expect(errors).toEqual([]);
  }finally{await context.close()}
 });
+
+for(const saveData of [false,true])test('verified PIN alone warms only common room assets; save-data stays quiet '+saveData,async({page})=>{
+ await page.setViewportSize({width:390,height:850});await page.emulateMedia({reducedMotion:'reduce'});
+ await page.addInitScript(save=>{Object.defineProperty(navigator,'connection',{configurable:true,value:{saveData:save}})},saveData);
+ let valid=false,pinChecks=0,joins=0;
+ const errors=await mockSession(page,10,name=>{if(name==='pin'){pinChecks++;return valid;}if(name==='join_lobby'){joins++;return room;}if(name==='student_room')return{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:[{...roster(1)[0],self:true}]}}},'tr');
+ await page.goto('/Quiz/');const form=page.locator('form[data-form=pin]');
+ await form.locator('[name=pin]').fill('123456');await form.locator('button').click();await expect.poll(()=>pinChecks).toBe(1);
+ expect(await page.locator('link[data-lobby-preload]').count()).toBe(0);
+ valid=true;await form.locator('button').click();await expect(page).toHaveURL(/#\/join\/123456$/);
+ await expect.poll(()=>page.locator('link[data-lobby-preload]').evaluateAll(els=>els.map(e=>e.dataset.lobbyPreload).sort())).toEqual(saveData?[]:['lounge-room','lounge-tv']);
+ expect(joins).toBe(0);expect(errors).toEqual([]);
+});
