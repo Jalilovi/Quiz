@@ -4,6 +4,8 @@ import { reactionIconMarkup } from './lobby-reaction-icons.js';
 export const lobbyWords = {
   livingRoom:['Oyun otağı','Oyun odası','თამაშის ოთახი'],
   roomExit:['Çıxış','Çıkış','გასვლა'],
+  roomSceneLoading:['3D otaq hazırlanır…','3D oda hazırlanıyor…','3D ოთახი მზადდება…'],
+  roomSceneUnavailable:['3D görünüş açılmadı. Oyuna davam edə bilərsən.','3D görünüm açılamadı. Oyuna devam edebilirsin.','3D ხედი ვერ გაიხსნა. თამაშის გაგრძელება შეგიძლია.'],
   roomWaiting:['Başlamağı gözləyirik','Başlamayı bekliyoruz','დაწყებას ველოდებით'],
   roomOnAir:['Oyun başlayır','Oyun başlıyor','თამაში იწყება'],
   roomPlayers:['oyunçu','oyuncu','მოთამაშე'],
@@ -114,9 +116,10 @@ export function lobbyRoom(state,timer,{host=false,label,roomId='',serverNow=Date
     <div class="lobby-scene-head"><div><span class="lobby-kicker">${escape(label('livingRoom'))}</span><h2>${escape(host?label('livingRoom'):state.name||label('livingRoom'))}</h2></div><span class="lobby-online" role="status" data-lobby-total="${total===null?'unknown':total}">${escape(count)}</span></div>
     <div class="lobby-set" aria-label="${escape(label('roomScreen'))}">
       <div class="lobby-room-viewport" data-room-viewport data-scene-status="loading">
-        <div class="lobby-room-fallback">
+        <div class="lobby-room-fallback" role="status">
           <strong>${escape(label('livingRoom'))}</strong>
-          <span>${escape(status)}</span>
+          <span class="lobby-scene-loading">${escape(label('roomSceneLoading'))}</span>
+          <span class="lobby-scene-unavailable">${escape(label('roomSceneUnavailable'))}</span>
         </div>
       </div>
       ${counting?`<div class="countdown lobby-tv-count sr-only" role="status" aria-label="${escape(label('roomOnAir'))}"><span>${Number(timer.count)||3}</span></div>`:`<span class="lobby-snow sr-only" aria-hidden="true"></span>`}
@@ -128,7 +131,7 @@ export function lobbyRoom(state,timer,{host=false,label,roomId='',serverNow=Date
     <div class="lobby-scene-foot"><span><i aria-hidden="true"></i>${escape(status)}</span>${overflow?`<span class="lobby-overflow" data-lobby-overflow="${overflow}">+${overflow} ${escape(label('roomMore'))}</span>`:''}</div>
     <div class="lobby-tools" aria-label="${escape(label('livingRoom'))}">
       ${namesMarkup(visible,label)}
-      <button type="button" data-lobby-quality class="lobby-quality-toggle" aria-pressed="false">${escape(label('roomMotion'))}</button>
+      <button type="button" data-lobby-quality class="lobby-quality-toggle" aria-pressed="false" disabled>${escape(label('roomMotion'))}</button>
       ${editMarkup(state,label,visible)}
     </div>
   </section>`;

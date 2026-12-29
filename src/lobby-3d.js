@@ -321,7 +321,7 @@ class LoungeView{
       this.displayCanvas=document.createElement('canvas');this.displayCanvas.width=1536;this.displayCanvas.height=864;
       this.displayTexture=new THREE.CanvasTexture(this.displayCanvas);this.displayTexture.colorSpace=THREE.SRGBColorSpace;this.displayTexture.flipY=false;this.countMaterial=new THREE.MeshBasicMaterial({map:this.displayTexture,toneMapped:false});
       if(this.staticShadow){if(this.mobile)this.staticShadow.shadow.mapSize.set(512,512);this.renderer.shadowMap.needsUpdate=true}
-      this.powerAt=performance.now();this.ready=true;this.target.dataset.sceneStatus='ready';
+      this.powerAt=performance.now();this.ready=true;this.target.dataset.sceneStatus='ready';this.updateQualityButton();
       this.updateActors();this.updateScreen();this.resize();this.invalidate();
       if(this.mode==='room'&&!this.reduce.matches&&!this.savedata)this.deferMotion();
     }catch(e){for(const v of loaded)if(v.status==='fulfilled')release(v.value.scene);this.fail()}
@@ -329,7 +329,7 @@ class LoungeView{
 
   updateQualityButton(){
     const button=this.target?.closest('.living-lobby')?.querySelector('[data-lobby-quality]');
-    if(button){button.setAttribute('aria-pressed',String(this.manualStill||this.stillMode||this.reduce.matches||this.savedata));button.disabled=this.reduce.matches||this.savedata;}
+    if(button){button.setAttribute('aria-pressed',String(this.manualStill||this.stillMode||this.reduce.matches||this.savedata));button.disabled=this.failed||!this.ready||this.reduce.matches||this.savedata;}
   }
 
   resize(){
@@ -771,7 +771,7 @@ class LoungeView{
 
   fail(){
     if(this.closed||this.failed)return;this.failed=true;
-    this.target.dataset.sceneStatus='unavailable';this.viewport.remove();
+    this.target.dataset.sceneStatus='unavailable';this.updateQualityButton();this.viewport.remove();
     this.cleanup();
   }
 

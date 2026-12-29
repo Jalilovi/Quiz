@@ -577,3 +577,35 @@ for(const saveData of [false,true])test('verified PIN alone warms only common ro
  await expect.poll(()=>page.locator('link[data-lobby-preload]').evaluateAll(els=>els.map(e=>e.dataset.lobbyPreload).sort())).toEqual(saveData?[]:['lounge-room','lounge-tv']);
  expect(joins).toBe(0);expect(errors).toEqual([]);
 });
+
+test('failed room asset explains the 3D fallback and disables the no-op motion control',async({page})=>{
+ await page.setViewportSize({width:390,height:850});
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:[{...roster(1)[0],self:true}]}}:undefined,'tr');
+ await page.route('**/lounge-room.glb',r=>r.fulfill({status:503,body:''}));
+ await page.goto('/Quiz/#/room/'+room);
+ await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','unavailable');
+ await expect(page.locator('.lobby-scene-unavailable')).toBeVisible();
+ await expect(page.locator('.lobby-scene-unavailable')).toContainText('3D görünüm açılamadı');
+ await expect(page.locator('.lobby-scene-loading')).toBeHidden();
+ await expect(page.locator('[data-lobby-quality]')).toBeDisabled();
+ await expect(page.locator('[data-lobby-total]')).toHaveAttribute('data-lobby-total','1');
+ await expect(page.locator('.lobby-names summary')).toBeVisible();
+ expect(errors).toEqual([]);
+});
+test('while room assets are delayed the fallback states that the 3D room is preparing',async({page})=>{
+ await page.setViewportSize({width:390,height:850});
+ const errors=await mockSession(page,10,name=>name==='student_room'?{phase:'lobby',name:'Aylin',avatar:'globe',scoreVersion:3,serverTime:new Date().toISOString(),lobbyScene:{total:1,actors:[{...roster(1)[0],self:true}]}}:undefined,'tr');
+ let release;const gate=new Promise(resolve=>release=resolve);
+ await page.route('**/lounge-room.glb',async r=>{await gate;await r.continue()});
+ try{
+  await page.goto('/Quiz/#/room/'+room,{waitUntil:'domcontentloaded'});
+  await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','loading');
+  await expect(page.locator('.lobby-scene-loading')).toBeVisible();
+  await expect(page.locator('.lobby-scene-loading')).toContainText('3D oda hazırlanıyor');
+  await expect(page.locator('.lobby-scene-unavailable')).toBeHidden();
+  await expect(page.locator('[data-lobby-quality]')).toBeDisabled();
+ }finally{release()}
+ await expect(page.locator('[data-room-viewport]')).toHaveAttribute('data-scene-status','ready',{timeout:25000});
+ await expect(page.locator('[data-lobby-quality]')).toBeEnabled();
+ expect(errors).toEqual([]);
+});
