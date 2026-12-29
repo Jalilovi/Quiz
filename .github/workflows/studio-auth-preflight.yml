@@ -1,0 +1,51 @@
+name: Studio isolated OAuth preflight
+on:
+  push:
+    branches: ['studio/auth-preflight-20261229']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      VITE_QUIZ_SCHEMA: v1
+      VITE_QUIZ_V3: "true"
+      VITE_VERIFIED_HOSTS: "true"
+      VITE_TIMED_ROOMS: "true"
+      VITE_STREAK: "true"
+      VITE_RIVAL: "true"
+      VITE_PRIVATE_ROOM_FEED: "true"
+      VITE_QUIZ_STUDIO: "true"
+      VITE_QUIZ_STUDIO_APP: "true"
+      VITE_SEZAC_SECURE: "true"
+      QUIZOO_PUBLISHABLE_KEY: sb_publishable_synthetic
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Canonical ready PKCE and callback
+        run: npx playwright test tests/studio-canonical.spec.js --reporter=line
+        env:
+          QUIZOO_URL: https://studio-backend.invalid
+          QUIZ_CANONICAL_TEST_BACKEND: https://studio-backend.invalid
+          VITE_QUIZ_STUDIO_CANONICAL_ONLY: "true"
+          VITE_STUDIO_AUTH_READY: "true"
+      - name: Canonical pending and mirror fail closed
+        run: npx playwright test tests/studio-canonical.spec.js --reporter=line
+        env:
+          QUIZOO_URL: https://studio-backend.invalid
+          QUIZ_CANONICAL_TEST_BACKEND: https://studio-backend.invalid
+          VITE_QUIZ_STUDIO_CANONICAL_ONLY: "true"
+          VITE_STUDIO_AUTH_READY: "false"
+      - name: Independent origin and owned drafts mock
+        run: npx playwright test tests/studio-origin.spec.js --reporter=line
+        env:
+          QUIZOO_URL: http://127.0.0.1:43898
+          QUIZ_E2E_STUDIO_ALT: "true"
+          VITE_QUIZ_STUDIO_CANONICAL_ONLY: "false"
+          VITE_STUDIO_AUTH_READY: "true"
