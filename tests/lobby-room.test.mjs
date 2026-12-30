@@ -43,6 +43,11 @@ test('host TV never shows stale active-round correctness or response time',()=>{
  const closed=hostTelevision({phase:'intermission',scoreboard:[row]},null,k=>k);
  assert.match(closed,/data-status="correct"/);
  assert.match(closed,/2\.40 s/);
+ const render=values=>hostTelevision({phase:'intermission',scoreboard:[{...row,...values}]},null,k=>k);
+ for(const values of [{status:'blank'},{responseMs:null},{responseMs:-1},{responseMs:Infinity}])
+   assert.doesNotMatch(render(values),/\d+\.\d+ s|Infinity s/);
+ assert.match(render({responseMs:0}),/0\.00 s/);
+ assert.doesNotMatch(render({points:null}),/\+—/);
 });
 
 test('public nickname is escaped and actor identity remains distinct',()=>{

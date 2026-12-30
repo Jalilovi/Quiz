@@ -211,7 +211,8 @@ export function hostTelevision(state,timer,label,roomId=""){
     const score=known(r.totalPoints)??known(r.score);
     const rank=score===null?"—":score===lastScore?lastRank:i+1;lastScore=score;lastRank=rank;
     const closedStatus=closed&&['correct','wrong','blank'].includes(r.status)?r.status:null;
-    const correctness=closedStatus?`<small data-status="${closedStatus}">${escape(label(closedStatus))} · +${fmt(r.points)}${known(r.responseMs)===null?'':` · ${(r.responseMs/1000).toFixed(2)} s`}</small>`:!closed&&typeof r.answered==='boolean'?`<small>${escape(label(r.answered?'roomAnswered':'roomWaitingAnswer'))}</small>`:'';
+    const measured=closedStatus && closedStatus!=='blank' && Number.isFinite(r.responseMs) && r.responseMs>=0;
+    const correctness=closedStatus?`<small data-status="${closedStatus}">${escape(label(closedStatus))} · ${Number.isFinite(r.points)?'+'+fmt(r.points):'—'}${!measured?'':` · ${(r.responseMs/1000).toFixed(2)} s`}</small>`:!closed&&typeof r.answered==='boolean'?`<small>${escape(label(r.answered?'roomAnswered':'roomWaitingAnswer'))}</small>`:'';
     return `<li data-tv-rank="${rank}"><b>${rank}</b><div><strong>${escape(r.name)}</strong>${correctness}</div><b>${score===null?'—':score}</b></li>`;
   }).join('');
   return `<div class="host-lobby-tv" data-host-tv="${waiting?'waiting':'scoreboard'}" data-host-room="${escape(roomId)}"><div class="host-screen-3d" data-host-viewport data-scene-status="loading">
