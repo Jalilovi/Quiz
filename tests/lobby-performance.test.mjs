@@ -25,3 +25,13 @@ test('ellipse steering remains continuous at both ends of every walking turn',as
   assert.equal(last,rest)
  }
 })
+
+test('room cadence requires sustained frames and keeps low mobile capped',async()=>{
+ const {roomFrameInterval}=await import('../src/lobby-3d.js')
+ for(const mobile of [true,false]){
+  assert.equal(roomFrameInterval(mobile,false,23),32)
+  assert.equal(roomFrameInterval(mobile,false,24),16)
+  assert.equal(roomFrameInterval(mobile,true,0),mobile?42:32)
+  assert.equal(roomFrameInterval(mobile,true,24),mobile?32:16)
+ }
+})

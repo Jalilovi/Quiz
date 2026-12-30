@@ -109,6 +109,11 @@ export function applySeatArrivalStyle(walker,plan,pose){
  return 0;
 }
 
+export function roomFrameInterval(mobile,low,steady){
+ if(steady<24)return mobile&&low?42:32;
+ return mobile&&low?32:16;
+}
+
 // Gradually lower room rendering cost before dropping animations entirely.
 // Three consecutive severe stalls try a lower pixel ratio first unless we
 // are already on the low tier. A slow low-tier device still fails closed.
@@ -728,15 +733,23 @@ class LoungeView{
     if(this.closed||this.failed||this.staticCountdown||!this.ready||document.hidden)return;
     let animated=!this.reduce.matches&&!this.savedata&&!this.stillMode&&!this.manualStill;
     if(!animated&&this.mode==='room'&&this.state.count!==null){this.freezeCountdown();return;}
-    if(animated&&this.lastDraw&&t-this.lastDraw<(this.mobile&&this.lowQuality?42:32)){this.invalidate();return}
+    if(!this.lastDraw||!animated)this.steadyFrames=0;
+    const interval=this.mode==="room"?roomFrameInterval(this.mobile,this.lowQuality,this.steadyFrames):32;
+    if(animated&&this.lastDraw&&t-this.lastDraw<interval){this.invalidate();return}
     if(animated&&this.mode==='room'&&this.lastDraw){
       const gap=t-this.lastDraw;
+      // Require a stable second before increasing cadence. Keep the existing
+      // resolution, actor and emergency budgets independent of this cap.
+      const fast=interval===16;
+      const healthy=gap<=(fast?34:this.lowQuality&&this.mobile?56:44);
+      this.steadyFrames=healthy?Math.min(24,this.steadyFrames+1):0;
       this.catastrophicGaps=catastrophicLobbyGap(this.catastrophicGaps,gap);
       if(this.catastrophicGaps===1)warmLiteLobby(this.target);
       if(this.catastrophicGaps>=2){this.fail('performance');return}
       const budget=lobbyFrameBudget(this.lowQuality,this.severeGaps,this.frameSamples,gap);
       this.severeGaps=budget.severeGaps;this.frameSamples=budget.samples;
       if(budget.tier){
+        this.steadyFrames=0;
         this.viewport.dataset.adaptiveCause=budget.cause;this.viewport.dataset.adaptiveGap=String(Math.round(budget.measure));
         if(budget.tier==='low'){warmLiteLobby(this.target);this.lowQuality=true;this.resize();}
         else{this.stillMode=true;animated=false;this.updateQualityButton();if(this.state.count!==null){this.viewport.dataset.quality='adaptive-static';this.freezeCountdown();return}this.resize();}
