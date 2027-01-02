@@ -267,6 +267,11 @@
  #view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-controls>.question-stage{margin:0!important}
 }
 @media(max-width:375px){#app:has(#view[data-page=host] .host-room-layout .host-lobby-tv)>header>nav{width:100%;padding-inline:5px;gap:4px}}
+@media(max-width:360px){
+ #view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-lobby-tv[data-host-tv=scoreboard] .host-screen-3d{aspect-ratio:auto;min-height:260px;--tv-screen-x:3%;--tv-screen-y:4%}
+ #view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-lobby-tv[data-host-tv=scoreboard] .lobby-screen-score{padding:.28rem;gap:.2rem}
+ #view[data-page=host] .host-room-layout:has(.host-lobby-tv) .host-lobby-tv[data-host-tv=scoreboard] .lobby-tv-board li{padding:.2rem .3rem;margin-bottom:.16rem}
+}
 @media(max-width:520px){#view>.living-lobby .lobby-scene-foot{bottom:calc(91px + env(safe-area-inset-bottom,0px))}#view>.living-lobby .lobby-tools :is(summary,.lobby-quality-toggle){min-height:48px}#view>.living-lobby .lobby-tools>:is(.lobby-names,.lobby-edit,.lobby-quality-toggle){min-height:48px}}
 @media(min-width:801px){
  #view[data-page=host] .host-room-layout:has(.host-lobby-tv){min-height:calc(100dvh - 75px);align-items:center}
