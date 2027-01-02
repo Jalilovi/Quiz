@@ -7,6 +7,7 @@ export const flags=['VITE_QUIZ_V3','VITE_VERIFIED_HOSTS','VITE_TIMED_ROOMS','VIT
 
 // This allowlist is specific to Pages. Experimental local builds stay independent.
 export function pagesConfig(env){
+ if(env.VITE_QUIZ_STUDIO_APP&&env.VITE_QUIZ_STUDIO_APP!=='false')throw Error('Standalone Studio cannot be deployed to main Pages');
  const version=env.QUIZOO_RELEASE||'legacy'
  if(!['legacy','v3-p0-1','v3-p1-1'].includes(version))throw Error('Unknown QUIZOO_RELEASE')
  const values=Object.fromEntries(flags.map(key=>{

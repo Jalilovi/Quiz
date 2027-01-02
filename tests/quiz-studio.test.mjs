@@ -88,3 +88,23 @@ test('Storage quota failure, cancellation between batches and retry preserve exi
   assert.equal(shelf.list().entries.length,12);
  }finally{globalThis.localStorage=previous;globalThis.sessionStorage=previousSession}
 });
+test('Native Quizoo backup preserves editable fields and only trusted lookup references',()=>{
+ const native={format:'quizoo-quiz',version:1,title:'Native',questions:[{
+  text:'$1+2$',options:['1','2','3','4'],correct:2,seconds:600,image:'https://example.invalid/figure.png',explanation:'Solution',bonus:true,
+  source:{id:'official-2026-q1',kind:'official',url:'https://example.invalid/booklet.pdf',year:2026,variant:null,number:'1',language:'az',originalLanguage:'ka'}
+ }]};
+ const [draft]=parseStudioBackup(JSON.stringify(native));
+ assert.deepEqual(draft,{title:'Native',questions:[{text:'$1+2$',options:['1','2','3','4'],correct:2,seconds:600,image:'https://example.invalid/figure.png',explanation:'Solution',bonus:true,source:{id:'official-2026-q1',language:'az'}}]});
+ const edit=q=>({...native,questions:[{...native.questions[0],...q}]});
+ for(const bad of [
+  {...native,id:'some-owner-quiz-id'},
+  {...native,owner:'another-owner'},
+  edit({image:'javascript:alert(1)'}),
+  edit({image:'https://user:pass@example.invalid/'}),
+  edit({source:{id:'not legal',kind:'official'}}),
+  edit({source:{id:'official-2026-q1',kind:'official',url:'javascript:alert(1)'}}),
+  edit({source:{kind:'official'}}),
+  edit({seconds:601}),edit({correct:4}),edit({bonus:'true'}),edit({extra:'bad'})
+ ])assert.throws(()=>parseStudioBackup(JSON.stringify(bad)));
+ assert.equal(parseStudioBackup(JSON.stringify(edit({seconds:'',image:null,explanation:null,source:{kind:'original'}})))[0].questions[0].seconds,'');
+});
