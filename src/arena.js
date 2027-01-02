@@ -28,7 +28,7 @@ export function arena(s,kind,{label:L,escapeHtml:esc,avatarMarkup:art,rival,body
  const hero=question?'':end?`<div class="arena-winner">${avatar}${medal}</div>`:
    `<div class="arena-mark">${glyph(key)}</div>${streak}`
  return `<section class="game-scene scene-${key}" data-game="${key}">
-   <div class="arena-top"><b>Quizoo</b><div class="arena-track"><i style="width:${Math.min(100,100*progress/s.total)||0}%"></i></div><strong>${Number(progress)} / ${Number(s.total)}</strong></div>
+   <div class="arena-top"><a href="#/" class="arena-exit" data-room-exit>${esc(L("roomExit"))}</a><div class="arena-track"><i style="width:${Math.min(100,100*progress/s.total)||0}%"></i></div><strong>${Number(progress)} / ${Number(s.total)}</strong></div>
    <div class="arena-field">
     ${import.meta.env.VITE_SIMPLE_ARENA==="true"?"":`<div class="arena-pattern${import.meta.env.VITE_ARENA_C==="true"?" sparse":""}" aria-hidden="true"></div>`}
     ${end&&win?`<div class="arena-sparks" aria-hidden="true">${sparks}</div>`:''}

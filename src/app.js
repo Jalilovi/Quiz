@@ -3,6 +3,8 @@ import {workbench,issue} from "./workbench.js";
 import {quizStudioWords,quizStudioView,parseStudioBackup,studioImportFingerprint,studioImportLimit,normalizeStudioTab} from "./quiz-studio.js";
 import {draftShelf} from "./drafts.js";
 import {arena} from "./arena.js";
+import {lobbyRoom,lobbyWords,maintainLobbyScene,hostTelevision,preloadLobbyAvatar,preloadLobbyRoom,lobbyReactions} from "./lobby-room.js";
+import "./lobby-room.css";
 import "./arena.css";
 import "./quiz-studio.css";
 import "./live-player.css";
@@ -13,10 +15,12 @@ import {createPrivateRoomSubscriber} from "./private-room-feed.js";
 import { isGuestSignInRateLimited } from "./guest-sign-in.js";
 import { studioWords, studioForm, mountStudio } from "./studio.js";
 import { guestProfile, guestKey, resolveKey, clean } from "./avatars.js";
-import {quizooTopic as findLesson, sezAcLessonLink as lessonUrl} from "./core/v1/continuity.js"
+import {finalizedPracticeLessonLink,finalizedLiveLessonLink,secureLessonHandoff} from "./continuity-review.js";
 // Restored from the supplied 88520b0 Windows distribution. See RAPOR.md.
 import { legacy, decorate } from "./profile-compat.js";
 const v3 = import.meta.env.VITE_QUIZ_V3 === "true";
+const lobbySceneEnabled = v3 && import.meta.env.VITE_LOBBY_SCENE === "true";
+const studioReportHandoffEnabled = lobbySceneEnabled && import.meta.env.VITE_STUDIO_REPORT_HANDOFF === "true";
 const quizStudioEnabled = v3 && import.meta.env.VITE_QUIZ_STUDIO === "true";
 import {examMonitor,examWords,examStatus,isExamLock,lockedScene} from "./exam.js";
 import "./exam.css";
@@ -218,6 +222,7 @@ const avatarKeys = Object.keys(cast),
   },
   dictionary = {
     ...examWords,
+    ...lobbyWords,
     ...editorWords,
     ...managementWords,
     ...studioWords,
@@ -1181,7 +1186,7 @@ function homeView(e) {
      <div class="lineup">${lineup()}</div>
    </div>
    <form data-form="pin"><label for="room-pin">${label("join")}</label>
-   <div class="pin-box"><input id="room-pin" name="pin" aria-label="${label("enterPin")}" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000">
+   ${lobbySceneEnabled&&signedIn()&&account.profile?roomNicknameInput()+roomNicknameNotice():""}<div class="pin-box"><input id="room-pin" name="pin" aria-label="${label("enterPin")}" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="off" placeholder="000000">
    <button type="submit">${label("continue")}</button></div></form>
   </section>
   <div class="paths${v3 && !practiceEnabled?" quiz-paths":""}">
@@ -1287,8 +1292,14 @@ function createRoomView(e) {
   </div>`
   );
 }
+function roomNicknameNotice(){
+  return '<small class="lobby-name-consent">'+escapeHtml(label("roomNicknameConsent"))+'</small>';
+}
+function roomNicknameInput(){
+  return input("roomNickname","roomNickname","",'required maxlength="60" autocomplete="nickname"');
+}
 function profileView(e = {}, E = false, t = null) {
-  const identity=input("name","name",e.name,'required maxlength="60" autocomplete="nickname"')+(E?"":framePicker(e.frame));
+  const identity=input("name","name",e.name,'required maxlength="60" autocomplete="nickname"')+(E?"":framePicker(e.frame))+(lobbySceneEnabled&&(E||pendingPin)?(E?"":roomNicknameInput())+roomNicknameNotice():"");
   return studioForm(E?guestProfile():e,label,E?"guest":"profile",identity)+
     `<div data-profile-history>${t?historyView(t):""}</div>`;
 }
@@ -1634,6 +1645,12 @@ function editorView(e, E, bodyOnly=false) {
       .join("")}</form>`
   );
 }
+function lessonHandoffMarkup(linkUrl) {
+  const handoff = secureLessonHandoff(linkUrl, secureSezAcEnabled);
+  return handoff.href
+    ? `<a class="button secondary" href="${escapeHtml(handoff.href)}" referrerpolicy="no-referrer" rel="noreferrer noopener">${label("sezAcLesson")}</a>`
+    : handoff.pending ? `<p class="muted" role="status">${label("sezAcPending")}</p>` : "";
+}
 function practiceView(e, E, t) {
   if (e.position >= e.items.length) {
     const o = e.review.flatMap((y, $) =>
@@ -1646,14 +1663,7 @@ function practiceView(e, E, t) {
               },
             ],
       ),
-      r = o.map((y) => findLesson(y.question.source?.id)).find(Boolean),
-      l = lessonUrl(r, preferences.language),
-      secureLesson = l && secureSezAcEnabled
-        ? new URL(new URL(l).search + new URL(l).hash, "https://sezac.sezarlabs.com/public/").href
-        : null,
-      d = secureLesson
-        ? `<a class="button secondary" href="${escapeHtml(secureLesson)}" referrerpolicy="no-referrer">${label("sezAcLesson")}</a>`
-        : l ? `<p class="muted" role="status">${label("sezAcPending")}</p>` : "";
+      d = lessonHandoffMarkup(finalizedPracticeLessonLink(e, preferences.language, practiceEnabled));
     return (
       heading("results") +
       summaryView(
@@ -1703,6 +1713,7 @@ function timerState(e, E) {
   return {
     count: a > 0 ? Math.min(3, a) : o,
     countdown: a > 0,
+    countdownMs: Math.max(0,Date.parse(e.starts)-t),
     expired: o <= 0,
     fraction: r,
   };
@@ -1785,18 +1796,21 @@ function gameScreen(state,kind,body) {
   return arena({...selected(),...hud,...state,previousScore:hud.through===state.position-1?hud.score:undefined},
     kind,{label,escapeHtml,avatarMarkup,body,rival:v3 && import.meta.env.VITE_RIVAL==="true"});
 }
-function roomQuestionBody(e,E,t){
-  return `${questionHeader(e.position, e.total, E, false, e.avatar, e.choice != null || t != null ? "sent" : "idle")}
-    <div class="question-stage">${promptMarkup(e.question)}</div>
+function roomQuestionBody(e,E,t,arenaMode=false){
+  const header=questionHeader(e.position, e.total, E, false, e.avatar, e.choice != null || t != null ? "sent" : "idle");
+  const content=`<div class="question-stage">${promptMarkup(e.question)}</div>
     ${choices(e.question, e.choice ?? t, "answer", e.choice != null || t != null || E.expired)}
     ${e.choice != null ? `<div class="answer-receipt">${feedbackMarkup("answered")}</div>` : t != null ? feedbackMarkup("sending") : E.expired ? `<p role="status">${label("expired")}</p>` : ""}`;
+  return header+(arenaMode?`<div class="arena-question-content">${content}</div>`:content);
 }
 function studentRoom(e, E, t) {
   if(isExamLock(e))return lockedScene(e,label,escapeHtml,avatarMarkup);
+  if(lobbySceneEnabled && (e.phase==="lobby" || (e.phase==="question" && e.position===1 && E?.countdown)))
+    return lobbyRoom(e,E,{label,roomId:routeId,serverNow:Date.now()+clockOffset});
   if (e.phase==="intermission") return gameScreen(e,"result");
   if ((v3 || e.scoreVersion===3) && e.phase==="question" && e.choice!=null) return gameScreen(e,"waiting");
   if(v3 && e.phase==="question" && !E.countdown && e.question) {
-    return gameScreen(e,"question",roomQuestionBody(e,E,t));
+    return gameScreen(e,"question",roomQuestionBody(e,E,t,true));
   }
   const review = Array.isArray(e.review) && e.review.length === e.total &&
     e.review.every(item => Array.isArray(item?.question?.options)) ? e.review : [];
@@ -1819,7 +1833,8 @@ function studentRoom(e, E, t) {
             e.frame,
             e.name,
           ) +
-          resultExtras(e) + competition.standings(e) + reviewMarkup(review)
+          resultExtras(e) + competition.standings(e) + reviewMarkup(review) +
+           lessonHandoffMarkup(finalizedLiveLessonLink(e, preferences.language, v3))
         : E.countdown
           ? card(
               `${avatarMarkup(e.avatar, e.frame, "idle")}<h1>${label("starting")}</h1>${countdown(E.count)}`,
@@ -1888,7 +1903,8 @@ function analysisView(e, E) {
   );
 }
 function hostRoom(e, E, t, a = "") {
-  if(e.phase==="intermission")return competition.pause(e,manual,timerState(e,clockOffset).expired,modeButton(),e.question ? promptMarkup(e.question) : "");
+  const showLivingLobby=lobbySceneEnabled&&["lobby","question","finished"].includes(e.phase);
+  if(e.phase==="intermission")return competition.pause(e,manual,timerState(e,clockOffset).expired,modeButton(),e.question ? promptMarkup(e.question) : "",lobbySceneEnabled?hostTelevision(e,E,label,routeId):"");
   const n = ["lobby", "question"].includes(e.phase),
     o = e.phase === "finished",
     r = o
@@ -1929,12 +1945,12 @@ function hostRoom(e, E, t, a = "") {
     r +
     `<div class="${n ? "host-room-layout" : ""}">` +
     card(
-      `${n && (e.phase === "lobby" || E.countdown) ? avatarMarkup(selected().avatar, "plain", "", undefined, true) : ""}<h1>${escapeHtml(e.title)}</h1>
+      `${n && !showLivingLobby && (e.phase === "lobby" || E.countdown) ? avatarMarkup(selected().avatar, "plain", "", undefined, true) : ""}<h1>${escapeHtml(e.title)}</h1>
     ${
       n
         ? `<div class="split"><div><small>PIN</small><div class="pin-display">${e.pin}</div>${v3?button("copyPin","copy-pin","secondary"):""}</div>
-      ${e.phase === "question" ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
-      ${v3 && e.phase==="question" ? `<div class="host-progress"><strong>${label("question")} ${e.position} / ${e.total}</strong><progress max="${e.total}" value="${e.position}" aria-label="${label("question")}"></progress><span class="reply-total">${label("answered")} · ${e.answeredCount ?? e.roster.filter(f=>f.answered).length} / ${e.roster.length}</span></div>` : ""}
+      ${e.phase === "question" && !(showLivingLobby && E.countdown) ? (E.countdown ? countdown(E.count) : `<div class="timer" aria-label="${label("time")}">${E.count}</div>`) : ""}</div>
+      ${v3 && e.phase==="question" ? `<div class="host-progress"><strong>${label("question")} ${e.position} / ${e.total}</strong><progress max="${e.total}" value="${e.position}" aria-label="${label("question")}"></progress>${showLivingLobby?"":`<span class="reply-total">${label("answered")} · ${e.answeredCount ?? e.roster.filter(f=>f.answered).length} / ${e.roster.length}</span>`}</div>` : ""}
       ${v3 && e.phase==="question" && !E.countdown && e.question ? `<div class="question-stage">${promptMarkup(e.question)}</div>` : ""}
       <div class="actions">${button(e1, "advance", "primary", e.phase === "lobby" || (E.expired && e.scoreVersion!==3) ? "" : "disabled")}
       ${v3 ? modeButton() : ""}
@@ -1945,12 +1961,13 @@ function hostRoom(e, E, t, a = "") {
       "host-controls",
     ) +
     card(
-      `<div class="split"><h2 data-rankings tabindex="-1">${label("participants")} · ${e.roster.length}</h2>
+      `${showLivingLobby?hostTelevision(e,E,label,routeId):""}<div class="split" ${showLivingLobby&&e.phase==="question"?'hidden':""}><h2 data-rankings tabindex="-1">${label("participants")} · ${e.roster.length}</h2>
       ${o && e.roster.length ? button("exportResults", "export-results", "secondary") : ""}
+      ${o && studioReportHandoffEnabled && /^[0-9a-f-]{36}$/i.test(routeId)?`<a class="button secondary" href="https://studio.quizoo.sezarlabs.com/#/studio-report/${routeId}" target="_blank" rel="noopener noreferrer">${escapeHtml(label("roomStudioReport"))}</a>`:""}
       ${n && e.scoreVersion === 2 ? `<span>${label("connected")} · ${l} / ${label("disconnected")} · ${e.roster.length - l}</span>` : ""}
       ${!v3 && e.phase === "question" ? `<span>${label("answered")} · ${e.answeredCount ?? e.roster.filter((f) => f.answered).length}</span>` : ""}</div>
       ${
-        e.roster.length
+        (showLivingLobby&&e.phase==="question")?"":e.roster.length
           ? input(
               "searchPlayers",
               "roster-search",
@@ -1961,7 +1978,7 @@ function hostRoom(e, E, t, a = "") {
               .map(
                 (
                   f,
-                ) => `<li data-player="${escapeHtml(f.id)}" data-name="${escapeHtml(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${avatarMarkup(f.avatar, f.frame, "", f.look || {})}
+                ) => `<li ${showLivingLobby?'class="lobby-roster-entry"':""} data-player="${escapeHtml(f.id)}" data-name="${escapeHtml(f.name)}" ${f.name.toLowerCase().includes(a.trim().toLowerCase()) ? "" : "hidden"}><div class="identity">${showLivingLobby?"":avatarMarkup(f.avatar, f.frame, "", f.look || {})}
         <div><strong>${escapeHtml(f.name)}</strong>${f.guest ? `<small>${label("guest")}</small>` : ""}</div></div>
         ${
           e.phase === "lobby" || (!o && (v3 || e.answeredCount!=null))
@@ -2232,7 +2249,7 @@ function X8(e) {
     );
 }
 function languageMenu(e) {
-  return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${escapeHtml(label("language"))} · ${escapeHtml(languages[e])}">
+  return `<details name="quizoo-preferences" class="preferences-menu language-menu"><summary aria-label="${escapeHtml(label("language"))} · ${escapeHtml(languages[e])} · ${escapeHtml(e.toUpperCase())}">
     <svg class="language-globe" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.2"/><path d="M3 12h18"/></svg>
     <span class="language-label">${escapeHtml(languages[e])}</span><span class="short-lang">${escapeHtml(e.toUpperCase())}</span><span class="menu-chevron" aria-hidden="true"></span></summary>
     <div class="preferences-panel language-options" role="menu" aria-label="${escapeHtml(label("language"))}">${Object.entries(
@@ -2410,7 +2427,7 @@ const signedIn = () => session?.user && !session.user.is_anonymous,
 function renderNav() {
   const e = currentTheme(),
     E = brandAssets(e);
-  ((header.innerHTML = `<nav aria-label="${label("home")}"><a class="brand" href="#/" ${page ? "" : 'aria-current="page"'}><img class="brand-icon" alt="" width="28" height="28" src="${E.quizoo}">${escapeHtml(appName)}</a>
+  ((header.innerHTML = `<nav aria-label="${label("home")}"><a class="brand" href="#/" ${page==="room"?'data-room-exit':""} ${page ? "" : 'aria-current="page"'}><img class="brand-icon" alt="" width="28" height="28" src="${E.quizoo}"><span data-brand-label>${escapeHtml(page==="room"?label("roomExit"):appName)}</span></a>
     <div class="nav-actions">${languageMenu(preferences.language)}${soundMenu(levels)}
     <button type="button" data-action="theme" class="theme-button" title="${label(e === "dark" ? "light" : "dark")}"
       aria-label="${label(e === "dark" ? "light" : "dark")}">${e === "dark" ? "☼" : "☾"}</button><span class="profile-slot"></span></div>
@@ -2440,7 +2457,28 @@ function renderProfileLink() {
 }
 let $8, X1, e8, C8;
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+function fitPlayerQuestion(scene,previousScroll){
+  if(!scene?.isConnected)return;
+  const content=scene.querySelector('.arena-question-content');
+  if(!content)return;
+  const scroll=previousScroll??content.scrollTop;
+  scene.removeAttribute('data-scroll-assist');
+  scene.toggleAttribute('data-scroll-assist',scene.scrollHeight>innerHeight+8);
+  if(scene.hasAttribute('data-scroll-assist'))content.scrollTop=scroll;
+}
+window.addEventListener('resize',()=>fitPlayerQuestion(view.querySelector('.scene-question')));
 function setView(e, E = "") {
+  const oldQuestion=view.querySelector('.scene-question');
+  const oldQuestionScroll=oldQuestion?.querySelector('.arena-question-content')?.scrollTop??0;
+  const oldLobbyScene=view.querySelector("[data-lobby-room]");
+  const oldReactionFocus=oldLobbyScene?.querySelector("[data-lobby-reactions]")?.contains(document.activeElement)?document.activeElement.dataset.id||"summary":null;
+  const activeElement=document.activeElement;
+  const oldEditFocus=oldLobbyScene?.querySelector("[data-lobby-edit][open]")?.contains(activeElement)?activeElement:null;
+  const oldEditSelection=oldEditFocus instanceof HTMLInputElement&&oldEditFocus.type==="text"&&oldEditFocus.selectionStart!==null?[oldEditFocus.selectionStart,oldEditFocus.selectionEnd,oldEditFocus.selectionDirection]:null;
+  const oldNamesFocus=oldLobbyScene?.querySelector(".lobby-names")?.contains(activeElement)?activeElement.dataset.lobbyFocus||"summary":null;
+  const oldQualityFocus=oldLobbyScene?.querySelector("[data-lobby-quality]")===activeElement;
+  const oldTv=view.querySelector("[data-host-room]"),oldTvBoard=oldTv?.querySelector(".lobby-tv-board"),oldTvScroll=oldTvBoard?.scrollTop??0,oldTvKey=$8;
+  const oldTvAtBottom=!!oldTvBoard&&oldTvBoard.scrollHeight>oldTvBoard.clientHeight+2&&oldTvBoard.scrollHeight-oldTvBoard.clientHeight-oldTvScroll<=3;
   const t = view.contains(document.activeElement)
       ? document.activeElement
       : null,
@@ -2454,14 +2492,36 @@ function setView(e, E = "") {
   app.toggleAttribute("data-quiz-studio-view",quizStudioEnabled&&page==="quiz-studio");
   ((view.dataset.page = page || "home"), renderProfileLink());
   const o = header.querySelector(".brand");
+  const roomExit=page==="room",brandLabel=o.querySelector("[data-brand-label]");
+  o.toggleAttribute("data-room-exit",roomExit);
+  if(brandLabel&&brandLabel.textContent!==(roomExit?label("roomExit"):appName))brandLabel.textContent=roomExit?label("roomExit"):appName;
   (page
     ? o.removeAttribute("aria-current")
     : o.setAttribute("aria-current", "page"),
     (view.innerHTML = e),
+    maintainLobbyScene(view,oldLobbyScene),
     mountStudio(view.querySelector("form.v3"),label));
+  const restoredLobby=view.querySelector("[data-lobby-room]");
+  if(restoredLobby?.dataset.lobbyRoom===oldLobbyScene?.dataset.lobbyRoom&&restoredLobby?.dataset.lobbyPhase==="waiting"){
+    if(oldEditFocus?.isConnected&&restoredLobby.contains(oldEditFocus)&&oldEditFocus.closest("[data-lobby-edit]")?.open&&!oldEditFocus.disabled){
+      oldEditFocus.focus({preventScroll:true});
+      if(oldEditSelection)oldEditFocus.setSelectionRange(...oldEditSelection);
+    }else if(oldNamesFocus){
+      const names=restoredLobby.querySelector(".lobby-names");
+      const target=oldNamesFocus==="summary"?names?.querySelector("summary"):names?.querySelector('[data-lobby-focus="'+CSS.escape(oldNamesFocus)+'"]');
+      (target||names?.querySelector("summary"))?.focus({preventScroll:true});
+    }else if(oldQualityFocus){
+      restoredLobby.querySelector("[data-lobby-quality]:not(:disabled)")?.focus({preventScroll:true});
+    }
+  }
+  if(oldReactionFocus){const next=view.querySelector("[data-lobby-room]");if(next?.dataset.lobbyRoom===oldLobbyScene?.dataset.lobbyRoom&&next.dataset.lobbyPhase==="waiting"){const panel=next.querySelector("[data-lobby-reactions]");const target=oldReactionFocus==="summary"?panel?.querySelector("summary"):panel?.querySelector("[data-id=\""+CSS.escape(oldReactionFocus)+"\"]:not(:disabled)");(target||panel?.querySelector("summary"))?.focus({preventScroll:true});}}
+  // Long questions scroll in their own region; the timer and exit remain separate.
+  const playerScene=view.querySelector('.scene-question');
+  if(playerScene){playerScene.dataset.questionKey=[routeId,roomState?.position].join(':');requestAnimationFrame(()=>fitPlayerQuestion(playerScene,oldQuestion?.dataset.questionKey===playerScene.dataset.questionKey?oldQuestionScroll:0))}
   if (!view.querySelector("form.v3")) refreshCast(view);
   feedback(view);
   const r = [page, routeId, E].join(":");
+  if(page==="host"&&r===oldTvKey){const nextTv=view.querySelector("[data-host-room]");if(nextTv?.dataset.hostRoom===oldTv?.dataset.hostRoom){const board=nextTv?.querySelector(".lobby-tv-board");if(board)board.scrollTop=oldTvAtBottom?board.scrollHeight:oldTvScroll;}}
   r !== $8
     ? (["room", "host", "practice"].includes(page) || playEffect("page"),
       ($8 = r),
@@ -2565,6 +2625,7 @@ function setView(e, E = "") {
       },
     );
 }
+document.addEventListener("visibilitychange",()=>view.querySelector("[data-lobby-room]")?.toggleAttribute("data-hidden",document.hidden));
 motionQuery.addEventListener("change", () => {
   motionQuery.matches &&
     view
@@ -2583,7 +2644,7 @@ function onRosterChange() {
       const a = t.dataset.player;
       seenPlayers.has(a) ||
         (seenPlayers.add(a),
-        t.querySelector(".avatar").classList.add("avatar-arrived"));
+        t.querySelector(".avatar")?.classList.add("avatar-arrived"));
     }
   }
   const e = "quiz-celebrated:" + routeId,
@@ -2832,6 +2893,14 @@ async function syncRoom(e = revision, urgent = false) {
     if (e !== revision) return;
     clockOffset = Date.parse(t.serverTime) - (E + Date.now()) / 2;
     const { serverTime: a, ...n } = t;
+    // A room poll issued before our confirmed reaction can return an older CAS
+    // revision. Keep the confirmed self event only, never peers or disabled flag.
+    const prevLobby=roomState?.lobbyScene,nextLobby=n.lobbyScene;
+    if(page==="room"&&n.phase==="lobby"&&roomState?.phase==="lobby"&&prevLobby?.reactionsEnabled===true&&nextLobby?.reactionsEnabled===true&&Number.isSafeInteger(prevLobby.reactionRevision)&&Number.isSafeInteger(nextLobby.reactionRevision)&&nextLobby.reactionRevision<prevLobby.reactionRevision){
+      const own=prevLobby.actors?.find(a=>a.self)?.reaction;
+      n.lobbyScene={...nextLobby,reactionRevision:prevLobby.reactionRevision,actors:(nextLobby.actors??[]).map(a=>a.self?{...a,reaction:own}:a)};
+    }
+
     page === "room" &&
       n.phase === "question" &&
       n.position === roomState?.position &&
@@ -2898,6 +2967,7 @@ async function route() {
     navigate("");
     return;
   }
+  if(lobbySceneEnabled&&page==="room"&&session?.user&&/^[a-f0-9-]{36}$/i.test(routeId??""))preloadLobbyAvatar(selected().avatar);
   previousRound=null;
   manual=false;
   if(v3 && page==="host") try { manual=sessionStorage.getItem("quiz-manual:"+routeId)==="true"; } catch {}
@@ -3067,7 +3137,16 @@ function saveGuest(e){
   feature=null;
 }
 async function joinRoom(e, E = null, t = null, customization = null) {
-  const a = await rpc(customization ? "join_avatar" : "join", {
+  if(lobbySceneEnabled&&(!E?.trim()||Array.from(E.trim()).length>60))throw new Error("roomNickname");
+  // Explicit Join discloses only the chosen room nickname and sanitized public
+  // cosmetic choices. Never forward account labels or profile metadata.
+  if(lobbySceneEnabled && t===null && signedIn() && account.profile){
+    t=resolveKey(account.profile.avatar);
+    customization=clean(t,account.profile.look);
+  }
+  if(lobbySceneEnabled)preloadLobbyAvatar(t??account.profile?.avatar);
+  const a = await rpc(lobbySceneEnabled?"join_lobby":customization ? "join_avatar" : "join", {
+    ...(lobbySceneEnabled?{disclose_nickname:true,customization:customization??null}:{}),
     ...(customization ? {customization} : {}),
     room_pin: e,
     display_name: E,
@@ -3079,7 +3158,7 @@ async function joinRoom(e, E = null, t = null, customization = null) {
   }
   (clearPending(), navigate("room/" + a));
 }
-async function checkPin(e) {
+async function checkPin(e,nickname=null) {
   if (!session) {
     try {
       ({ session: session } = await unwrap(supabase?.auth.signInAnonymously()));
@@ -3095,9 +3174,10 @@ async function checkPin(e) {
     notifyUser("pinError");
     return;
   }
+  if(lobbySceneEnabled)preloadLobbyRoom();
   signedIn()
     ? account.profile
-      ? await joinRoom(e)
+      ? await joinRoom(e,lobbySceneEnabled?nickname:null)
       : ((pendingPin = e),
         sessionStorage.setItem("quiz-pending-pin", e),
         navigate("profile"))
@@ -3126,10 +3206,23 @@ const forms = {
       );
       await afterSignIn(E.session);
     },
-    pin: async (e) => checkPin(e.pin),
+    pin: async (e) => checkPin(e.pin,e.roomNickname??null),
     localAvatar: async e=>{
       saveGuest(e);
       navigate("");
+    },
+    "lobby-customize": async e=>{
+      if(page!=="room"||roomState?.phase!=="lobby")throw new Error("roomEditLocked");
+      const room=routeId,token=revision,nickname=String(e.nickname??"").trim(),icon=resolveKey(e.avatar);
+      if(!nickname||Array.from(nickname).length>60)throw new Error("roomNickname");
+      const customization=clean(icon,{fur:e.fur,eye:e.eye,gear:e.gear});
+      try{
+        await rpc("lobby_customize",{room,nickname,icon,customization});
+        if(token===revision&&routeId===room){const panel=view.querySelector('[data-lobby-edit]');if(panel)panel.open=false;await syncRoom(token,true)}
+      }catch(error){
+        if(token===revision&&routeId===room)await syncRoom(token,true);
+        throw error;
+      }
     },
     guest: async e=>{
       saveGuest(e);
@@ -3143,7 +3236,7 @@ const forms = {
         avatar_frame: e.frame,
       }),
         await loadAccount(),
-        pendingPin ? await joinRoom(pendingPin) : navigate(landingPage()));
+        pendingPin ? await joinRoom(pendingPin,lobbySceneEnabled?e.roomNickname:null) : navigate(landingPage()));
     },
     login: async (e) => {
       const E = await unwrap(supabase?.auth.signInWithPassword(e));
@@ -3810,10 +3903,40 @@ app.addEventListener("submit", (e) => {
           : "network";
   runAction(() => forms[E](t), a);
 });
+// Reactions never use the main action busy lock: a slow reaction request
+// must not delay a phase change or the student's first answer.
+let pendingLobbyReaction=null;
+async function sendLobbyReaction(code){
+ const scene=roomState?.lobbyScene,room=routeId,token=revision,expected=scene?.reactionRevision;
+ if(page!=='room'||roomState?.phase!=='lobby'||scene?.reactionsEnabled!==true||!Object.hasOwn(lobbyReactions,code)||!Number.isSafeInteger(expected)||expected<0||pendingLobbyReaction?.room===room)return;
+ const req={room,token};pendingLobbyReaction=req;let reactionTimeout;
+ const picker=view.querySelector('[data-lobby-reactions]');picker?.querySelectorAll('button').forEach(b=>b.disabled=true);
+ try{
+  const result=await Promise.race([rpc('lobby_react',{room,code,expected_revision:expected}),new Promise((_,reject)=>{reactionTimeout=setTimeout(()=>reject(new Error('reaction_timeout')),5000)})]);
+  if(token!==revision||routeId!==room||roomState?.phase!=='lobby')return;
+  const latest=roomState.lobbyScene;
+  if(latest?.reactionsEnabled===true&&Number.isSafeInteger(result?.revision)&&result.revision>=(latest.reactionRevision??0)&&result.code===code&&typeof result.expiresAt==='string'){
+   roomState={...roomState,lobbyScene:{...latest,reactionRevision:result.revision,actors:(latest.actors??[]).map(a=>a.self?{...a,reaction:{code:result.code,expiresAt:result.expiresAt}}:a)}};
+   if(picker)picker.open=false;render();
+   for(const status of view.querySelectorAll('[data-reaction-status],[data-reaction-live]'))status.textContent=label('roomReactionSent');
+  }
+  await syncRoom(token,true).catch(()=>{});
+ }catch{
+  if(token===revision&&routeId===room&&roomState?.phase==='lobby'){await syncRoom(token,true).catch(()=>{});for(const status of view.querySelectorAll('[data-reaction-status],[data-reaction-live]'))status.textContent=label('roomReactionFailed');}
+ }finally{
+  clearTimeout(reactionTimeout);if(pendingLobbyReaction===req)pendingLobbyReaction=null;
+  if(token===revision&&routeId===room&&roomState?.phase==='lobby'){
+   const own=roomState.lobbyScene?.actors?.find(a=>a.self)?.reaction;
+   const locked=own&&Date.parse(own.expiresAt)>Date.now()+clockOffset;
+   view.querySelectorAll('[data-lobby-reactions] button').forEach(b=>b.disabled=!!locked);
+  }
+ }
+}
 app.addEventListener("click", (e) => {
   const E = e.target.closest("button[data-action]");
   if (!E) return;
   const { action: t } = E.dataset;
+  if(t==="lobby-react"){void sendLobbyReaction(E.dataset.id);return;}
   t === "theme"
     ? ((preferences.theme = currentTheme() === "dark" ? "light" : "dark"),
       localStorage.setItem("quiz-theme", preferences.theme),
